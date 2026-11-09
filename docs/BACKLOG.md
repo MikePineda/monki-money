@@ -52,3 +52,9 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-11-01 Goals: the "goal reached" push shares the `summaryReady` switch; a `goalReached` setting in `/me/notifications` (and its toggle in Settings) would let a person keep one and drop the other.
 - 2026-11-01 Household export: `goal_contributions` is not in the JSON/CSV export yet (one more table in `export_tables.ts`, with its `tenant_isolation` and `export.spec` rows).
 - 2026-11-07 CI: `ci.yml` says MinIO serves `tests/integration/s3_storage.spec.ts`, which does not exist, and Japa fakes the drive; the MinIO step of the `ci` job looks removable (confirm with a CI run before dropping it).
+- 2026-11-09 Dependabot #60 (tooling): `bar-list.component.spec.ts:82` compares an exact float and fails, almost certainly because jsdom 31 rounds it to `51.9938%`; compare the number with a tolerance.
+- 2026-11-09 Dependabot #58 (Angular): the lockfile holds two copies of `@angular/core` (22.2.3 at the root, 22.2.4 in `apps/web`), which breaks the web build with TS2345; regenerate it down to one copy.
+- 2026-11-09 Dependabot #40 (Adonis): `@tuyau/core` 1.3.0 changes the generated registry; commit `npm run codegen`, then check `@adonisjs/queue` 0.7, because CI stops at codegen and the tests have never run with it.
+- 2026-11-09 Dependabot follow-ups: fix #60, #58 and #40 in that order, one PR each with `npm run verify`, and merge one at a time because all three touch the lockfile.
+- 2026-11-09 Security: bump `nodemailer` to 10.1.4 or later (3 medium alerts, no Dependabot PR); `minimatch` and `deepmerge` have one alert each too.
+- 2026-11-09 `@anthropic-ai/sdk` 1.x (Dependabot ignores this major): it sends `Authorization: Bearer` and API version 2026-10-21, so update the `x-api-key` assertion in the provider spec and make one real provider call before merging; pin `anthropic-version` to 2023-06-01 if the provider rejects the new one.
