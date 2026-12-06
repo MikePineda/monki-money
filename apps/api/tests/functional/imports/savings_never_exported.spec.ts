@@ -308,4 +308,64 @@ test.group('Imports: savings exports beside transfers that will never be exporte
       .firstOrFail()
     assert.equal(rule.transferAccountId, accounts.b)
   })
+  test('test_a_learned_rule_asks_a_person_on_the_first_import_of_an_everyday_account', async ({
+    client,
+    assert,
+  }) => {
+    const home = await production(client, assert)
+    // Created as the upload's "new account" used to: everyday kind, never imported.
+    const created = await client
+      .post('/api/v1/accounts')
+      .json({
+        name: 'Saver b',
+        kind: 'transaction',
+        institution: 'NAB',
+        externalAccountNumber: NUMBERS.b,
+      })
+      .actingAs(home.owner)
+    created.assertStatus(201)
+    const late: Movement = {
+      date: '2026-10-05',
+      amountCents: 7_700,
+      type: 'TRANSFER CREDIT',
+      details: `ONLINE C0000000999 ${MEMOS.b}`,
+      category: 'Internal transfers',
+    }
+    const history = new BankHistory(NUMBERS.b, 40_000, [...SAVINGS.b.movements, late])
+    const transfersBefore = await countOf(Transfer.query().where('household_id', home.household.id))
+    const savingsBefore = await ledgerSum(home.savings.id)
+
+    const upload = await uploadCsv(client, home.owner, history.export('2026-01-20', '2026-10-10'))
+
+    upload.assertStatus(201)
+    const batch = upload.body().data[0]
+    assert.equal(batch.accountId, created.body().data.id, 'mapped by number')
+    const rows = await showRows(client, home.owner, batch.id)
+    const row = rows.find((candidate) => candidate.description === late.details)
+    // The `bills` rule was learned on the everyday memo and names savings:
+    // nothing there proves this credit, so a person decides.
+    assert.include(row, { resolution: 'needs_confirmation', needsReview: true })
+    assert.include(row.reasons, 'transfer_rule_unproven')
+    const blocked = await confirm(client, home.owner, batch.id)
+    blocked.assertStatus(422)
+    blocked.assertBodyContains({ code: 'E_IMPORT_ROWS_UNDECIDED' })
+
+    const done = await confirm(client, home.owner, batch.id, [
+      { rowId: row.id, resolution: 'new', categoryId: null },
+    ])
+
+    done.assertStatus(200)
+    assert.isTrue(done.body().data.reconciliation.balanced)
+    assert.equal(
+      await countOf(Transfer.query().where('household_id', home.household.id)),
+      transfersBefore,
+      'no phantom transfer'
+    )
+    const claimed = TRANSFERS.filter((transfer) => transfer.to === 'b')
+    assert.equal(
+      await ledgerSum(home.savings.id),
+      savingsBefore - claimed.reduce((total, transfer) => total + transfer.cents, 0),
+      'savings loses exactly the claimed legs, no phantom one'
+    )
+  })
 })

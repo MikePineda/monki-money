@@ -556,6 +556,8 @@ test.group('Imports: transfers to linked accounts', (group) => {
       transferAccountId: home.savings.id,
       origin: 'learned',
     })
+    // That release learned it from an everyday import, which set the opening balance.
+    await home.everyday.merge({ openingBalanceDate: '2026-01-31' }).save()
 
     // Its account is the one known account: a confident leg, as before.
     const first = await stage(client, home.owner, laterExport())

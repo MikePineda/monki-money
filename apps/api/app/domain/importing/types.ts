@@ -148,6 +148,8 @@ export interface MerchantRule {
   payeeOverride: string | null
   priority: number
   createdBy: 'user' | 'system'
+  /** `learned` from confirmed rows, a bank default (`system`) or typed (`user`); absent: unknown. */
+  origin?: 'user' | 'system' | 'learned'
 }
 
 /** What a category suggester looks at (no account numbers, no balances). */
@@ -193,6 +195,8 @@ export interface HouseholdAccount {
   isActive: boolean
   /** Null for a joint account. */
   ownerUserId: number | null
+  /** Set by the account's first confirmed import (null: never imported yet). */
+  openingBalanceDate: string | null
 }
 
 /**

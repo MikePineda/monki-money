@@ -89,11 +89,12 @@ export class ZeroAmountStep implements ResolverStep {
  * it (among the holder's known accounts, when it has several). Holders
  * NAB's own memo names anywhere in the batch count as known, so a memo
  * typed in capitals still ends at the holder. A guessed account (the only
- * possible one) is flagged for review and never auto-confirmed. On a
- * savings account, a rule nobody typed that names another account of the
- * same bank, with no movement there to prove it, only proposes that
- * account (`transfer_rule_unproven`): it was learned on the other side's
- * memo, and a phantom leg would land in the wrong account.
+ * possible one) is flagged for review and never auto-confirmed. On an
+ * account that is not an everyday one, or that is imported for the first
+ * time, a rule nobody typed that names another account of the same bank,
+ * with no movement there to prove it, only proposes that account
+ * (`transfer_rule_unproven`): it was learned on the other side's memo, and
+ * a phantom leg would land in the wrong account.
  * Each opposite leg is claimed by one row only.
  */
 export class TransferStep implements ResolverStep {
@@ -118,7 +119,7 @@ export class TransferStep implements ResolverStep {
       if (!transfer) return resolved
       if (transfer.oppositeLeg) claimed.add(transfer.oppositeLeg)
 
-      if (unprovenRuleOnSavings(resolved.row, transfer, context)) {
+      if (unprovenRuleOffEveryday(resolved.row, transfer, context)) {
         return {
           ...resolved,
           transfer,
@@ -145,11 +146,20 @@ export class TransferStep implements ResolverStep {
 }
 
 /**
- * A learned (or bank default) rule proposed the other account of a row of
- * a savings account, that account is at the same bank, and no movement
- * there proves the transfer.
+ * A rule nobody typed proposed the other account of a row, that account is
+ * at the same bank, and no movement there proves the transfer, while the
+ * row's own account is not where such rules are learned:
+ *
+ * - any account that is not an everyday one (savings, wallet...): a
+ *   learned or bank default rule was written for the everyday side's memo;
+ * - an everyday account's first import (no opening balance yet): a learned
+ *   rule was learned on another account's memo, and a "new account" may
+ *   really be a savings one. The bank's default rules are written for the
+ *   everyday memo, so they still file it.
+ *
+ * An everyday account already imported files as before.
  */
-function unprovenRuleOnSavings(
+function unprovenRuleOffEveryday(
   row: StagedRow,
   transfer: TransferDetection,
   context: ResolverContext
@@ -159,10 +169,10 @@ function unprovenRuleOnSavings(
   const rule = context.rules.find((candidate) => candidate.id === transfer.ruleId)
   if (!rule || rule.createdBy === 'user') return false
   const own = context.accounts.find((account) => account.id === row.accountId)
-  return (
-    own?.kind === 'savings' &&
-    sameInstitution(context.accounts, row.accountId, transfer.counterpartAccountId)
-  )
+  if (!own) return false
+  const unproven =
+    own.kind !== 'transaction' || (own.openingBalanceDate === null && rule.origin === 'learned')
+  return unproven && sameInstitution(context.accounts, row.accountId, transfer.counterpartAccountId)
 }
 
 /**

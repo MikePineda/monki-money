@@ -50,7 +50,7 @@ export default class ImportContextLoader {
   async accounts(household: HouseholdRef): Promise<HouseholdAccount[]> {
     const accounts = await Account.query()
       .withScopes((scopes) => scopes.forHousehold(household))
-      .select('id', 'institution', 'kind', 'is_active', 'owner_user_id')
+      .select('id', 'institution', 'kind', 'is_active', 'owner_user_id', 'opening_balance_date')
       .orderBy('id')
     return accounts.map((account) => ({
       id: account.id,
@@ -58,6 +58,7 @@ export default class ImportContextLoader {
       kind: account.kind,
       isActive: account.isActive,
       ownerUserId: account.ownerUserId,
+      openingBalanceDate: account.openingBalanceDate,
     }))
   }
 

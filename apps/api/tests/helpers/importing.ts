@@ -134,6 +134,7 @@ export function householdAccount(overrides: Partial<HouseholdAccount> = {}): Hou
     kind: 'savings',
     isActive: true,
     ownerUserId: null,
+    openingBalanceDate: '2026-01-01',
     ...overrides,
   }
 }
