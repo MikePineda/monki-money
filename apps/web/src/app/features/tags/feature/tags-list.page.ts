@@ -17,6 +17,7 @@ import { tagPeriodOf, type TagPeriod } from '../tag-period'
 import { TagsListStore } from '../tags-list.store'
 import { provideTagsScope } from '../tags.scope'
 import { TagPeriodComponent } from '../ui/tag-period.component'
+import { loadFailureIcon, loadFailureMascot } from '../../../core/api/load-failure'
 
 /**
  * Keys read from TypeScript, relative to the `tags` scope:
@@ -81,10 +82,14 @@ interface TagRow {
       @case ('error') {
         <app-empty-state
           data-testid="tags.error"
-          icon="wifi-off"
-          mascot="sleeping"
+          [icon]="failureIcon(tags.failure())"
+          [mascot]="failureMascot(tags.failure())"
           [title]="'tags.error.title' | transloco"
-          [body]="'tags.error.body' | transloco"
+          [body]="
+            tags.failure() === 'offline'
+              ? ('tags.error.body' | transloco)
+              : ('errors.server' | transloco)
+          "
         >
           <button
             appButton
@@ -161,6 +166,8 @@ interface TagRow {
 })
 export default class TagsListPage {
   protected readonly tags = inject(TagsListStore)
+  protected readonly failureIcon = loadFailureIcon
+  protected readonly failureMascot = loadFailureMascot
   private readonly locale = inject(APP_LOCALE)
   private readonly router = inject(Router)
   private readonly route = inject(ActivatedRoute)

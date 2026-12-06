@@ -53,6 +53,7 @@ import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton.component'
 import { StatTileComponent } from '../../shared/ui/stat-tile/stat-tile.component'
 import { provideMonthScope } from './month.scope'
 import { CommittedCardComponent } from './ui/committed-card.component'
+import { InstallCardComponent } from './ui/install-card.component'
 import { InsightSummaryCardComponent } from './ui/insight-summary/insight-summary-card.component'
 import { MonthHeroComponent } from './ui/month-hero.component'
 
@@ -121,6 +122,8 @@ function markColor(person: Person): ChartColor {
  * The current month also shows what the recurring payments commit
  * (CommittedCardComponent, under the stat tiles or the empty state), or
  * the hint to detect them.
+ * While the app can be installed and is not, a dismissible install card
+ * (InstallCardComponent) sits on top.
  * Data comes from the MonthStore: switching months keeps the previous
  * frame at 60% opacity until the new one arrives; skeletons only on the
  * first load. A month without transactions shows an honest empty state.
@@ -136,6 +139,7 @@ function markColor(person: Person): ChartColor {
     CommittedCardComponent,
     EmptyStateComponent,
     InsightSummaryCardComponent,
+    InstallCardComponent,
     ListRowComponent,
     MonthHeroComponent,
     MonthPickerComponent,
@@ -161,6 +165,7 @@ function markColor(person: Person): ChartColor {
     </header>
 
     <div class="flex flex-col gap-8 px-4 pt-6 pb-8">
+      <app-install-card />
       @if (store.status() === 'error') {
         <app-banner
           data-testid="month.error"

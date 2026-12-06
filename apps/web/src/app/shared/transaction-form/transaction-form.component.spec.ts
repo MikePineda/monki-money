@@ -1,6 +1,7 @@
 import { Component, signal, viewChild } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed'
+import { hasHitArea } from '../../../testing/hit-area'
 import { i18nTesting, i18nTestingProviders } from '../../../testing/i18n-testing'
 import { aCategoryTree } from '../../../testing/ledger-fixtures'
 import { flattenCategories } from '../../domain/category-tree'
@@ -155,7 +156,7 @@ describe('TransactionFormComponent', () => {
     expect(suggested()).toEqual(['camping', 'Work trip'])
   })
 
-  it('test_a_new_tag_can_still_be_typed', async () => {
+  it('test_a_new_tag_can_still_be_typed_and_its_chip_removes_it', async () => {
     const { host, fixture, loader, element } = await setup()
     const field = await loader.getHarness(TextFieldHarness.with({ label: 'Add a tag' }))
 
@@ -165,7 +166,10 @@ describe('TransactionFormComponent', () => {
     await fixture.whenStable()
 
     expect(host.draft().tags).toEqual(['Lombok'])
-    ;(element.querySelector('[aria-label="Remove tag Lombok"]') as HTMLElement).click()
+    const remove = element.querySelector<HTMLElement>('[aria-label="Remove tag Lombok"]')
+    // A 36px chip whose invisible hit area reaches the 44px tap target.
+    expect(hasHitArea(remove)).toBe(true)
+    remove?.click()
     await fixture.whenStable()
     expect(host.draft().tags).toEqual([])
   })

@@ -1,4 +1,5 @@
 import { LANG_STORAGE_KEY } from '../i18n/lang.store'
+import { INSTALL_CARD_DISMISSED_KEY } from '../pwa/install-card'
 import { THEME_STORAGE_KEY } from '../theme/theme.store'
 
 /** Prefixes of every key this app writes to Web Storage. */
@@ -6,9 +7,10 @@ const APP_PREFIXES = ['mm:', 'qa:']
 
 /**
  * Device preferences that survive a logout: they are not personal data and
- * keeping them avoids a theme or language flash on the login screen.
+ * keeping them avoids a theme or language flash on the login screen. A
+ * dismissed install card stays dismissed on this device too.
  */
-const DEVICE_KEYS = new Set([THEME_STORAGE_KEY, LANG_STORAGE_KEY])
+const DEVICE_KEYS = new Set([THEME_STORAGE_KEY, LANG_STORAGE_KEY, INSTALL_CARD_DISMISSED_KEY])
 
 function appKeys(storage: Storage): string[] {
   const keys: string[] = []

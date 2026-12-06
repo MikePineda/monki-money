@@ -33,7 +33,7 @@ import { IconButtonComponent } from '../../../shared/ui/icon-button/icon-button.
     </span>
     <button
       type="button"
-      class="grid size-9 shrink-0 place-items-center rounded-md bg-surface-2 text-ink-1 active:bg-line"
+      class="relative grid size-9 shrink-0 place-items-center rounded-md bg-surface-2 text-ink-1 active:bg-line before:absolute before:-inset-1 before:content-['']"
       data-testid="categories.icon"
       [attr.aria-label]="'categories.row.icon' | transloco: { name: category().name }"
       (click)="iconPressed.emit()"

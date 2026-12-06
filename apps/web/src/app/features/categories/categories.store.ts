@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core'
 import { failureMessage } from '../../core/api/error-messages'
 import { toApiError } from '../../core/api/http-errors'
+import { loadFailureOf, type LoadFailure } from '../../core/api/load-failure'
 import { CategoriesApi } from '../../core/household/categories.api'
 import { CategoriesStore } from '../../core/household/categories.store'
 import { ToastStore } from '../../core/ui/toast.store'
@@ -34,6 +35,8 @@ export class CategoriesPageStore {
 
   readonly loading = signal(true)
   readonly failed = signal(false)
+  /** Why the tree did not load; read it while `failed()`. */
+  readonly failure = signal<LoadFailure>('offline')
   readonly busy = signal(false)
 
   readonly tree = this.shared.tree
@@ -46,7 +49,8 @@ export class CategoriesPageStore {
     this.failed.set(false)
     try {
       await this.shared.reload()
-    } catch {
+    } catch (error) {
+      this.failure.set(loadFailureOf(error))
       this.failed.set(true)
     } finally {
       this.loading.set(false)

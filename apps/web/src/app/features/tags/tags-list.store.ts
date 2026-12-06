@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, linkedSignal, resource, signal } from '@angular/core'
+import { loadFailureOf, type LoadFailure } from '../../core/api/load-failure'
 import { TagsApi, type TagSummary } from '../../core/ledger/tags.api'
 import { TagsStore, type TagsStatus } from '../../core/ledger/tags.store'
 import { MonthStore } from '../../core/month/month.store'
@@ -65,6 +66,11 @@ export class TagsListStore {
     }
     return this.ranged.status() === 'error' ? 'error' : 'loading'
   })
+
+  /** Why the list did not load; read it while `status() === 'error'`. */
+  readonly failure = computed<LoadFailure>(() =>
+    loadFailureOf(this._period() === 'all' ? this.shared.error() : this.ranged.error())
+  )
 
   /** The shared list, read when there is none yet or the ledger changed. */
   load(): void {

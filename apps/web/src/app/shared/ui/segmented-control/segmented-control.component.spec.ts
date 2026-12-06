@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed'
+import { hasHitArea } from '../../../../testing/hit-area'
 import { SegmentedControlComponent, type SegmentOption } from './segmented-control.component'
 import { SegmentedControlHarness } from './segmented-control.harness'
 
@@ -37,6 +38,14 @@ describe('SegmentedControlComponent', () => {
 
     expect(await control.getOptions()).toEqual(['Expense', 'Income', 'Transfer'])
     expect(await control.getSelected()).toBe('Expense')
+  })
+
+  it('test_each_option_reaches_a_44px_tap_target_inside_the_track', async () => {
+    const { fixture } = await setup()
+    const options = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[role="radio"]')]
+
+    expect(options).toHaveLength(3)
+    expect(options.every((option) => hasHitArea(option))).toBe(true)
   })
 
   it('test_clicking_an_option_updates_the_model', async () => {

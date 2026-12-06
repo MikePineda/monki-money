@@ -2,6 +2,7 @@ import { Injectable, computed, inject, resource, signal } from '@angular/core'
 import type { RecurringItem } from '../../core/api/api-types'
 import { failureMessage } from '../../core/api/error-messages'
 import { toApiError } from '../../core/api/http-errors'
+import { loadFailureOf, type LoadFailure } from '../../core/api/load-failure'
 import { HouseholdDirectory } from '../../core/household/household-directory.store'
 import { RecurringApi } from '../../core/ledger/recurring.api'
 import { MonthStore } from '../../core/month/month.store'
@@ -48,6 +49,8 @@ export class RecurringStore {
   readonly isEmpty = computed(() => this.items().length === 0)
   readonly firstLoad = computed(() => !this.list.hasValue() && this.list.isLoading())
   readonly failed = computed(() => this.list.status() === 'error')
+  /** Why the list did not load; read it while `failed()`. */
+  readonly failure = computed<LoadFailure>(() => loadFailureOf(this.list.error()))
   /** "Detect again" is running. */
   readonly detecting = signal(false)
   /** Merchants paid lately, offered while adding an item by hand (loaded on demand). */

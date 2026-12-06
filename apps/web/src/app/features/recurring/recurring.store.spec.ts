@@ -52,6 +52,16 @@ describe('RecurringStore', () => {
   const toast = () => TestBed.inject(ToastStore).current()
   const settled = () => TestBed.inject(ApplicationRef).whenStable()
 
+  it('test_a_list_that_did_not_load_says_whether_the_server_or_the_connection_failed', async () => {
+    const store = await setup()
+    api.list.mockRejectedValueOnce(httpError(503))
+    store.list.reload()
+    await settled()
+
+    expect(store.failed()).toBe(true)
+    expect(store.failure()).toBe('server')
+  })
+
   it('test_items_are_grouped_by_status', async () => {
     const store = await setup()
 
