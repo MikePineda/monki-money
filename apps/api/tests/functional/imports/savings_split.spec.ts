@@ -697,7 +697,7 @@ test.group(
         .where('account_id', home.everyday.id)
         .where('kind', 'expense')
         .firstOrFail()
-      const otherAmount = (await parkedLeg(home, TRANSFERS[0]))[0]
+      const [otherAmount] = await parkedLeg(home, TRANSFERS[0])
       assert.notEqual(otherAmount.amountCents, 9_331)
 
       for (const [pick, rule] of [
