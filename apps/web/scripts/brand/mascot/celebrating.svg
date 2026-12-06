@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!-- Eme, celebrating: happy eyes, both arms up, a small jump, sparkles. -->
+  <g transform="translate(0 -4)">
+  <path d="M38 78l-4 10M58 78l4 10" stroke="currentColor" stroke-width="6" />
+  <path d="M20 62l-11-6M76 62l11-6" stroke="currentColor" stroke-width="6" />
+  <circle cx="14" cy="42" r="7.5" fill="currentColor" />
+  <circle cx="82" cy="42" r="7.5" fill="currentColor" />
+  <rect x="18" y="18" width="60" height="60" rx="16" fill="currentColor" />
+  <path d="M30 62V44a9 9 0 0 1 18 0v18M48 44a9 9 0 0 1 18 0v18" style="stroke: var(--mascot-face)" stroke-width="6" />
+  <path d="M35.5 48.5q3.5-5 7 0M53.5 48.5q3.5-5 7 0" style="stroke: var(--mascot-face)" stroke-width="3" />
+  </g>
+  <path d="M10 12v8M6 16h8M86 10v8M82 14h8" style="stroke: var(--mascot-mark)" stroke-width="3" />
+</svg>

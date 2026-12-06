@@ -50,6 +50,7 @@ type State = 'form' | 'done' | 'invalid'
         <app-empty-state
           data-testid="reset.invalid"
           icon="circle-alert"
+          mascot="oops"
           [title]="'auth.reset.invalid.title' | transloco"
           [body]="'auth.reset.invalid.body' | transloco"
         />

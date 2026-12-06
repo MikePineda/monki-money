@@ -227,6 +227,7 @@ const CATALOGUE_PROBE = 'review.title'
             <app-empty-state
               data-testid="import.review.error"
               [icon]="store.loadFailure()?.key === 'errors.offline' ? 'wifi-off' : 'triangle-alert'"
+              [mascot]="store.loadFailure()?.key === 'errors.offline' ? 'sleeping' : 'oops'"
               [title]="'import.review.error.title' | transloco"
               [body]="store.loadFailure()?.key ?? 'errors.server' | transloco"
             >

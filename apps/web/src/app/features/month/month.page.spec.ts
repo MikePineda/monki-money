@@ -391,6 +391,10 @@ describe('MonthPage', () => {
 
     expect(text(root, '[data-testid="month.hero"]')).toBe('$0.00')
     expect(text(root, '[data-testid="month.empty"] h2')).toMatch(/^Nothing in [A-Z][a-z]+ yet\.$/)
+    expect(
+      root.querySelector('[data-testid="month.empty"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('searching')
+    expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
     expect(root.querySelector('[data-testid="month.empty"] a[href="/add"]')).not.toBeNull()
     expect(root.querySelector('[data-testid="month.empty.import"]')?.getAttribute('href')).toBe(
       '/import'
@@ -423,6 +427,27 @@ describe('MonthPage', () => {
       root.querySelector('[data-testid="month.install"]')?.closest('app-install-card')
         ?.previousElementSibling
     ).toBeNull()
+  })
+
+  it('test_the_install_card_comes_before_the_hero_and_an_empty_month_eme', async () => {
+    const { root } = await open('/month', {
+      installable: true,
+      report: (month) => aMonthReport(month),
+    })
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="month.install"]')).not.toBeNull()
+    )
+
+    const install = root.querySelector('[data-testid="month.install"]')
+    const hero = root.querySelector('app-month-hero')
+    const empty = root.querySelector('[data-testid="month.empty"]')
+    const follows = (a: Element | null, b: Element | null) =>
+      !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    expect(follows(install, hero)).toBe(true)
+    expect(follows(hero, empty)).toBe(true)
+    // The install card stays an icon card: the empty month's Eme is the only one.
+    expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
+    expect(empty?.querySelector('app-mascot')).not.toBeNull()
   })
 
   it('test_without_an_install_offer_the_month_has_no_install_card', async () => {

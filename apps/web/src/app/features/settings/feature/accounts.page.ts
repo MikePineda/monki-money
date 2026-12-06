@@ -4,7 +4,12 @@ import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/trans
 import type { Account, AccountCard } from '../../../core/api/api-types'
 import { failureMessage } from '../../../core/api/error-messages'
 import { hasStatus, toApiError } from '../../../core/api/http-errors'
-import { loadFailureIcon, loadFailureOf, type LoadFailure } from '../../../core/api/load-failure'
+import {
+  loadFailureIcon,
+  loadFailureMascot,
+  loadFailureOf,
+  type LoadFailure,
+} from '../../../core/api/load-failure'
 import { canAddAccount } from '../../../core/auth/entitlements'
 import { SessionStore } from '../../../core/auth/session.store'
 import { AccountsApi } from '../../../core/household/accounts.api'
@@ -115,6 +120,7 @@ interface AccountRow {
         <app-empty-state
           data-testid="accounts.error"
           [icon]="failureIcon(failure)"
+          [mascot]="failureMascot(failure)"
           [title]="'settings.accounts.error.title' | transloco"
           [body]="
             failure === 'offline'
@@ -273,6 +279,7 @@ export default class AccountsPage implements OnInit {
   /** Why the list did not load (no connection, or the server); null when it did. */
   protected readonly failure = signal<LoadFailure | null>(null)
   protected readonly failureIcon = loadFailureIcon
+  protected readonly failureMascot = loadFailureMascot
   protected readonly busy = signal(false)
 
   private readonly youId = computed(() => this.session.user()?.id ?? 0)

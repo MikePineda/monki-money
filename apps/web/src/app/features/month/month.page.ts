@@ -207,6 +207,7 @@ function markColor(person: Person): ChartColor {
             <app-empty-state
               data-testid="month.empty"
               icon="calendar"
+              mascot="searching"
               [title]="'month.empty.title' | transloco: { month: monthName() }"
               [body]="'month.empty.body' | transloco"
             >

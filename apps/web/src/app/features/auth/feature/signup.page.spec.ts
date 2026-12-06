@@ -80,6 +80,18 @@ describe('SignupPage', () => {
     expect(links.every((link) => hasHitArea(link))).toBe(true)
   })
 
+  it('test_eme_says_hello_above_the_title_at_the_size_that_keeps_the_form_in_view', async () => {
+    const { root } = await setup()
+
+    const eme = root.querySelector('app-mascot')
+    expect(eme?.querySelector('svg')?.getAttribute('data-pose')).toBe('hello')
+    // 96, not 144: the longer form keeps its button on a phone screen.
+    expect(eme?.querySelector('svg')?.getAttribute('width')).toBe('96')
+    // The title beside it says the same: decorative.
+    expect(eme?.getAttribute('aria-hidden')).toBe('true')
+    expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
+  })
+
   it('test_success_creates_the_account_in_the_app_language_and_asks_to_confirm_the_email', async () => {
     const { submit, fillIn } = await setup()
 

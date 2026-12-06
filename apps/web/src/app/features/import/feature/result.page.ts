@@ -7,6 +7,8 @@ import type { Account } from '../../../core/api/api-types'
 import { HouseholdDirectory } from '../../../core/household/household-directory.store'
 import { PayoutCandidatesApi } from '../../../core/ledger/payout-candidates.api'
 import { MonthStore } from '../../../core/month/month.store'
+import { hapticPulse } from '../../../core/platform/haptics'
+import { WINDOW } from '../../../core/platform/window.token'
 import { formatDateRange, formatDay } from '../../../domain/dates'
 import { reconciliationMessage } from '../../../domain/import-row'
 import { formatMoney } from '../../../domain/money'
@@ -17,6 +19,7 @@ import { BannerComponent } from '../../../shared/ui/banner/banner.component'
 import { ButtonComponent } from '../../../shared/ui/button/button.component'
 import { EmptyStateComponent } from '../../../shared/ui/empty-state/empty-state.component'
 import { IconButtonComponent } from '../../../shared/ui/icon-button/icon-button.component'
+import { MascotComponent } from '../../../shared/ui/mascot/mascot.component'
 import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.component'
 import type { FeedbackStatus } from '../../../shared/ui/status-icon'
 import { ImportResults, resultFromBatch, type ImportOutcome } from '../data-access/import-results'
@@ -62,6 +65,7 @@ interface PayoutHint {
     ButtonComponent,
     EmptyStateComponent,
     IconButtonComponent,
+    MascotComponent,
     RouterLink,
     SkeletonComponent,
     TranslocoPipe,
@@ -85,6 +89,7 @@ interface PayoutHint {
       <main class="flex flex-1 flex-col gap-8 px-4 pt-2 pb-8">
         @if (outcome(); as current) {
           <section class="flex flex-col gap-1">
+            <app-mascot pose="celebrating" class="mb-4" [animate]="celebrating()" />
             <p class="text-display pnum text-ink-1" data-testid="import.result.headline">
               {{ current.result.created }}
             </p>
@@ -130,6 +135,7 @@ interface PayoutHint {
           }
         } @else if (failure(); as message) {
           <app-empty-state
+            mascot="oops"
             data-testid="import.result.error"
             [icon]="message.key === 'errors.offline' ? 'wifi-off' : 'triangle-alert'"
             [title]="'import.result.error' | transloco"
@@ -182,12 +188,20 @@ export default class ImportResultPage {
   private readonly router = inject(Router)
   private readonly transloco = inject(TranslocoService)
   private readonly locale = inject(APP_LOCALE)
+  private readonly window = inject(WINDOW)
   private readonly catalogue = translateSignal(CATALOGUE_PROBE)
 
   protected readonly outcome = signal<ImportOutcome | null>(null)
   protected readonly failure = signal<Message | null>(null)
   /** Wallets with payouts this import brought in and no payslip yet. */
   protected readonly payoutHints = signal<PayoutHint[]>([])
+
+  /**
+   * The import was just confirmed in this app run (the review handed its
+   * result over): the celebrated moment, Eme's entrance and the haptic
+   * pulse. A result opened later shows Eme without them.
+   */
+  protected readonly celebrating = signal(false)
 
   protected readonly tallies = computed<Tally[]>(() => {
     const result = this.outcome()?.result
@@ -270,6 +284,10 @@ export default class ImportResultPage {
     if (remembered) {
       this.outcome.set(remembered)
       void this.findPayouts(remembered)
+      if (!this.celebrating()) {
+        this.celebrating.set(true)
+        hapticPulse(this.window)
+      }
       return
     }
     this.failure.set(null)

@@ -182,8 +182,8 @@ describe('AccountsPage', () => {
       'Something went wrong on our side. Try again in a moment.'
     )
     expect(
-      root.querySelector('[data-testid="accounts.error"] [data-icon="triangle-alert"]')
-    ).not.toBeNull()
+      root.querySelector('[data-testid="accounts.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('oops')
     expect(root.querySelector('[data-testid="accounts.retry"]')).not.toBeNull()
   })
 
@@ -202,8 +202,8 @@ describe('AccountsPage', () => {
       'Check your connection and try again.'
     )
     expect(
-      root.querySelector('[data-testid="accounts.error"] [data-icon="wifi-off"]')
-    ).not.toBeNull()
+      root.querySelector('[data-testid="accounts.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('sleeping')
     expect(root.querySelector('[data-testid="accounts.add"]')).toBeNull()
     expect(text(root, '[data-testid="accounts.page"]')).not.toContain('No accounts yet.')
 

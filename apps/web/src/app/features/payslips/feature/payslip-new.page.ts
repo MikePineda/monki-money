@@ -3,7 +3,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { TranslocoPipe } from '@jsverse/transloco'
 import { failureMessage } from '../../../core/api/error-messages'
 import { toApiError } from '../../../core/api/http-errors'
-import { loadFailureIcon, loadFailureOf, type LoadFailure } from '../../../core/api/load-failure'
+import {
+  loadFailureIcon,
+  loadFailureMascot,
+  loadFailureOf,
+  type LoadFailure,
+} from '../../../core/api/load-failure'
 import { HouseholdDirectory } from '../../../core/household/household-directory.store'
 import { MembersStore } from '../../../core/household/members.store'
 import { MonthStore } from '../../../core/month/month.store'
@@ -65,6 +70,7 @@ const FEE_SLUG = 'bank-fees'
         <app-empty-state
           data-testid="payslips.new.error"
           [icon]="failureIcon(failure())"
+          [mascot]="failureMascot(failure())"
           [title]="'payslips.error.title' | transloco"
           [body]="
             failure() === 'offline'
@@ -145,6 +151,7 @@ export default class PayslipNewPage {
     loadFailureOf(this.directoryReady.error() ?? this.candidates.error())
   )
   protected readonly failureIcon = loadFailureIcon
+  protected readonly failureMascot = loadFailureMascot
 
   protected readonly status = computed<'loading' | 'ready' | 'error'>(() => {
     if (this.directoryReady.status() === 'error' || this.candidates.status() === 'error') {

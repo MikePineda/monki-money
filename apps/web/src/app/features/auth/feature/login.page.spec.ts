@@ -70,6 +70,17 @@ describe('LoginPage', () => {
     await password.setValue('secret-password')
   }
 
+  it('test_eme_says_hello_above_the_title_at_the_full_screen_size', async () => {
+    const { root } = await setup()
+
+    const eme = root.querySelector('app-mascot')
+    expect(eme?.querySelector('svg')?.getAttribute('data-pose')).toBe('hello')
+    expect(eme?.querySelector('svg')?.getAttribute('width')).toBe('144')
+    // The title beside it says the same: decorative.
+    expect(eme?.getAttribute('aria-hidden')).toBe('true')
+    expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
+  })
+
   it('test_submit_stays_disabled_until_email_and_password_are_valid', async () => {
     const { email, password, submit } = await setup()
     expect(await submit.isDisabled()).toBe(true)

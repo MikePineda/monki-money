@@ -106,8 +106,8 @@ describe('PayslipsPage', () => {
       'Something went wrong on our side. Try again in a moment.'
     )
     expect(
-      root.querySelector('[data-testid="payslips.error"] [data-icon="triangle-alert"]')
-    ).not.toBeNull()
+      root.querySelector('[data-testid="payslips.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('oops')
   })
 
   it('test_a_list_that_did_not_load_offers_to_try_again_not_the_empty_state', async () => {
@@ -121,6 +121,9 @@ describe('PayslipsPage', () => {
       expect(root.querySelector('[data-testid="payslips.error"]')).not.toBeNull()
     )
     expect(root.querySelector('[data-testid="payslips.empty"]')).toBeNull()
+    expect(
+      root.querySelector('[data-testid="payslips.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('sleeping')
 
     root.querySelector<HTMLButtonElement>('[data-testid="payslips.error"] button')?.click()
     await harness.fixture.whenStable()

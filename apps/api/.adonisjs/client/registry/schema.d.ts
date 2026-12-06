@@ -1,8 +1,9 @@
 /* eslint-disable prettier/prettier */
 /// <reference path="../manifest.d.ts" />
 
-import type { ExtractBody, ExtractErrorResponse, ExtractQuery, ExtractQueryForGet, ExtractResponse } from '@tuyau/core/types'
+import type { ExtractBody, ExtractErrorResponse, ExtractQuery, ExtractQueryForGet, ExtractRawResponse, ExtractResponse, Method, PathWithRegistry, PatternsByMethod, RouteWithRegistry } from '@tuyau/core/types'
 import type { InferInput, SimpleError } from '@vinejs/vine/types'
+import type { routes } from './index.ts'
 
 export type ParamValue = string | number | bigint | boolean
 
@@ -17,6 +18,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/health_checks_controller').default['ready']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/health_checks_controller').default['ready']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/health_checks_controller').default['ready']>>>
     }
   }
   'health.live': {
@@ -29,6 +31,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/health_checks_controller').default['live']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/health_checks_controller').default['live']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/health_checks_controller').default['live']>>>
     }
   }
   'config.show': {
@@ -41,6 +44,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/public_config_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/public_config_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/public_config_controller').default['show']>>>
     }
   }
   'auth.signup': {
@@ -53,6 +57,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/auth').signupValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/signup_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/signup_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/signup_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'auth.login': {
@@ -65,6 +70,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/auth').loginValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'auth.email.verify': {
@@ -77,6 +83,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/auth').verifyEmailValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/email_verification_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/email_verification_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/email_verification_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'auth.password.forgot': {
@@ -89,6 +96,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/auth').forgotPasswordValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/password_reset_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/password_reset_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/password_reset_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'auth.password.reset': {
@@ -101,6 +109,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/auth').resetPasswordValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/password_reset_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/password_reset_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/password_reset_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'auth.invitations.show': {
@@ -113,6 +122,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/household').invitationTokenValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/invitation_acceptance_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/invitation_acceptance_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/invitation_acceptance_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'auth.invitations.accept': {
@@ -125,6 +135,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/household').acceptInvitationValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/invitation_acceptance_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/invitation_acceptance_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/invitation_acceptance_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'auth.me': {
@@ -137,6 +148,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['show']>>>
     }
   }
   'auth.logout': {
@@ -149,6 +161,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['destroy']>>>
     }
   }
   'auth.logout_all': {
@@ -161,6 +174,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['destroyAll']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['destroyAll']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/sessions_controller').default['destroyAll']>>>
     }
   }
   'auth.email.resend': {
@@ -173,6 +187,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/email_verification_controller').default['resend']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/email_verification_controller').default['resend']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/email_verification_controller').default['resend']>>>
     }
   }
   'auth.email.verifyCode': {
@@ -185,6 +200,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/auth').verifyEmailCodeValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/email_verification_controller').default['verifyCode']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/email_verification_controller').default['verifyCode']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/email_verification_controller').default['verifyCode']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'me.update': {
@@ -197,6 +213,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/auth').updateProfileValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/profile_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/profile_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/profile_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'me.notifications.show': {
@@ -209,6 +226,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/notification_settings_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/notification_settings_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/notification_settings_controller').default['show']>>>
     }
   }
   'me.notifications.update': {
@@ -221,6 +239,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/push').updateNotificationSettingsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/notification_settings_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/notification_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/notification_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'households.store': {
@@ -233,6 +252,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/household').createHouseholdValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/households_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/households_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/households_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'household.restore': {
@@ -245,6 +265,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_controller').default['restore']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_controller').default['restore']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_controller').default['restore']>>>
     }
   }
   'household.leave': {
@@ -257,6 +278,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_controller').default['leave']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_controller').default['leave']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_controller').default['leave']>>>
     }
   }
   'household.show': {
@@ -269,6 +291,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_controller').default['show']>>>
     }
   }
   'household.update': {
@@ -281,6 +304,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/household').updateHouseholdValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'household.members': {
@@ -293,6 +317,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_controller').default['members']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_controller').default['members']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_controller').default['members']>>>
     }
   }
   'household.export': {
@@ -305,6 +330,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/household').exportHouseholdValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_controller').default['export']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_controller').default['export']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_controller').default['export']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'household.delete': {
@@ -317,6 +343,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/household').deleteHouseholdValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'household.onboarding.complete': {
@@ -329,6 +356,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_controller').default['completeOnboarding']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_controller').default['completeOnboarding']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_controller').default['completeOnboarding']>>>
     }
   }
   'household.transferOwnership': {
@@ -341,6 +369,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/household').transferOwnershipValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_controller').default['transferOwnership']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_controller').default['transferOwnership']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_controller').default['transferOwnership']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'household.invitations.index': {
@@ -353,6 +382,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['index']>>>
     }
   }
   'household.invitations.store': {
@@ -365,6 +395,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/household').createInvitationValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'household.invitations.destroy': {
@@ -377,6 +408,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/household').invitationParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'household.invitations.resend': {
@@ -389,6 +421,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/household').invitationParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['resend']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['resend']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/household_invitations_controller').default['resend']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'household.linkedHolders.index': {
@@ -401,6 +434,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/linked_holders_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/linked_holders_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/linked_holders_controller').default['index']>>>
     }
   }
   'household.linkedHolders.destroy': {
@@ -413,6 +447,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/household').linkedHolderParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/linked_holders_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/linked_holders_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/linked_holders_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'accounts.index': {
@@ -425,6 +460,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['index']>>>
     }
   }
   'accounts.store': {
@@ -437,6 +473,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/accounts').createAccountValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'accounts.reorder': {
@@ -449,6 +486,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/reorder').reorderValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['reorder']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['reorder']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['reorder']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'accounts.show': {
@@ -461,6 +499,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/accounts').accountParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'accounts.update': {
@@ -473,6 +512,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/accounts').updateAccountValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'accounts.destroy': {
@@ -485,6 +525,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/accounts').accountParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/accounts_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'accounts.cards.store': {
@@ -497,6 +538,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/accounts').addCardValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/account_cards_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/account_cards_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/account_cards_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'accounts.cards.destroy': {
@@ -509,6 +551,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/accounts').cardParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/account_cards_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/account_cards_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/account_cards_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'category_groups.index': {
@@ -521,6 +564,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['index']>>>
     }
   }
   'category_groups.store': {
@@ -533,6 +577,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/categories').createCategoryGroupValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'category_groups.reorder': {
@@ -545,6 +590,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/reorder').reorderValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['reorder']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['reorder']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['reorder']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'category_groups.update': {
@@ -557,6 +603,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/categories').updateCategoryGroupValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'category_groups.destroy': {
@@ -569,6 +616,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/categories').categoryGroupParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/category_groups_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'categories.index': {
@@ -581,6 +629,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/categories').listCategoriesValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'categories.store': {
@@ -593,6 +642,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/categories').createCategoryValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'categories.reorder': {
@@ -605,6 +655,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/reorder').reorderValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['reorder']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['reorder']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['reorder']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'categories.update': {
@@ -617,6 +668,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/categories').updateCategoryValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'categories.destroy': {
@@ -629,6 +681,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/categories').deleteCategoryValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/categories_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transactions.index': {
@@ -641,6 +694,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/transactions').listTransactionsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transactions.store': {
@@ -653,6 +707,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transactions').createTransactionValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transactions.quick': {
@@ -665,6 +720,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transactions').quickTransactionValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['quick']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['quick']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['quick']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transactions.suggestions': {
@@ -677,6 +733,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['suggestions']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['suggestions']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['suggestions']>>>
     }
   }
   'transactions.bulkCategorize': {
@@ -689,6 +746,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transactions').bulkCategorizeValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['bulkCategorize']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['bulkCategorize']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['bulkCategorize']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transactions.bulkTags': {
@@ -701,6 +759,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transactions').bulkTagsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['bulkTags']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['bulkTags']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['bulkTags']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transactions.show': {
@@ -713,6 +772,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/transactions').transactionParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transactions.update': {
@@ -725,6 +785,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transactions').updateTransactionValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transactions.destroy': {
@@ -737,6 +798,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transactions').transactionParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transactions.splits.update': {
@@ -749,6 +811,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transactions').updateSplitsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transaction_splits_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transaction_splits_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transaction_splits_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transfers.store': {
@@ -761,6 +824,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transfers').createTransferValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transfers.show': {
@@ -773,6 +837,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/transfers').transferParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transfers.update': {
@@ -785,6 +850,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transfers').updateTransferValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'transfers.destroy': {
@@ -797,6 +863,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/transfers').transferParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transfers_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'payslips.index': {
@@ -809,6 +876,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/payslips').listPayslipsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'payslips.store': {
@@ -821,6 +889,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/payslips').createPayslipValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'payslips.candidates': {
@@ -833,6 +902,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/payslips').payslipCandidatesValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['candidates']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['candidates']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['candidates']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'payslips.destroy': {
@@ -845,6 +915,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/payslips').payslipParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/payslips_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'reports.month': {
@@ -857,6 +928,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/reports').monthReportValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['month']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['month']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['month']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'reports.trend': {
@@ -869,6 +941,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/reports').trendReportValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['trend']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['trend']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['trend']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'reports.category': {
@@ -881,6 +954,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/reports').categoryReportValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['category']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['category']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['category']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'reports.balances': {
@@ -893,6 +967,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['balances']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['balances']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['balances']>>>
     }
   }
   'tags.index': {
@@ -905,6 +980,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/tags').tagsIndexValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/tags_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tags_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/tags_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'tags.show': {
@@ -917,6 +993,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/tags').tagShowValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/tags_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tags_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/tags_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'tags.update': {
@@ -929,6 +1006,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/tags').renameTagValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/tags_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tags_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/tags_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.index': {
@@ -941,6 +1019,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/goals').listGoalsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.store': {
@@ -953,6 +1032,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/goals').createGoalValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.reorder': {
@@ -965,6 +1045,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/reorder').reorderValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['reorder']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['reorder']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['reorder']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.show': {
@@ -977,6 +1058,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/goals').goalParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.update': {
@@ -989,6 +1071,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/goals').updateGoalValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.destroy': {
@@ -1001,6 +1084,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/goals').goalParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.projection': {
@@ -1013,6 +1097,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/goals').goalParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['projection']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['projection']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['projection']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.contributions.index': {
@@ -1025,6 +1110,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/goals').goalParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['contributions']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['contributions']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['contributions']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.contributions.store': {
@@ -1037,6 +1123,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/goals').createGoalContributionValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['contribute']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['contribute']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['contribute']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'goals.contributions.destroy': {
@@ -1049,6 +1136,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/goals').goalContributionParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['removeContribution']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['removeContribution']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/goals_controller').default['removeContribution']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'insights.show': {
@@ -1061,6 +1149,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/insights').insightParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/insights_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/insights_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/insights_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'insights.generate': {
@@ -1073,6 +1162,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/insights').generateInsightValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/insights_controller').default['generate']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/insights_controller').default['generate']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/insights_controller').default['generate']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'imports.index': {
@@ -1085,6 +1175,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/imports').listImportsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'imports.store': {
@@ -1097,6 +1188,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/imports').uploadImportValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'imports.show': {
@@ -1109,6 +1201,7 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/imports').showImportValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'imports.classify': {
@@ -1121,6 +1214,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/imports').importParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['classify']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['classify']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['classify']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'imports.confirm': {
@@ -1133,6 +1227,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/imports').confirmImportValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['confirm']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['confirm']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['confirm']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'imports.cancel': {
@@ -1145,6 +1240,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/imports').importParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['cancel']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['cancel']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['cancel']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'imports.rows.bulk': {
@@ -1157,6 +1253,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/imports').decideRowsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/import_rows_controller').default['updateMany']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/import_rows_controller').default['updateMany']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/import_rows_controller').default['updateMany']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'imports.rows.update': {
@@ -1169,6 +1266,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/imports').decideRowValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/import_rows_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/import_rows_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/import_rows_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'rules.index': {
@@ -1181,6 +1279,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['index']>>>
     }
   }
   'rules.store': {
@@ -1193,6 +1292,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/merchant_rules').createRuleValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'rules.update': {
@@ -1205,6 +1305,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/merchant_rules').updateRuleValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'rules.destroy': {
@@ -1217,6 +1318,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/merchant_rules').ruleParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'rules.apply': {
@@ -1229,6 +1331,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/merchant_rules').ruleParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['apply']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['apply']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/rules_controller').default['apply']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'recurring.index': {
@@ -1241,6 +1344,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['index']>>>
     }
   }
   'recurring.merchants': {
@@ -1253,6 +1357,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['merchants']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['merchants']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['merchants']>>>
     }
   }
   'recurring.store': {
@@ -1265,6 +1370,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/recurring').createRecurringValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'recurring.detect': {
@@ -1277,6 +1383,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['detect']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['detect']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['detect']>>>
     }
   }
   'recurring.update': {
@@ -1289,6 +1396,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/recurring').updateRecurringValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['update']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'recurring.destroy': {
@@ -1301,6 +1409,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/recurring').recurringParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/recurring_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'uploads.presign': {
@@ -1313,6 +1422,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/uploads').presignUploadValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/uploads_controller').default['presign']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/uploads_controller').default['presign']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/uploads_controller').default['presign']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'receipts.scan': {
@@ -1325,6 +1435,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/receipts').scanReceiptValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/receipts_controller').default['scan']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/receipts_controller').default['scan']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/receipts_controller').default['scan']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'push.subscriptions.index': {
@@ -1337,6 +1448,7 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['index']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['index']>>>
     }
   }
   'push.subscriptions.store': {
@@ -1349,6 +1461,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/push').storePushSubscriptionValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'push.subscriptions.destroy': {
@@ -1361,6 +1474,7 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/push').destroyPushSubscriptionValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'push.subscriptions.remove': {
@@ -1373,6 +1487,31 @@ export interface Registry {
       query: ExtractQuery<InferInput<(typeof import('#validators/push').pushDeviceParamsValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['remove']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['remove']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/push_subscriptions_controller').default['remove']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+}
+
+export namespace Route {
+  export type Request<Name extends keyof typeof routes> = RouteWithRegistry.Request<typeof routes, Name>
+  export type Response<Name extends keyof typeof routes> = RouteWithRegistry.Response<typeof routes, Name>
+  export type Params<Name extends keyof typeof routes> = RouteWithRegistry.Params<typeof routes, Name>
+  export type Body<Name extends keyof typeof routes> = RouteWithRegistry.Body<typeof routes, Name>
+  export type Query<Name extends keyof typeof routes> = RouteWithRegistry.Query<typeof routes, Name>
+  export type Error<Name extends keyof typeof routes> = RouteWithRegistry.Error<typeof routes, Name>
+}
+
+export namespace Path {
+  export type Request<M extends Method, P extends PatternsByMethod<typeof routes, M>> =
+    PathWithRegistry.Request<typeof routes, M, P>
+  export type Response<M extends Method, P extends PatternsByMethod<typeof routes, M>> =
+    PathWithRegistry.Response<typeof routes, M, P>
+  export type Params<M extends Method, P extends PatternsByMethod<typeof routes, M>> =
+    PathWithRegistry.Params<typeof routes, M, P>
+  export type Body<M extends Method, P extends PatternsByMethod<typeof routes, M>> =
+    PathWithRegistry.Body<typeof routes, M, P>
+  export type Query<M extends Method, P extends PatternsByMethod<typeof routes, M>> =
+    PathWithRegistry.Query<typeof routes, M, P>
+  export type Error<M extends Method, P extends PatternsByMethod<typeof routes, M>> =
+    PathWithRegistry.Error<typeof routes, M, P>
 }

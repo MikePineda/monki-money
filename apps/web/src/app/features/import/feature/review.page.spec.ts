@@ -161,8 +161,10 @@ describe('ImportReviewPage', () => {
       'Something went wrong on our side. Try again in a moment.'
     )
     expect(
-      root.querySelector('[data-testid="import.review.error"] [data-icon="triangle-alert"]')
-    ).not.toBeNull()
+      root
+        .querySelector('[data-testid="import.review.error"] app-mascot svg')
+        ?.getAttribute('data-pose')
+    ).toBe('oops')
   })
 
   it('test_the_header_summarises_the_batch_and_its_rows_by_state', async () => {

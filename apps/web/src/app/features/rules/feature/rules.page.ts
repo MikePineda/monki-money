@@ -15,7 +15,7 @@ import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.componen
 import { RulesStore } from '../rules.store'
 import { provideRulesScope } from '../rules.scope'
 import { RuleSheetComponent, type RuleSheetData } from './rule.sheet'
-import { loadFailureIcon } from '../../../core/api/load-failure'
+import { loadFailureIcon, loadFailureMascot } from '../../../core/api/load-failure'
 
 type RuleAction = 'edit' | 'apply' | 'delete'
 
@@ -107,6 +107,7 @@ const CATALOGUE_PROBE = 'title'
     } @else if (store.failed()) {
       <app-empty-state
         [icon]="failureIcon(store.failure())"
+        [mascot]="failureMascot(store.failure())"
         data-testid="rules.error"
         [title]="'rules.error.title' | transloco"
         [body]="
@@ -180,6 +181,7 @@ const CATALOGUE_PROBE = 'title'
 export default class RulesPage {
   protected readonly store = inject(RulesStore)
   protected readonly failureIcon = loadFailureIcon
+  protected readonly failureMascot = loadFailureMascot
   private readonly sheets = inject(BottomSheetService)
   private readonly transloco = inject(TranslocoService)
   private readonly injector = inject(Injector)

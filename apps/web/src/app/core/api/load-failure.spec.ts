@@ -1,5 +1,5 @@
 import { httpError, networkError } from '../../../testing/session-fixtures'
-import { loadFailureIcon, loadFailureOf } from './load-failure'
+import { loadFailureIcon, loadFailureMascot, loadFailureOf } from './load-failure'
 
 describe('loadFailureOf', () => {
   it('test_no_network_is_an_offline_failure', () => {
@@ -22,5 +22,12 @@ describe('loadFailureIcon', () => {
   it('test_offline_keeps_wifi_off_and_a_server_failure_gets_the_alert', () => {
     expect(loadFailureIcon('offline')).toBe('wifi-off')
     expect(loadFailureIcon('server')).toBe('triangle-alert')
+  })
+})
+
+describe('loadFailureMascot', () => {
+  it('test_offline_sleeps_and_a_server_failure_says_oops', () => {
+    expect(loadFailureMascot('offline')).toBe('sleeping')
+    expect(loadFailureMascot('server')).toBe('oops')
   })
 })

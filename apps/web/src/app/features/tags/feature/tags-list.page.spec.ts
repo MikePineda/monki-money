@@ -108,6 +108,7 @@ describe('TagsListPage', () => {
     const { root } = await open([])
 
     const empty = root.querySelector('[data-testid="tags.empty"]')
+    expect(empty?.querySelector('app-mascot')).toBeNull()
     expect(empty?.textContent).toContain('No tags yet')
     expect(empty?.textContent).toContain('add a tag')
     expect(empty?.querySelector('a')?.getAttribute('href')).toBe('/transactions')
@@ -123,13 +124,15 @@ describe('TagsListPage', () => {
       'Something went wrong on our side. Try again in a moment.'
     )
     expect(
-      root.querySelector('[data-testid="tags.error"] [data-icon="triangle-alert"]')
-    ).not.toBeNull()
+      root.querySelector('[data-testid="tags.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('oops')
   })
 
   it('test_a_failed_load_offers_to_try_again', async () => {
     const { root, harness } = await open([], 'error')
-    expect(root.querySelector('[data-testid="tags.error"] [data-icon="wifi-off"]')).not.toBeNull()
+    expect(
+      root.querySelector('[data-testid="tags.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('sleeping')
 
     ;(root.querySelector('[data-testid="tags.error"] button') as HTMLElement).click()
     await harness.fixture.whenStable()

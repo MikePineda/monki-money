@@ -17,3 +17,11 @@ export function loadFailureOf(error: unknown): LoadFailure {
 export function loadFailureIcon(failure: LoadFailure): 'wifi-off' | 'triangle-alert' {
   return failure === 'offline' ? 'wifi-off' : 'triangle-alert'
 }
+
+/**
+ * Eme on a full-screen error state that already shows it (DESIGN.md, Mascot:
+ * Eme): `sleeping` for the offline state, `oops` for a server error.
+ */
+export function loadFailureMascot(failure: LoadFailure): 'sleeping' | 'oops' {
+  return failure === 'offline' ? 'sleeping' : 'oops'
+}

@@ -146,6 +146,8 @@ describe('RulesPage', () => {
 
     await vi.waitFor(() => expect(api.remove).toHaveBeenCalledWith(1))
     await vi.waitFor(() => expect(root.querySelector('[data-testid="rules.empty"]')).not.toBeNull())
+    // Not one of Eme's moments: the empty rules list keeps its icon.
+    expect(root.querySelector('[data-testid="rules.empty"] app-mascot')).toBeNull()
   })
 
   it('test_applying_a_rule_goes_through_its_actions', async () => {
@@ -166,8 +168,8 @@ describe('RulesPage', () => {
       'Something went wrong on our side. Try again in a moment.'
     )
     expect(
-      root.querySelector('[data-testid="rules.error"] [data-icon="triangle-alert"]')
-    ).not.toBeNull()
+      root.querySelector('[data-testid="rules.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('oops')
   })
 
   it('test_a_list_that_did_not_load_offers_to_try_again_not_a_new_rule', async () => {
@@ -179,6 +181,9 @@ describe('RulesPage', () => {
 
     await vi.waitFor(() => expect(root.querySelector('[data-testid="rules.error"]')).not.toBeNull())
     expect(root.querySelector('[data-testid="rules.empty"]')).toBeNull()
+    expect(
+      root.querySelector('[data-testid="rules.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('sleeping')
     expect(root.querySelector('[data-testid="rules.new"]')).toBeNull()
 
     root.querySelector<HTMLButtonElement>('[data-testid="rules.error"] button')?.click()

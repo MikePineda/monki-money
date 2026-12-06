@@ -125,13 +125,15 @@ describe('PayslipNewPage', () => {
     expect(error()?.querySelector('p')?.textContent?.trim()).toBe(
       'Something went wrong on our side. Try again in a moment.'
     )
-    expect(error()?.querySelector('[data-icon="triangle-alert"]')).not.toBeNull()
+    expect(error()?.querySelector('app-mascot svg')?.getAttribute('data-pose')).toBe('oops')
 
     TestBed.resetTestingModule()
     const offline = await open({ candidatesError: networkError() })
     expect(
-      offline.root.querySelector('[data-testid="payslips.new.error"] [data-icon="wifi-off"]')
-    ).not.toBeNull()
+      offline.root
+        .querySelector('[data-testid="payslips.new.error"] app-mascot svg')
+        ?.getAttribute('data-pose')
+    ).toBe('sleeping')
   })
 
   it('test_linking_a_transfer_works_out_the_fee_and_saves_the_payslip', async () => {

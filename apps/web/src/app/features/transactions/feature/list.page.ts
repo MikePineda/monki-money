@@ -53,7 +53,7 @@ import {
 import { TransactionRowComponent, type RowSelection } from '../ui/transaction-row.component'
 import { BulkTagsSheetComponent, type BulkTagChanges, type BulkTagsData } from './bulk-tags.sheet'
 import { rowView, type RowContext, type TransactionRowView } from '../ui/transaction-row.view'
-import { loadFailureIcon } from '../../../core/api/load-failure'
+import { loadFailureIcon, loadFailureMascot } from '../../../core/api/load-failure'
 
 /** Search waits this long after the last keystroke. */
 const SEARCH_DEBOUNCE_MS = 300
@@ -223,6 +223,7 @@ function capitalize(text: string): string {
     } @else if (store.failed() && store.rows().length === 0) {
       <app-empty-state
         [icon]="failureIcon(store.failure())"
+        [mascot]="failureMascot(store.failure())"
         data-testid="transactions.error"
         [title]="'transactions.error.title' | transloco"
         [body]="
@@ -256,6 +257,7 @@ function capitalize(text: string): string {
       } @else {
         <app-empty-state
           icon="receipt"
+          mascot="searching"
           data-testid="transactions.empty"
           [title]="'transactions.empty.title' | transloco: { month: monthName() }"
           [body]="'transactions.empty.body' | transloco"
@@ -350,6 +352,7 @@ function capitalize(text: string): string {
 export default class TransactionsPage {
   protected readonly store = inject(TransactionsStore)
   protected readonly failureIcon = loadFailureIcon
+  protected readonly failureMascot = loadFailureMascot
   private readonly tags = inject(TagsStore)
   private readonly router = inject(Router)
   private readonly route = inject(ActivatedRoute)

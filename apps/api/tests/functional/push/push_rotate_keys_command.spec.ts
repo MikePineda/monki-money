@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import webpush from 'web-push'
+import * as webpush from 'web-push'
 import app from '@adonisjs/core/services/app'
 import ace from '@adonisjs/core/services/ace'
 import db from '@adonisjs/lucid/services/db'
