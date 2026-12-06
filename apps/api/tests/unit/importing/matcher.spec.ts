@@ -1,9 +1,53 @@
 import { test } from '@japa/runner'
 import { assignMatches } from '#domain/importing/match_assignment'
-import { isMatchCandidate, matchRow } from '#domain/importing/matcher'
+import {
+  AUTO_MATCH_SCORE,
+  CONFIRM_MATCH_SCORE,
+  isMatchCandidate,
+  matchRow,
+} from '#domain/importing/matcher'
 import { stageRows } from '#domain/importing/staging'
 import { NabCsvParser } from '#importers/nab/parser'
 import { candidate, nabFixture, stagedRow } from '#tests/helpers/importing'
+import { internalTransferReference } from '#importers/nab/transfer_reference'
+import type { CandidateTx, StagedRow } from '#domain/importing/types'
+
+/** A savings credit of an internal transfer, its reference read like the parser does. */
+function transferCredit(overrides: Partial<StagedRow> = {}): StagedRow {
+  const details = overrides.details ?? 'ONLINE B1234567890 Bills'
+  return stagedRow({
+    accountId: 5,
+    amountCents: 9331,
+    date: '2026-09-06',
+    bankDate: '2026-09-06',
+    transactionType: 'TRANSFER CREDIT',
+    descriptionNormalized: details,
+    nabCategory: 'Internal transfers',
+    nabMerchant: null,
+    cardSuffix: null,
+    suggestedPaidByUserId: 7,
+    ...overrides,
+    details,
+    transferReference: internalTransferReference(details),
+  })
+}
+
+/** A transfer leg another account's import filed under savings account 4, offered to account 5. */
+function parkedLeg(overrides: Partial<CandidateTx> = {}): CandidateTx {
+  return candidate({
+    id: 300,
+    accountId: 5,
+    amountCents: 9331,
+    date: '2026-09-06',
+    payee: null,
+    description: null,
+    paidByUserId: 7,
+    transferLeg: true,
+    parkedInAccountId: 4,
+    provenReference: null,
+    ...overrides,
+  })
+}
 
 test.group('Importing / matcher', () => {
   test('test_matcher_auto_matches_exact_amount_same_day_unique_candidate', ({ assert }) => {
@@ -146,6 +190,120 @@ test.group('Importing / matcher', () => {
       candidate({ ...leg, id: 101, date: '2026-10-10' }),
     ])
     assert.equal(twins.resolution, 'needs_confirmation', 'still never a silent new row')
+  })
+
+  test('test_an_ordinary_row_never_auto_matches_a_transfer_leg_even_with_the_same_payer', ({
+    assert,
+  }) => {
+    // Rent on the day of an unlinked transfer leg of the same amount, both
+    // paid by the account's owner: 40 + 20 + 5 + 15 used to reach 80.
+    const rent = stagedRow({
+      amountCents: -50000,
+      date: '2026-10-11',
+      bankDate: '2026-10-11',
+      details: 'DEFT PAYMENTS RENT 0010',
+      descriptionNormalized: 'DEFT PAYMENTS RENT 0010',
+      nabCategory: 'Mortgage & rent',
+      nabMerchant: null,
+      cardSuffix: null,
+      suggestedPaidByUserId: 7,
+    })
+    const leg = candidate({
+      amountCents: -50000,
+      payee: null,
+      description: null,
+      transferLeg: true,
+      paidByUserId: 7,
+      date: '2026-10-11',
+    })
+
+    const result = matchRow(rent, [leg])
+
+    assert.equal(result.resolution, 'needs_confirmation', 'never linked without a person')
+    assert.isBelow(result.score!, AUTO_MATCH_SCORE)
+    assert.isAtLeast(result.score!, CONFIRM_MATCH_SCORE)
+  })
+
+  test('test_a_near_date_claim_on_another_accounts_leg_is_not_automatic', ({ assert }) => {
+    // S2's credit of 06 Sept from a source the ledger lacks, and S3's parked
+    // leg of 05 Sept: same amount, one day apart, nothing proves it.
+    const credit = transferCredit({ details: 'ONLINE B9999999999 From rainy day' })
+    const parked = parkedLeg({ date: '2026-09-05', provenReference: null })
+
+    for (const leg of [parked, { ...parked, provenReference: undefined }]) {
+      const result = matchRow(credit, [leg])
+      assert.equal(result.resolution, 'needs_confirmation')
+      assert.equal(result.transactionId, parked.id)
+    }
+    const sameDay = matchRow(credit, [{ ...parked, date: '2026-09-06' }])
+    assert.equal(sameDay.resolution, 'needs_confirmation', 'not even on the same day')
+    const unreferenced = matchRow(transferCredit({ details: 'INTERNET TRANSFER From rainy day' }), [
+      { ...parked, date: '2026-09-06', provenReference: 'B9999999999' },
+    ])
+    assert.equal(unreferenced.resolution, 'needs_confirmation', 'the row carries no reference')
+  })
+
+  test('test_an_equal_reference_claims_another_accounts_leg_across_a_two_day_gap', ({
+    assert,
+  }) => {
+    const credit = transferCredit({ details: 'ONLINE B1234567890 Bills' })
+    for (const date of ['2026-09-04', '2026-09-08', '2026-09-06']) {
+      const result = matchRow(credit, [parkedLeg({ date, provenReference: 'B1234567890' })])
+      assert.equal(result.resolution, 'auto_matched', date)
+      assert.equal(result.transactionId, 300)
+    }
+    // Without the transfer category too: the reference is the proof.
+    const uncategorised = matchRow(
+      transferCredit({ details: 'online  b1234567890 Bills', nabCategory: null }),
+      [parkedLeg({ date: '2026-09-04', provenReference: 'B1234567890' })]
+    )
+    assert.equal(uncategorised.resolution, 'auto_matched')
+  })
+
+  test('test_a_leg_whose_proven_side_carries_another_reference_is_not_offered', ({ assert }) => {
+    const credit = transferCredit({ details: 'ONLINE B1234567890 Bills' })
+
+    const result = matchRow(credit, [parkedLeg({ provenReference: 'B0000000001' })])
+
+    assert.equal(result.resolution, 'new')
+    assert.isNull(result.transactionId)
+    assert.deepEqual(result.candidates, [])
+  })
+
+  test('test_equal_amounts_on_one_day_to_two_destinations_resolve_by_reference', ({ assert }) => {
+    const legs = [
+      parkedLeg({ id: 301, provenReference: 'B0000000301' }),
+      parkedLeg({ id: 302, provenReference: 'B0000000302' }),
+    ]
+    const rows = [
+      transferCredit({ details: 'ONLINE B0000000302 Holiday' }),
+      transferCredit({ details: 'ONLINE B0000000301 Bills' }),
+    ]
+
+    const results = assignMatches(rows, legs)
+
+    assert.deepEqual(
+      results.map((result) => [result.resolution, result.transactionId]),
+      [
+        ['auto_matched', 302],
+        ['auto_matched', 301],
+      ]
+    )
+  })
+
+  test('test_a_same_account_leg_with_another_reference_is_never_auto_matched', ({ assert }) => {
+    const credit = transferCredit({ details: 'ONLINE B1234567890 Bills' })
+    const leg = parkedLeg({ parkedInAccountId: undefined, provenReference: 'B0000000001' })
+
+    const result = matchRow(credit, [leg])
+
+    assert.equal(result.resolution, 'needs_confirmation')
+    const proven = matchRow(credit, [
+      { ...leg, id: 310, provenReference: 'B1234567890' },
+      { ...leg, id: 311, provenReference: null },
+    ])
+    assert.equal(proven.resolution, 'auto_matched', 'the equal reference breaks the tie')
+    assert.equal(proven.transactionId, 310)
   })
 
   test('test_matcher_upgrades_pending_import_when_posted_row_arrives', ({ assert }) => {

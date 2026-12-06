@@ -1,6 +1,27 @@
+import db from '@adonisjs/lucid/services/db'
 import Transaction from '#models/transaction'
+import { decodeHtmlEntities } from '#importers/html_entities'
+import { internalTransferReference } from '#importers/nab/transfer_reference'
 import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scoped'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+/**
+ * The side of a transfer a bank proved: the other leg of a transfer leg,
+ * with the bank row of its own account that it was confirmed from.
+ */
+export interface ProvenSide {
+  /** The transfer leg whose other side this is. */
+  legId: number
+  accountId: number
+  date: string
+  /** The bank's text on that row (entities decoded): plain text, never HTML. */
+  details: string
+  /** The bank reference the row carries (`ONLINE <ref> ...`), null when none. */
+  reference: string | null
+  isPrivate: boolean
+  paidByUserId: number | null
+  createdByUserId: number | null
+}
 
 /**
  * Transfer legs the importer filed under the wrong account of a bank. When
@@ -13,7 +34,9 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
  * - no bank row of its own account is linked to it (that bank never showed
  *   it: once S1's export matched a leg, S2 can never claim it);
  * - its other leg is in a third account and does have a bank row there (the
- *   side the bank proved, typically the everyday debit).
+ *   side the bank proved, typically the everyday debit);
+ * - it is not a payslip's (its transfer is the payslip's wallet -> bank
+ *   payment, whose account the payslip names).
  *
  * Claiming it moves the leg to `accountId` on confirm: never a second transfer.
  */
@@ -26,6 +49,13 @@ export default class ParkedLegs {
       .where('transactions.is_private', false)
       .whereNotNull('transactions.transfer_id')
       .whereNot('transactions.account_id', accountId)
+      .whereNull('transactions.payslip_id')
+      .whereNotExists((payslip) => {
+        payslip
+          .from('payslips')
+          .whereColumn('payslips.transfer_id', 'transactions.transfer_id')
+          .where('payslips.household_id', householdIdOf(household))
+      })
       .whereExists((sameBank) => {
         sameBank
           .from('accounts as parked_in')
@@ -58,5 +88,67 @@ export default class ParkedLegs {
           .whereNot('other_leg.account_id', accountId)
           .whereNot('other_row.resolution', 'superseded')
       })
+  }
+
+  /**
+   * The proven side of each transfer leg in `legIds` (household-scoped): the
+   * other leg's bank row in its own account, still standing (not
+   * superseded). Legs without one are absent from the map.
+   */
+  async provenSides(
+    household: HouseholdRef,
+    legIds: readonly number[],
+    client?: TransactionClientContract
+  ): Promise<Map<number, ProvenSide>> {
+    const sides = new Map<number, ProvenSide>()
+    if (legIds.length === 0) return sides
+    const householdId = householdIdOf(household)
+    const rows: Array<{
+      leg_id: number
+      account_id: number
+      date: string
+      description_raw: string
+      is_private: boolean
+      paid_by_user_id: number | null
+      created_by_user_id: number | null
+    }> = await (client ?? db)
+      .from('transactions as leg')
+      .join('transactions as other_leg', 'other_leg.transfer_id', 'leg.transfer_id')
+      .join('import_rows as other_row', (join) =>
+        join
+          .on('other_row.transaction_id', '=', 'other_leg.id')
+          .andOn('other_row.account_id', '=', 'other_leg.account_id')
+      )
+      .where('leg.household_id', householdId)
+      .where('other_leg.household_id', householdId)
+      .where('other_row.household_id', householdId)
+      .whereIn('leg.id', [...legIds])
+      .whereColumn('other_leg.id', '<>', 'leg.id')
+      .whereNot('other_row.resolution', 'superseded')
+      .orderBy('other_row.id')
+      .select(
+        'leg.id as leg_id',
+        'other_leg.account_id',
+        db.raw(`to_char(other_leg.date, 'YYYY-MM-DD') as date`),
+        'other_leg.is_private',
+        'other_leg.paid_by_user_id',
+        'other_leg.created_by_user_id',
+        'other_row.description_raw'
+      )
+    for (const row of rows) {
+      if (sides.has(row.leg_id)) continue
+      const details = decodeHtmlEntities(row.description_raw)
+      sides.set(row.leg_id, {
+        legId: row.leg_id,
+        accountId: row.account_id,
+        date: row.date,
+        details,
+        reference: internalTransferReference(details),
+        isPrivate: row.is_private,
+        paidByUserId: row.paid_by_user_id,
+        createdByUserId: row.created_by_user_id,
+      })
+    }
+    return sides
   }
 }

@@ -23,6 +23,12 @@ import type {
 } from '#domain/importing/types'
 
 /**
+ * Days beyond the match window in which a leg filed under another account
+ * is still loaded: the bank reference, not the date, proves it.
+ */
+const PROVEN_LEG_SLACK_DAYS = 7
+
+/**
  * Loads, as plain values, what the pure import pipeline needs from the
  * database (app/domain/importing): rules, categories, accounts, payers,
  * stored hashes, match candidates and the other legs of possible transfers.
@@ -149,9 +155,13 @@ export default class ImportContextLoader {
     }
     const [candidates, parkedLegs, ledgerLegs] = await Promise.all([
       this.candidates.forImport(household, { accountId, ...candidateWindow }),
+      // Wider than the match window: a leg the bank reference proves matches on any nearby date.
       this.parked
         .query(household, accountId)
-        .whereBetween('transactions.date', [candidateWindow.from, candidateWindow.to])
+        .whereBetween('transactions.date', [
+          addDays(candidateWindow.from, -PROVEN_LEG_SLACK_DAYS),
+          addDays(candidateWindow.to, PROVEN_LEG_SLACK_DAYS),
+        ])
         .select('transactions.*')
         .orderBy('transactions.date')
         .orderBy('transactions.id'),
@@ -169,12 +179,21 @@ export default class ImportContextLoader {
       externalHash: row.externalHash,
     }))
 
+    const proven = await this.parked.provenSides(household, [
+      ...candidates.filter((candidate) => candidate.kind === 'transfer').map(({ id }) => id),
+      ...parkedLegs.map((leg) => leg.id),
+    ])
+    const withProof = (candidate: CandidateTx): CandidateTx =>
+      candidate.transferLeg
+        ? { ...candidate, provenReference: proven.get(candidate.id)?.reference ?? null }
+        : candidate
+
     return {
       existingHashes: options.existingHashes,
       candidates: [
         ...candidates.map(toCandidateTx),
         ...parkedLegs.map((leg) => parkedCandidate(leg, accountId)),
-      ],
+      ].map(withProof),
       transferLegs: [...ledgerLegs, ...stagedLegs],
       rules: options.rules,
       accounts: options.accounts,

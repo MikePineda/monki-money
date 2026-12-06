@@ -52,6 +52,12 @@ export interface ParsedRow {
   isPending: boolean
   /** Original cells keyed by column (`import_rows.raw`). Never render it as HTML. */
   raw: Readonly<Record<string, string>>
+  /**
+   * The bank's reference of an internal transfer, shared by both of its
+   * sides (NAB: `ONLINE <letter><ten digits> ...`); null or absent when the
+   * details carry none. Read by the bank's parser.
+   */
+  transferReference?: string | null
 }
 
 /** A parsed row enriched for staging: one `import_rows` record. */
@@ -102,6 +108,13 @@ export interface CandidateTx {
    * is the importing one): matching it moves the leg here on confirm.
    */
   parkedInAccountId?: number
+  /**
+   * A transfer leg's other side, when a bank row of its own account proves
+   * it: the bank reference that row carries (null when it has none). Equal
+   * to the row's reference, it proves the leg is this row's transfer;
+   * different, it proves it is not.
+   */
+  provenReference?: string | null
 }
 
 /** Points a candidate earned, kept for the review screen. */
@@ -109,6 +122,8 @@ export interface ScoredCandidate {
   transactionId: number
   score: number
   points: { date: number; similarity: number; samePerson: number; unique: number }
+  /** The row and the leg's proven side carry the same bank reference: the match is proven. */
+  proven?: boolean
 }
 
 export interface MatchResult {

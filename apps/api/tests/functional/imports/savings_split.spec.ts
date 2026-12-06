@@ -421,13 +421,28 @@ test.group(
           `${transfer.ref} proposes its parked leg`
         )
       }
-      const asked = rows.filter((row) => row.resolution === 'needs_confirmation')
-      assert.lengthOf(asked, 1, 'only one of the two equal transfers of one day asks')
-      assert.equal(asked[0].date, '2026-04-20')
+      // The bank reference tells the two equal transfers of one day apart.
+      assert.lengthOf(
+        rows.filter((row) => row.resolution === 'needs_confirmation'),
+        0,
+        'nothing asks'
+      )
       assert.lengthOf(
         rows.filter((row) => row.resolution === 'auto_matched'),
-        claims.length - 1
+        claims.length
       )
+      for (const transfer of claims.filter((claim) => claim.date === '2026-04-20')) {
+        const row = rows.find((candidate) => candidate.description === details(transfer))
+        const leg = await Transaction.findOrFail(row.match.transactionId)
+        const everydayRow = await ImportRow.query()
+          .where('account_id', home.everyday.id)
+          .whereIn(
+            'transaction_id',
+            Transaction.query().where('transfer_id', leg.transferId!).select('id')
+          )
+          .firstOrFail()
+        assert.equal(everydayRow.descriptionRaw, details(transfer), 'each claims its own twin')
+      }
       for (const row of rows.filter((candidate) => !candidate.description.startsWith('ONLINE'))) {
         assert.include(row, { resolution: 'new' }, row.description)
       }

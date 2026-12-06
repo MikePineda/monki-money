@@ -582,11 +582,14 @@ test.group('Imports: catching up the everyday re-export and the first savings ex
         assert.lengthOf(copies, 1, `one bank row is the copy of the leg of ${leg.date}`)
         assert.oneOf(copies[0].resolution, ['auto_matched', 'needs_confirmation'], leg.date)
       }
-      // What the review asks: with the bank's transfer signal, only one of
-      // the two equal legs of one day; without it, every leg.
+      // What the review asks: with the bank's reference on both sides,
+      // nothing (it tells the two equal legs of one day apart); with the
+      // transfer signal only, one of those two; without either, every leg.
       const asked = rows.filter((row) => row.resolution === 'needs_confirmation')
       if (text === 'no_category') {
         assert.lengthOf(asked, home.savingsLegs.length)
+      } else if (text === 'nab_memo') {
+        assert.lengthOf(asked, 0)
       } else {
         assert.lengthOf(asked, 1)
         assert.equal(asked[0].date, '2026-08-03')
