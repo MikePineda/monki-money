@@ -22,7 +22,8 @@ import { MAX_SPLIT_LINES } from './split'
 export const OTHER_LINE_ID = 0
 
 /** Why a transaction cannot take a receipt's breakdown. */
-export type ReceiptTargetProblem = 'private' | 'transfer' | 'payslip' | 'notExpense' | 'split'
+export type ReceiptTargetProblem =
+  'private' | 'transfer' | 'payslip' | 'notExpense' | 'split' | 'pending'
 
 /** The fields of a ledger row the rule reads. */
 export interface ReceiptTarget {
@@ -33,13 +34,17 @@ export interface ReceiptTarget {
   transferId: number | null
   payslipId: number | null
   payee: string | null
+  status: 'pending' | 'cleared'
+  /** The account's currency (ISO 4217). */
+  currencyCode: string
 }
 
 /**
  * Null when the row can take a receipt: an expense of the household that
- * is not the partner's private row, a transfer leg, a payslip line or
- * already split (the API refuses the first three; a split row is undone
- * in the split editor first).
+ * is not the partner's private row, a transfer leg, a payslip line,
+ * already split (the API refuses these; a split row is changed in the
+ * split editor) or a pending bank hold (its posted copy can come with
+ * another amount and replace it: the receipt waits until it is posted).
  */
 export function receiptTargetProblem(row: ReceiptTarget): ReceiptTargetProblem | null {
   if (row.isMasked) {
@@ -54,7 +59,25 @@ export function receiptTargetProblem(row: ReceiptTarget): ReceiptTargetProblem |
   if (row.kind !== 'expense') {
     return 'notExpense'
   }
-  return row.isSplit ? 'split' : null
+  if (row.isSplit) {
+    return 'split'
+  }
+  return row.status === 'pending' ? 'pending' : null
+}
+
+/**
+ * The two currencies when the receipt's (as read, when readable) is not
+ * the row's account currency, else null. Nothing is converted: such a
+ * receipt never becomes the row's breakdown (the person categorises it
+ * by hand).
+ */
+export function ontoCurrencyMismatch(
+  receiptCurrency: string | null | undefined,
+  row: Pick<ReceiptTarget, 'currencyCode'>
+): { receipt: string; row: string } | null {
+  const receipt = receiptCurrency?.trim().toUpperCase() ?? ''
+  const own = row.currencyCode.trim().toUpperCase()
+  return receipt !== '' && receipt !== own ? { receipt, row: own } : null
 }
 
 /** The row's amount minus the receipt lines (negative when the lines pass it). */

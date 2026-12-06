@@ -424,7 +424,7 @@ describe('ScanStore', () => {
 
       await store.pick(photo())
 
-      expect(api.matches).toHaveBeenCalledWith(2345, '2026-09-14', expect.any(AbortSignal))
+      expect(api.matches).toHaveBeenCalledWith(2345, '2026-09-14', 'AUD', expect.any(AbortSignal))
       expect(store.step().step).toBe('review')
       expect(store.candidates()).toEqual([bank])
       expect(store.offering()).toBe(true)
@@ -456,6 +456,43 @@ describe('ScanStore', () => {
       expect(store.step().step).toBe('review')
       expect(store.candidates()).toEqual([])
       expect(store.offering()).toBe(false)
+    })
+
+    it('test_a_receipt_without_a_readable_currency_asks_for_any_currency', async () => {
+      const store = setup()
+      api.scan.mockResolvedValueOnce({ ...RECEIPT, currencyCode: null })
+
+      await store.pick(photo())
+
+      expect(api.matches).toHaveBeenCalledWith(2345, '2026-09-14', null, expect.any(AbortSignal))
+    })
+
+    it('test_a_slow_match_lookup_never_holds_the_review', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const store = setup()
+        let lookup: AbortSignal | undefined
+        api.matches.mockImplementationOnce(
+          (_total: number, _date: string, _currency: string | null, signal: AbortSignal) => {
+            lookup = signal
+            return new Promise(() => undefined)
+          }
+        )
+
+        const scanning = store.pick(photo())
+        await vi.advanceTimersByTimeAsync(2_900)
+        expect(store.step().step).toBe('scanning')
+        await vi.advanceTimersByTimeAsync(200)
+        await scanning
+
+        // About 3 s at most, then today's "save as new" review.
+        expect(store.step().step).toBe('review')
+        expect(store.candidates()).toEqual([])
+        expect(store.offering()).toBe(false)
+        expect(lookup?.aborted).toBe(true)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('test_a_new_photo_forgets_the_previous_answer', async () => {
@@ -499,6 +536,10 @@ describe('ScanStore', () => {
       api.transaction.mockResolvedValueOnce(aTransaction({ isMasked: true }))
       await store.bindTo(7)
       expect(store.targetProblem()).toBe('private')
+
+      api.transaction.mockResolvedValueOnce(aTransaction({ status: 'pending' }))
+      await store.bindTo(10)
+      expect(store.targetProblem()).toBe('pending')
 
       api.transaction.mockRejectedValueOnce(httpError(404, { code: 'E_ROW_NOT_FOUND' }))
       await store.bindTo(8)

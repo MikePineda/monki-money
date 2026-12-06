@@ -104,6 +104,9 @@ class OutsideUploadLimitsError extends Error {
 /** The scan was cancelled or replaced; whatever it was doing no longer matters. */
 class SupersededError extends Error {}
 
+/** The match lookup gets this long; then the review opens as "save as new". */
+export const MATCHES_TIMEOUT_MS = 3_000
+
 /**
  * The capture half of the receipt scanner `/scan`: picks a photo, reduces
  * it on the device (never the original goes up), checks it against the
@@ -130,7 +133,9 @@ class SupersededError extends Error {}
  * - otherwise, once the draft is back, the rows already in the ledger with
  *   the same total a few days around its date (`candidates`) are offered
  *   before saving a new one; the person picks one (`choose`) or "Save as
- *   new". A failed lookup offers nothing (today's flow).
+ *   new". Only rows in the receipt's currency are asked for. A failed
+ *   lookup, or one slower than {@link MATCHES_TIMEOUT_MS}, offers nothing
+ *   (today's flow): the scan was paid for, the review never waits on it.
  */
 @Injectable()
 export class ScanStore {
@@ -284,8 +289,8 @@ export class ScanStore {
 
   /**
    * The rows this receipt probably belongs to (none when the scan is bound
-   * to a transaction already, or when the lookup fails: then the review is
-   * today's).
+   * to a transaction already, or when the lookup fails or takes longer than
+   * {@link MATCHES_TIMEOUT_MS}: then the review is today's).
    */
   private async findCandidates(receipt: ReceiptDraft, signal: AbortSignal): Promise<void> {
     this.candidates.set([])
@@ -294,11 +299,26 @@ export class ScanStore {
     if (this.target() !== null || totalCents <= 0) {
       return
     }
+    const lookup = new AbortController()
+    const stop = () => lookup.abort()
+    signal.addEventListener('abort', stop, { once: true })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timedOut = new Promise<Transaction[]>((resolve) => {
+      timer = setTimeout(() => {
+        lookup.abort()
+        resolve([])
+      }, MATCHES_TIMEOUT_MS)
+    })
     try {
       const date = receiptDate(receipt, todayIn(this.timeZone()))
-      this.candidates.set(await this.api.matches(totalCents, date, signal))
+      const currency = receipt.currencyCode?.trim().toUpperCase() || null
+      const found = this.api.matches(totalCents, date, currency, lookup.signal)
+      this.candidates.set(await Promise.race([found, timedOut]))
     } catch {
       this.candidates.set([])
+    } finally {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', stop)
     }
   }
 

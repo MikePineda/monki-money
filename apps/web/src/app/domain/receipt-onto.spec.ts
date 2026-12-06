@@ -3,6 +3,7 @@ import {
   OTHER_LINE_ID,
   ontoIssues,
   ontoOtherCents,
+  ontoCurrencyMismatch,
   ontoPatch,
   receiptTargetProblem,
   receiptTotalDiffers,
@@ -20,6 +21,8 @@ const ROW = {
   transferId: null,
   payslipId: null,
   payee: null,
+  status: 'cleared' as const,
+  currencyCode: 'AUD',
 }
 
 describe('receipt onto a transaction', () => {
@@ -30,6 +33,19 @@ describe('receipt onto a transaction', () => {
     expect(receiptTargetProblem({ ...ROW, payslipId: 4 })).toBe('payslip')
     expect(receiptTargetProblem({ ...ROW, kind: 'income', amountCents: 5000 })).toBe('notExpense')
     expect(receiptTargetProblem({ ...ROW, isSplit: true })).toBe('split')
+  })
+
+  it('test_a_pending_bank_hold_cannot_take_a_receipt_until_it_is_posted', () => {
+    expect(receiptTargetProblem({ ...ROW, status: 'pending' })).toBe('pending')
+  })
+
+  it('test_a_receipt_in_another_currency_than_the_row_is_never_applied', () => {
+    expect(ontoCurrencyMismatch('usd', ROW)).toEqual({ receipt: 'USD', row: 'AUD' })
+    expect(ontoCurrencyMismatch('AUD', ROW)).toBeNull()
+    expect(ontoCurrencyMismatch(' aud ', ROW)).toBeNull()
+    // An unreadable currency is not a different one.
+    expect(ontoCurrencyMismatch(null, ROW)).toBeNull()
+    expect(ontoCurrencyMismatch('', ROW)).toBeNull()
   })
 
   it('test_what_the_lines_leave_of_the_bank_amount_goes_on_the_other_line', () => {

@@ -80,11 +80,18 @@ export class ReceiptsApi {
     return data
   }
 
-  /** Expenses already in the ledger this receipt probably belongs to (closest date first). */
-  async matches(totalCents: number, date: string, signal?: AbortSignal): Promise<Transaction[]> {
-    const { data } = await (
-      await this.api()
-    ).request('receipts.matches', { query: { totalCents, date }, signal })
+  /**
+   * Expenses already in the ledger this receipt probably belongs to
+   * (closest date first), in its currency when it was read (null = any).
+   */
+  async matches(
+    totalCents: number,
+    date: string,
+    currencyCode: string | null,
+    signal?: AbortSignal
+  ): Promise<Transaction[]> {
+    const query = currencyCode ? { totalCents, date, currencyCode } : { totalCents, date }
+    const { data } = await (await this.api()).request('receipts.matches', { query, signal })
     return data
   }
 
