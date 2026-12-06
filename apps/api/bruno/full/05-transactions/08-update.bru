@@ -25,5 +25,9 @@ assert {
 
 docs {
   `transactions.update`: any field of `store` plus `needsReview` and
-  `applyToFuture`. Transfer legs answer 409 `E_TRANSFER_LEG`.
+  `applyToFuture`. `splits` (a scanned receipt applied to the row) splits a
+  row that is not split yet; they must add up to the amount, never with
+  `amountCents`, `kind` (422 `splits`/`moneyFields`) or a `categoryId`; a
+  split row answers 409 `E_ALREADY_SPLIT` and a payslip line 409
+  `E_PAYSLIP_LINE`. Transfer legs answer 409 `E_TRANSFER_LEG`.
 }

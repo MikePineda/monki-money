@@ -6,6 +6,8 @@ import { OBJECT_URLS } from '../../core/platform/object-urls'
 import { WINDOW } from '../../core/platform/window.token'
 import type { OptimizedImage } from '../../domain/image-optimizer'
 import type { ReceiptDraft } from '../../domain/receipt-draft'
+import { HOUSEHOLD_TIME_ZONE } from '../../core/platform/time-zone.token'
+import { aTransaction } from '../../../testing/ledger-fixtures'
 import { ReceiptsApi, type PresignedUpload, type PutOptions } from './data-access/receipts.api'
 import { ScanStore, type ScanStep } from './scan.store'
 
@@ -56,6 +58,8 @@ describe('ScanStore', () => {
     presign: ReturnType<typeof vi.fn>
     put: ReturnType<typeof vi.fn>
     scan: ReturnType<typeof vi.fn>
+    matches: ReturnType<typeof vi.fn>
+    transaction: ReturnType<typeof vi.fn>
   }
   let optimizer: { optimize: ReturnType<typeof vi.fn> }
   let urls: { create: ReturnType<typeof vi.fn>; revoke: ReturnType<typeof vi.fn> }
@@ -75,6 +79,8 @@ describe('ScanStore', () => {
       presign: vi.fn(async () => presigned(`receipts/1/key-${++keys}.webp`)),
       put: vi.fn(async (): Promise<UploadResponse> => ({ status: 200, body: null })),
       scan: vi.fn(async (key: string) => ({ ...RECEIPT, key })),
+      matches: vi.fn(async () => []),
+      transaction: vi.fn(async (id: number) => aTransaction({ id })),
     }
     optimizer = { optimize: vi.fn(async () => optimized) }
     let created = 0
@@ -87,6 +93,7 @@ describe('ScanStore', () => {
         { provide: ImageOptimizer, useValue: optimizer },
         { provide: OBJECT_URLS, useValue: urls },
         { provide: WINDOW, useValue: view },
+        { provide: HOUSEHOLD_TIME_ZONE, useValue: () => 'Australia/Brisbane' },
       ],
     })
     const store = TestBed.inject(ScanStore)
@@ -407,5 +414,138 @@ describe('ScanStore', () => {
 
     expect(signal?.aborted).toBe(true)
     expect(urls.revoke).toHaveBeenCalledWith('blob:preview-1')
+  })
+
+  describe('a receipt that belongs to a row already in the ledger', () => {
+    it('test_scan_offers_the_bank_row_instead_of_a_new_transaction', async () => {
+      const store = setup()
+      const bank = aTransaction({ id: 77, amountCents: -2345, source: 'import' })
+      api.matches.mockResolvedValueOnce([bank])
+
+      await store.pick(photo())
+
+      expect(api.matches).toHaveBeenCalledWith(2345, '2026-09-14', 'AUD', expect.any(AbortSignal))
+      expect(store.step().step).toBe('review')
+      expect(store.candidates()).toEqual([bank])
+      expect(store.offering()).toBe(true)
+      expect(store.applyTo()).toBeNull()
+
+      store.choose(bank)
+
+      expect(store.offering()).toBe(false)
+      expect(store.applyTo()).toEqual(bank)
+    })
+
+    it('test_save_as_new_goes_on_with_todays_review', async () => {
+      const store = setup()
+      api.matches.mockResolvedValueOnce([aTransaction({ id: 77 }), aTransaction({ id: 78 })])
+
+      await store.pick(photo())
+      store.saveAsNew()
+
+      expect(store.offering()).toBe(false)
+      expect(store.applyTo()).toBeNull()
+    })
+
+    it('test_nothing_in_the_ledger_or_a_failed_lookup_offers_nothing', async () => {
+      const store = setup()
+      api.matches.mockRejectedValueOnce(httpError(503))
+
+      await store.pick(photo())
+
+      expect(store.step().step).toBe('review')
+      expect(store.candidates()).toEqual([])
+      expect(store.offering()).toBe(false)
+    })
+
+    it('test_a_receipt_without_a_readable_currency_asks_for_any_currency', async () => {
+      const store = setup()
+      api.scan.mockResolvedValueOnce({ ...RECEIPT, currencyCode: null })
+
+      await store.pick(photo())
+
+      expect(api.matches).toHaveBeenCalledWith(2345, '2026-09-14', null, expect.any(AbortSignal))
+    })
+
+    it('test_a_slow_match_lookup_never_holds_the_review', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const store = setup()
+        let lookup: AbortSignal | undefined
+        api.matches.mockImplementationOnce(
+          (_total: number, _date: string, _currency: string | null, signal: AbortSignal) => {
+            lookup = signal
+            return new Promise(() => undefined)
+          }
+        )
+
+        const scanning = store.pick(photo())
+        await vi.advanceTimersByTimeAsync(2_900)
+        expect(store.step().step).toBe('scanning')
+        await vi.advanceTimersByTimeAsync(200)
+        await scanning
+
+        // About 3 s at most, then today's "save as new" review.
+        expect(store.step().step).toBe('review')
+        expect(store.candidates()).toEqual([])
+        expect(store.offering()).toBe(false)
+        expect(lookup?.aborted).toBe(true)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('test_a_new_photo_forgets_the_previous_answer', async () => {
+      const store = setup()
+      const bank = aTransaction({ id: 77 })
+      api.matches.mockResolvedValue([bank])
+      await store.pick(photo())
+      store.choose(bank)
+
+      await store.pick(photo())
+
+      expect(store.choice()).toBeNull()
+      expect(store.offering()).toBe(true)
+    })
+
+    it('test_a_scan_opened_for_a_transaction_applies_to_it_and_looks_up_nothing', async () => {
+      const store = setup()
+      const bank = aTransaction({ id: 77, source: 'import', categoryId: null })
+      api.transaction.mockResolvedValueOnce(bank)
+
+      await store.bindTo(77)
+      await store.pick(photo())
+
+      expect(api.transaction).toHaveBeenCalledWith(77)
+      expect(store.targetState()).toBe('ready')
+      expect(store.applyTo()).toEqual(bank)
+      expect(api.matches).not.toHaveBeenCalled()
+    })
+
+    it('test_a_row_that_cannot_take_a_receipt_says_why', async () => {
+      const store = setup()
+
+      api.transaction.mockResolvedValueOnce(aTransaction({ kind: 'transfer', transferId: 4 }))
+      await store.bindTo(5)
+      expect(store.targetProblem()).toBe('transfer')
+
+      api.transaction.mockResolvedValueOnce(aTransaction({ payslipId: 9 }))
+      await store.bindTo(6)
+      expect(store.targetProblem()).toBe('payslip')
+
+      api.transaction.mockResolvedValueOnce(aTransaction({ isMasked: true }))
+      await store.bindTo(7)
+      expect(store.targetProblem()).toBe('private')
+
+      api.transaction.mockResolvedValueOnce(aTransaction({ status: 'pending' }))
+      await store.bindTo(10)
+      expect(store.targetProblem()).toBe('pending')
+
+      api.transaction.mockRejectedValueOnce(httpError(404, { code: 'E_ROW_NOT_FOUND' }))
+      await store.bindTo(8)
+      expect(store.targetProblem()).toBe('notFound')
+      expect(store.targetState()).toBe('problem')
+      expect(store.target()).toBeNull()
+    })
   })
 })

@@ -3,7 +3,9 @@ import { Router, RouterLink } from '@angular/router'
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco'
 import { failureMessage, type Message } from '../../../core/api/error-messages'
 import { toApiError } from '../../../core/api/http-errors'
+import type { Account } from '../../../core/api/api-types'
 import { HouseholdDirectory } from '../../../core/household/household-directory.store'
+import { PayoutCandidatesApi } from '../../../core/ledger/payout-candidates.api'
 import { MonthStore } from '../../../core/month/month.store'
 import { hapticPulse } from '../../../core/platform/haptics'
 import { WINDOW } from '../../../core/platform/window.token'
@@ -11,6 +13,7 @@ import { formatDateRange, formatDay } from '../../../domain/dates'
 import { reconciliationMessage } from '../../../domain/import-row'
 import { formatMoney } from '../../../domain/money'
 import { monthOf } from '../../../domain/month'
+import { payoutsInto } from '../../../domain/payslip-hint'
 import { APP_LOCALE } from '../../../shared/ui/app-locale.token'
 import { BannerComponent } from '../../../shared/ui/banner/banner.component'
 import { ButtonComponent } from '../../../shared/ui/button/button.component'
@@ -37,6 +40,12 @@ interface Tally {
 /** A key of this scope, read only to know when the catalogue is in: t(import.result.title) */
 const CATALOGUE_PROBE = 'result.title'
 
+/** A wallet with payouts this import brought in that no payslip explains yet. */
+interface PayoutHint {
+  account: Account
+  count: number
+}
+
 /**
  * The import's outcome `/import/:id/result`: how many movements were
  * created, matched, made transfers or ignored, and whether the ledger now
@@ -44,6 +53,11 @@ const CATALOGUE_PROBE = 'result.title'
  * date). "View month" opens the month the file ends in, freshly loaded;
  * "Import another" goes back to the upload. After a reload the counts come
  * from the completed batch, read without its rows.
+ *
+ * When the import made transfers, the wallet accounts (an umbrella
+ * service's) are asked for payouts without a payslip: one that landed in
+ * the imported account within the file's dates leaves the wallet below
+ * zero until its payslip is recorded, so a hint leads to the payslips.
  */
 @Component({
   selector: 'app-import-result-page',
@@ -111,11 +125,23 @@ const CATALOGUE_PROBE = 'result.title'
           @if (retargetedText(); as text) {
             <p class="text-body text-ink-2" data-testid="import.result.retargeted">{{ text }}</p>
           }
+
+          @for (hint of payoutHints(); track hint.account.id) {
+            <app-banner
+              data-testid="import.result.payoutHint"
+              [message]="
+                'import.result.payoutHint.message'
+                  | transloco: { count: hint.count, account: hint.account.name }
+              "
+              [actionLabel]="'import.result.payoutHint.action' | transloco"
+              (action)="openPayslips(hint.account)"
+            />
+          }
         } @else if (failure(); as message) {
           <app-empty-state
-            icon="wifi-off"
             mascot="oops"
             data-testid="import.result.error"
+            [icon]="message.key === 'errors.offline' ? 'wifi-off' : 'triangle-alert'"
             [title]="'import.result.error' | transloco"
             [body]="message.key | transloco: message.params ?? {}"
           >
@@ -162,6 +188,7 @@ export default class ImportResultPage {
   private readonly results = inject(ImportResults)
   private readonly months = inject(MonthStore)
   private readonly directory = inject(HouseholdDirectory)
+  private readonly payouts = inject(PayoutCandidatesApi)
   private readonly router = inject(Router)
   private readonly transloco = inject(TranslocoService)
   private readonly locale = inject(APP_LOCALE)
@@ -170,6 +197,9 @@ export default class ImportResultPage {
 
   protected readonly outcome = signal<ImportOutcome | null>(null)
   protected readonly failure = signal<Message | null>(null)
+  /** Wallets with payouts this import brought in and no payslip yet. */
+  protected readonly payoutHints = signal<PayoutHint[]>([])
+
   /**
    * The import was just confirmed in this app run (the review handed its
    * result over): the celebrated moment, Eme's entrance and the haptic
@@ -270,6 +300,7 @@ export default class ImportResultPage {
     const remembered = this.results.get(id)
     if (remembered) {
       this.outcome.set(remembered)
+      void this.findPayouts(remembered)
       if (!this.celebrating()) {
         this.celebrating.set(true)
         hapticPulse(this.window)
@@ -283,10 +314,40 @@ export default class ImportResultPage {
         await this.router.navigate(['/import', id])
         return
       }
-      this.outcome.set({ result: resultFromBatch(batch), batch })
+      const outcome = { result: resultFromBatch(batch), batch }
+      this.outcome.set(outcome)
+      void this.findPayouts(outcome)
     } catch (error) {
       this.failure.set(failureMessage(toApiError(error)))
     }
+  }
+
+  /** The payslips screen of a wallet account. */
+  protected openPayslips(account: Account): void {
+    void this.router.navigate(['/settings/accounts', account.id, 'payslips'])
+  }
+
+  /**
+   * Payouts without a payslip that this import brought in, per wallet. Only
+   * asked when the import made transfers; a failed read shows no hint.
+   */
+  private async findPayouts({ result, batch }: ImportOutcome): Promise<void> {
+    this.payoutHints.set([])
+    if (result.transfers === 0) {
+      return
+    }
+    await this.directory.load().catch(() => undefined)
+    const wallets = this.directory
+      .activeAccounts()
+      .filter((account) => account.kind === 'wallet' && account.id !== batch.accountId)
+    const hints = await Promise.all(
+      wallets.map(async (account) => {
+        const candidates = await this.payouts.list(account.id).catch(() => [])
+        const span = { from: batch.dateFrom, to: batch.dateTo }
+        return { account, count: payoutsInto(candidates, batch.accountId, span).length }
+      })
+    )
+    this.payoutHints.set(hints.filter((hint) => hint.count > 0))
   }
 
   protected async viewMonth(): Promise<void> {

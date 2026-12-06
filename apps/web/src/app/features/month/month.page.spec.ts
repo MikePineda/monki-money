@@ -18,6 +18,7 @@ import { CategoriesApi } from '../../core/household/categories.api'
 import { RecurringApi } from '../../core/ledger/recurring.api'
 import { ReportsApi } from '../../core/ledger/reports.api'
 import { HOUSEHOLD_TIME_ZONE } from '../../core/platform/time-zone.token'
+import { InstallService } from '../../core/pwa/install.service'
 import { addMonths, currentMonthIn, type YearMonth } from '../../domain/month'
 import { BarListHarness } from '../../shared/charts/bar-list/bar-list.harness'
 import { APP_LOCALE } from '../../shared/ui/app-locale.token'
@@ -126,6 +127,8 @@ describe('MonthPage', () => {
       report?: (month: YearMonth) => MonthReport
       trend?: (month: YearMonth) => TrendReport
       lang?: 'en' | 'es'
+      /** The browser offers to install the app (beforeinstallprompt was caught). */
+      installable?: boolean
     } = {}
   ) {
     const lang = options.lang ?? 'en'
@@ -177,6 +180,15 @@ describe('MonthPage', () => {
         { provide: SessionStore, useValue: aSessionStub() },
         { provide: HOUSEHOLD_TIME_ZONE, useValue: () => TZ },
         { provide: APP_LOCALE, useValue: signal(lang === 'es' ? 'es-MX' : 'en-AU') },
+        {
+          provide: InstallService,
+          useValue: {
+            canPrompt: signal(options.installable ?? false),
+            installed: signal(false),
+            showIosHint: signal(false),
+            prompt: vi.fn(async () => 'accepted'),
+          },
+        },
       ],
     })
     const harness = await RouterTestingHarness.create()
@@ -400,6 +412,58 @@ describe('MonthPage', () => {
     await picker.select(addMonths(NOW, -2))
     await harness.fixture.whenStable()
     expect(TestBed.inject(Router).url).toBe(`/month/${addMonths(NOW, -2)}`)
+  })
+
+  it('test_an_installable_app_offers_the_install_card_on_top', async () => {
+    const { root } = await open('/month', { installable: true })
+
+    await vi.waitFor(() =>
+      expect(text(root, '[data-testid="month.install"] h2')).toBe(
+        'Put monkimoney on your home screen'
+      )
+    )
+    // First in the column, before the hero.
+    expect(
+      root.querySelector('[data-testid="month.install"]')?.closest('app-install-card')
+        ?.previousElementSibling
+    ).toBeNull()
+  })
+
+  it('test_the_install_card_comes_before_the_hero_and_an_empty_month_eme', async () => {
+    const { root } = await open('/month', {
+      installable: true,
+      report: (month) => aMonthReport(month),
+    })
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="month.install"]')).not.toBeNull()
+    )
+
+    const install = root.querySelector('[data-testid="month.install"]')
+    const hero = root.querySelector('app-month-hero')
+    const empty = root.querySelector('[data-testid="month.empty"]')
+    const follows = (a: Element | null, b: Element | null) =>
+      !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    expect(follows(install, hero)).toBe(true)
+    expect(follows(hero, empty)).toBe(true)
+    // The install card stays an icon card: the empty month's Eme is the only one.
+    expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
+    expect(empty?.querySelector('app-mascot')).not.toBeNull()
+  })
+
+  it('test_without_an_install_offer_the_month_has_no_install_card', async () => {
+    const { root } = await open('/month')
+
+    expect(root.querySelector('[data-testid="month.install"]')).toBeNull()
+  })
+
+  it('test_the_strip_ends_at_the_current_month', async () => {
+    const { root } = await open('/month')
+
+    const months = [
+      ...root.querySelectorAll('[data-testid="month.picker"] button[data-month]'),
+    ].map((button) => button.getAttribute('data-month'))
+    expect(months.at(-1)).toBe(NOW)
+    expect(months.filter((month) => month !== null && month > NOW)).toEqual([])
   })
 
   it('test_a_future_or_invalid_month_falls_back_to_the_current_one', async () => {

@@ -234,6 +234,10 @@
     "differs": "{amount} away from the bank’s balance.",
     "unknown": "There was no bank balance to compare with.",
     "retargeted": "{count, plural, one {# transfer rule now files into this account: the bank proved where its transfers land.} other {# transfer rules now file into this account: the bank proved where their transfers land.}}",
+    "payoutHint": {
+      "message": "{count, plural, one {This import brought in a payout from {account}. Record its payslip so {account} does not show a negative balance.} other {This import brought in # payouts from {account}. Record their payslips so {account} does not show a negative balance.}}",
+      "action": "Record payslips"
+    },
     "error": "The result could not be loaded.",
     "viewMonth": "View month",
     "another": "Import another file"

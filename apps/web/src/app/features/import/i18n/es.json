@@ -234,6 +234,10 @@
     "differs": "A {amount} del saldo del banco.",
     "unknown": "No había saldo del banco para comparar.",
     "retargeted": "{count, plural, one {# regla de transferencias ahora manda a esta cuenta: el banco comprobó a dónde llegan.} other {# reglas de transferencias ahora mandan a esta cuenta: el banco comprobó a dónde llegan.}}",
+    "payoutHint": {
+      "message": "{count, plural, one {Esta importación trajo un pago de {account}. Registra su recibo para que {account} no muestre saldo negativo.} other {Esta importación trajo # pagos de {account}. Registra sus recibos para que {account} no muestre saldo negativo.}}",
+      "action": "Registrar recibos"
+    },
     "error": "No se pudo cargar el resultado.",
     "viewMonth": "Ver el mes",
     "another": "Importar otro archivo"

@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed'
+import { hasHitArea } from '../../../../testing/hit-area'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
 import type { YearMonth } from '../../../domain/month'
 import { APP_LOCALE } from '../app-locale.token'
@@ -23,6 +24,21 @@ const ym = (value: string) => value as YearMonth
   `,
 })
 class Host {
+  readonly current = ym('2026-01')
+  readonly selected = signal(ym('2026-01'))
+}
+
+/** The strip as the Month view uses it: no future months asked for. */
+@Component({
+  imports: [MonthPickerComponent],
+  template: `<app-month-picker
+    label="Month"
+    [current]="current"
+    [past]="2"
+    [(selected)]="selected"
+  />`,
+})
+class DefaultHost {
   readonly current = ym('2026-01')
   readonly selected = signal(ym('2026-01'))
 }
@@ -53,6 +69,17 @@ describe('MonthPickerComponent', () => {
     expect(await picker.getLabel()).toBe('Month')
     expect(await picker.getMonths()).toEqual(['Oct', 'Nov', 'Dec', 'Jan', 'Feb'])
     expect(await picker.getSelected()).toBe('Jan')
+  })
+
+  it('test_by_default_the_strip_ends_at_the_current_month', async () => {
+    TestBed.configureTestingModule({
+      imports: [i18nTesting()],
+      providers: [i18nTestingProviders(), { provide: APP_LOCALE, useValue: signal('en-AU') }],
+    })
+    const fixture = TestBed.createComponent(DefaultHost)
+    const picker = await TestbedHarnessEnvironment.loader(fixture).getHarness(MonthPickerHarness)
+
+    expect(await picker.getMonths()).toEqual(['Nov', 'Dec', 'Jan'])
   })
 
   it('test_future_months_cannot_be_selected', async () => {
@@ -116,6 +143,18 @@ describe('MonthPickerComponent', () => {
     await fixture.whenStable()
 
     expect(host.selected()).toBe('2026-01')
+  })
+
+  it('test_each_month_reaches_a_44px_tap_target_without_growing_its_wash', async () => {
+    const { fixture } = await setup()
+    const buttons = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('button[data-month]'),
+    ]
+
+    expect(buttons.length).toBeGreaterThan(0)
+    expect(buttons.every((button) => button.classList.contains('h-9') && hasHitArea(button))).toBe(
+      true
+    )
   })
 
   it('test_labels_follow_the_locale', async () => {

@@ -175,6 +175,7 @@ export interface ApiDefinition {
   }
   receipts: {
     scan: typeof routes['receipts.scan']
+    matches: typeof routes['receipts.matches']
   }
   push: {
     subscriptions: {

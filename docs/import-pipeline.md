@@ -184,7 +184,11 @@ Endpoints and shapes: [CONTRACTS.md](CONTRACTS.md#bank-imports-and-merchant-rule
 - **Stale holds**: at staging, a ledger row still pending from an earlier
   export whose bank row is missing from this one (its dates covered, no
   row of this export claiming it) is flagged `needs_review`: the bank
-  dropped or changed the hold.
+  dropped or changed the hold. Splitting the hold (a receipt or the split
+  editor) keeps that flag: it does not answer whether the hold is still
+  there. A pending hold is never offered to a scanned receipt
+  (`GET /receipts/matches`): its posted copy can carry another amount and
+  become a new row.
 - **Decisions**: a picked `matchTransactionId` must have the row's amount
   and account (or be a leg this account may claim, see Candidates) and not
   be the copy of a posted bank row nor picked by
@@ -212,7 +216,8 @@ Endpoints and shapes: [CONTRACTS.md](CONTRACTS.md#bank-imports-and-merchant-rule
   NAB shows no `Processed On`); `auto_matched` -> stamps bank date, bank
   text, card and the bank's status (pending or cleared) on the existing
   row (a row linked to a pending bank row is upgraded and that row
-  `superseded`; a proposed match deleted meanwhile
+  `superseded`; its category or split lines are untouched, so a split hold
+  stays split with its sum intact; a proposed match deleted meanwhile
   becomes a new row; a claimed leg filed under another account moves here
   with its side of the transfer and, only when the bank reference proves the
   claim, a rule learned on the other side's memo that named the old account

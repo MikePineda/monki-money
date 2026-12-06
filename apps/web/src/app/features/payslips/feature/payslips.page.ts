@@ -16,6 +16,7 @@ import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.componen
 import { PayslipsStore } from '../payslips.store'
 import { providePayslipsScope } from '../payslips.scope'
 import { PayslipCardComponent, type PayslipCardView } from '../ui/payslip-card.component'
+import { loadFailureIcon, loadFailureMascot } from '../../../core/api/load-failure'
 
 /**
  * Keys read from TypeScript (relative to the `payslips` scope), declared
@@ -80,10 +81,14 @@ const WORD_KEYS = [
         @case ('error') {
           <app-empty-state
             data-testid="payslips.error"
-            icon="wifi-off"
-            mascot="sleeping"
+            [icon]="failureIcon(store.failure())"
+            [mascot]="failureMascot(store.failure())"
             [title]="'payslips.error.title' | transloco"
-            [body]="'payslips.error.body' | transloco"
+            [body]="
+              store.failure() === 'offline'
+                ? ('payslips.error.body' | transloco)
+                : ('errors.server' | transloco)
+            "
           >
             <button
               appButton
@@ -135,6 +140,8 @@ export default class PayslipsPage {
   readonly accountId = input.required<string>()
 
   protected readonly store = inject(PayslipsStore)
+  protected readonly failureIcon = loadFailureIcon
+  protected readonly failureMascot = loadFailureMascot
   private readonly directory = inject(HouseholdDirectory)
   private readonly members = inject(MembersStore)
   private readonly sheets = inject(BottomSheetService)

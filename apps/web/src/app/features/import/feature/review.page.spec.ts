@@ -14,7 +14,7 @@ import {
   type ImportsApiMock,
 } from '../../../../testing/import-testing'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
-import { anAccount } from '../../../../testing/session-fixtures'
+import { anAccount, httpError } from '../../../../testing/session-fixtures'
 import type { Account, ImportRow } from '../../../core/api/api-types'
 import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
 import ImportReviewPage from './review.page'
@@ -147,6 +147,25 @@ describe('ImportReviewPage', () => {
   }
 
   afterEach(() => TestBed.inject(BottomSheetService).closeAll())
+
+  it('test_a_batch_that_did_not_load_on_a_server_error_does_not_blame_the_connection', async () => {
+    const { harness, root } = await open()
+    api.show.mockRejectedValue(httpError(500))
+
+    await harness.navigateByUrl('/import/8')
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="import.review.error"]')).not.toBeNull()
+    )
+    expect(text(root, '[data-testid="import.review.error"] p')).toBe(
+      'Something went wrong on our side. Try again in a moment.'
+    )
+    expect(
+      root
+        .querySelector('[data-testid="import.review.error"] app-mascot svg')
+        ?.getAttribute('data-pose')
+    ).toBe('oops')
+  })
 
   it('test_the_header_summarises_the_batch_and_its_rows_by_state', async () => {
     const { root } = await open()

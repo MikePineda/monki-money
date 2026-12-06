@@ -39,6 +39,12 @@ test.describe('journey: a payslip for a payout already imported from the bank', 
     })
     expect(transfer.status(), await transfer.text()).toBe(201)
 
+    // Settings → Accounts: the wallet says its payout still needs a payslip.
+    await page.goto('/settings/accounts')
+    await expect(page.getByTestId('accounts.payoutHint')).toContainText(
+      'A payout from Payroll wallet has no payslip yet'
+    )
+
     // Settings → Accounts → the wallet's Payslips: none yet.
     const payslips = new PayslipsPage(page)
     await payslips.openFromAccounts('Payroll wallet')

@@ -638,6 +638,46 @@ test.group('Transactions: update and delete', () => {
     assert.lengthOf(await TransactionSplit.query().where('transaction_id', transaction.id), 0)
   })
 
+  test('test_update_splits_is_refused_on_a_payslip_line', async ({ client, assert }) => {
+    const { owner, household, accounts } = await createHousehold({
+      taxonomy: true,
+      accounts: [{}, {}],
+    })
+    const tax = await categoryBySlug(household.id, 'groceries')
+    const payslip = await client
+      .post('/api/v1/payslips')
+      .json({
+        accountId: accounts[0].id,
+        date: '2026-10-03',
+        grossCents: 100_000,
+        deductions: [{ categoryId: tax.id, amountCents: 5_000 }],
+        toAccountId: accounts[1].id,
+      })
+      .actingAs(owner)
+    payslip.assertStatus(201)
+    const deduction = await Transaction.query()
+      .where('payslip_id', payslip.body().data.id)
+      .where('kind', 'expense')
+      .firstOrFail()
+
+    // The same rule as `PATCH /transactions/:id` with `splits`.
+    const response = await client
+      .put(`/api/v1/transactions/${deduction.id}/splits`)
+      .json({
+        splits: [
+          { categoryId: tax.id, amountCents: 2_500 },
+          { categoryId: tax.id, amountCents: 2_500 },
+        ],
+      })
+      .actingAs(owner)
+
+    response.assertStatus(409)
+    response.assertBodyContains({ code: 'E_PAYSLIP_LINE' })
+    await deduction.refresh()
+    assert.isFalse(deduction.isSplit)
+    assert.lengthOf(await TransactionSplit.query().where('transaction_id', deduction.id), 0)
+  })
+
   test('test_delete_transaction_removes_its_splits', async ({ client, assert }) => {
     const { owner, household, accounts } = await createHousehold({
       taxonomy: true,

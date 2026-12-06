@@ -89,5 +89,12 @@
     "body": "Add the first transaction or import your bank’s CSV.",
     "add": "Add transaction",
     "import": "Import CSV"
+  },
+  "install": {
+    "title": "Put monkimoney on your home screen",
+    "body": "It opens straight to this month, full screen, like any other app.",
+    "iosHint": "In Safari, tap Share, then Add to Home Screen.",
+    "action": "Install app",
+    "dismiss": "Hide"
   }
 }

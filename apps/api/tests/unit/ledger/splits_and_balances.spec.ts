@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { validateSplits } from '#domain/ledger/splits'
+import { MAX_SPLIT_LINES, validateSplits } from '#domain/ledger/splits'
 import { accountBalance, balanceAt, runningBalance } from '#domain/ledger/balances'
 
 test.group('Ledger: splits', () => {
@@ -34,6 +34,19 @@ test.group('Ledger: splits', () => {
       ]),
       { valid: false, problem: 'zeroLine', differenceCents: 0 }
     )
+  })
+
+  test('test_split_takes_at_most_fifty_lines', ({ assert }) => {
+    const lines = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ categoryId: index, amountCents: -10 }))
+
+    assert.equal(MAX_SPLIT_LINES, 50)
+    assert.deepEqual(validateSplits(-500, lines(50)), { valid: true })
+    assert.deepEqual(validateSplits(-510, lines(51)), {
+      valid: false,
+      problem: 'tooManyLines',
+      differenceCents: 0,
+    })
   })
 
   test('test_split_lines_may_mix_signs_when_the_sum_matches', ({ assert }) => {

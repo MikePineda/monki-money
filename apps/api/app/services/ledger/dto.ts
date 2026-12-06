@@ -59,6 +59,11 @@ export interface UpdateTransactionInput {
   date?: string
   amountCents?: number
   categoryId?: number | null
+  /**
+   * Replaces the split lines (at least two, adding up to the amount); a
+   * scanned receipt applied to the row. Never with a `categoryId`.
+   */
+  splits?: SplitLineInput[]
   payee?: string | null
   description?: string | null
   paidByUserId?: number | null

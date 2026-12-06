@@ -15,6 +15,7 @@ import {
   signedCents,
   uuid,
 } from '#validators/rules'
+import { MAX_SPLIT_LINES } from '#domain/ledger/splits'
 
 /**
  * Amounts are typed positive (`amountCents > 0`); the service stores
@@ -51,7 +52,7 @@ export const tags = () => vine.array(tag()).maxLength(20).distinct()
 const entryFields = {
   clientId: uuid().optional(),
   categoryId: id().nullable().optional(),
-  splits: vine.array(splitLine()).minLength(2).maxLength(50).optional(),
+  splits: vine.array(splitLine()).minLength(2).maxLength(MAX_SPLIT_LINES).optional(),
   payee: payee().optional(),
   description: description().optional(),
   paidByUserId: id().nullable().optional(),
@@ -92,6 +93,13 @@ export const updateTransactionValidator = vine.create({
   date: isoDate().optional(),
   amountCents: amount().optional(),
   categoryId: id().nullable().optional(),
+  /**
+   * Split lines for a row that is not split yet (a scanned receipt applied
+   * to it): they must add up to its amount. Never with `categoryId`,
+   * `amountCents` or `kind` (422 `splits`/`moneyFields`); a split row
+   * answers 409 `E_ALREADY_SPLIT` (`PUT /transactions/:id/splits` re-splits).
+   */
+  splits: vine.array(splitLine()).minLength(2).maxLength(MAX_SPLIT_LINES).optional(),
   payee: payee().optional(),
   description: description().optional(),
   paidByUserId: id().nullable().optional(),
@@ -109,7 +117,7 @@ export const transactionParamsValidator = vine.create({
 /** `PUT /transactions/:id/splits`: no lines = not split anymore. */
 export const updateSplitsValidator = vine.create({
   params: idParams(),
-  splits: vine.array(splitLine()).maxLength(50),
+  splits: vine.array(splitLine()).maxLength(MAX_SPLIT_LINES),
   categoryId: id().nullable().optional(),
 })
 

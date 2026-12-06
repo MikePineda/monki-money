@@ -4,6 +4,7 @@ import type { Transaction } from '../../../core/api/api-types'
 import { UploadService, type UploadResponse } from '../../../core/api/upload.service'
 import type { OptimizedImageType } from '../../../domain/image-optimizer'
 import type { ReceiptDraft, ReceiptSplit } from '../../../domain/receipt-draft'
+import type { OntoPatch } from '../../../domain/receipt-onto'
 
 /** `POST /uploads/presign`: where and how to PUT the photo, until `expiresAt`. */
 export interface PresignedUpload {
@@ -41,7 +42,8 @@ export interface PutOptions {
  * Data access for the receipt scanner (docs/CONTRACTS.md, "Receipts and
  * uploads"): presign a direct upload, PUT the photo to the bucket through
  * the XHR upload service (real progress, no session cookies), scan the
- * uploaded key, and save the reviewed transaction. Thin: every API call is
+ * uploaded key, and save the reviewed transaction (or apply it to one
+ * already in the ledger, found by `receipts.matches`). Thin: every API call is
  * one typed Tuyau call.
  */
 @Injectable({ providedIn: 'root' })
@@ -69,6 +71,35 @@ export class ReceiptsApi {
 
   async save(body: ReceiptTransactionInput): Promise<Transaction> {
     const { data } = await (await this.api()).request('transactions.store', { body })
+    return data
+  }
+
+  /** The transaction a receipt is about to be applied to (`/scan?transaction=<id>`). */
+  async transaction(id: number): Promise<Transaction> {
+    const { data } = await (await this.api()).request('transactions.show', { params: { id } })
+    return data
+  }
+
+  /**
+   * Expenses already in the ledger this receipt probably belongs to
+   * (closest date first), in its currency when it was read (null = any).
+   */
+  async matches(
+    totalCents: number,
+    date: string,
+    currencyCode: string | null,
+    signal?: AbortSignal
+  ): Promise<Transaction[]> {
+    const query = currencyCode ? { totalCents, date, currencyCode } : { totalCents, date }
+    const { data } = await (await this.api()).request('receipts.matches', { query, signal })
+    return data
+  }
+
+  /** Applies the receipt's breakdown to an existing transaction (one `PATCH`). */
+  async apply(id: number, body: OntoPatch): Promise<Transaction> {
+    const { data } = await (
+      await this.api()
+    ).request('transactions.update', { params: { id }, body })
     return data
   }
 }

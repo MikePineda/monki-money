@@ -12,6 +12,7 @@ import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.componen
 import { GoalsListStore } from '../goals-list.store'
 import { provideGoalsScope } from '../goals.scope'
 import { GoalCardComponent } from '../ui/goal-card.component'
+import { loadFailureIcon, loadFailureMascot } from '../../../core/api/load-failure'
 
 /**
  * Keys picked at runtime, declared for transloco-keys-manager:
@@ -110,10 +111,14 @@ const OWNER_KEYS = ['owner.household', 'owner.you']
       @case ('error') {
         <app-empty-state
           data-testid="goals.error"
-          icon="wifi-off"
-          mascot="sleeping"
+          [icon]="failureIcon(store.failure())"
+          [mascot]="failureMascot(store.failure())"
           [title]="'goals.error.title' | transloco"
-          [body]="'goals.error.body' | transloco"
+          [body]="
+            store.failure() === 'offline'
+              ? ('goals.error.body' | transloco)
+              : ('errors.server' | transloco)
+          "
         >
           <button
             appButton
@@ -170,6 +175,8 @@ const OWNER_KEYS = ['owner.household', 'owner.you']
 })
 export default class GoalsListPage {
   protected readonly store = inject(GoalsListStore)
+  protected readonly failureIcon = loadFailureIcon
+  protected readonly failureMascot = loadFailureMascot
   private readonly members = inject(MembersStore)
 
   protected readonly filters = FILTERS

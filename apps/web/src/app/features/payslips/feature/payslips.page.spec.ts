@@ -4,7 +4,7 @@ import { provideRouter, withComponentInputBinding } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
 import { aPayslip, aPayslipCategoryTree } from '../../../../testing/payslip-fixtures'
-import { anAccount, aSessionStub } from '../../../../testing/session-fixtures'
+import { anAccount, aSessionStub, httpError } from '../../../../testing/session-fixtures'
 import { SessionStore } from '../../../core/auth/session.store'
 import { AccountsApi } from '../../../core/household/accounts.api'
 import { CategoriesApi } from '../../../core/household/categories.api'
@@ -94,6 +94,20 @@ describe('PayslipsPage', () => {
     const { root } = await open([aPayslip({ userId: null, transferId: null, transfer: null })])
 
     expect(text(root, 'payslips.card.meta')).toBe('Joint · Not linked to a transfer')
+  })
+
+  it('test_a_server_error_says_it_is_on_our_side_not_the_connection', async () => {
+    const { root } = await open([], vi.fn().mockRejectedValue(httpError(500)))
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="payslips.error"]')).not.toBeNull()
+    )
+    expect(root.querySelector('[data-testid="payslips.error"] p')?.textContent?.trim()).toBe(
+      'Something went wrong on our side. Try again in a moment.'
+    )
+    expect(
+      root.querySelector('[data-testid="payslips.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('oops')
   })
 
   it('test_a_list_that_did_not_load_offers_to_try_again_not_the_empty_state', async () => {

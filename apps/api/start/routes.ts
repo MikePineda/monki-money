@@ -433,6 +433,13 @@ router
               .post('receipts/scan', [controllers.Receipts, 'scan'])
               .as('receipts.scan')
               .use(receiptScansThrottle)
+            /*
+             * Expenses already in the ledger a scanned receipt probably
+             * belongs to (same total, a few days around its date).
+             */
+            router
+              .get('receipts/matches', [controllers.Receipts, 'matching'])
+              .as('receipts.matches')
 
             /*
              * Web Push: this device's subscription, by endpoint in the body

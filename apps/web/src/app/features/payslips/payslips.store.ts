@@ -2,6 +2,7 @@ import { Injectable, computed, inject, linkedSignal, resource, signal } from '@a
 import type { Payslip } from '../../core/api/api-types'
 import { failureMessage } from '../../core/api/error-messages'
 import { toApiError } from '../../core/api/http-errors'
+import { loadFailureOf, type LoadFailure } from '../../core/api/load-failure'
 import { MonthStore } from '../../core/month/month.store'
 import { ToastStore } from '../../core/ui/toast.store'
 import { PayslipsApi } from './data-access/payslips.api'
@@ -44,6 +45,8 @@ export class PayslipsStore {
     }
     return this.list.status() === 'error' ? 'error' : 'ready'
   })
+  /** Why the list did not load; read it while `status() === 'error'`. */
+  readonly failure = computed<LoadFailure>(() => loadFailureOf(this.list.error()))
 
   /** True while a delete is on its way (buttons wait). */
   readonly busy = computed(() => this.deleting() !== null)

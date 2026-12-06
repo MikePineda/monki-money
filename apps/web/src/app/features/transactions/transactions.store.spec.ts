@@ -98,6 +98,15 @@ describe('TransactionsStore', () => {
     expect(store.rows().map((row) => row.id)).toEqual([1])
   })
 
+  it('test_a_list_that_did_not_load_says_whether_the_server_or_the_connection_failed', async () => {
+    const store = setup()
+    api.list.mockRejectedValueOnce(httpError(500))
+    await settle()
+
+    expect(store.failed()).toBe(true)
+    expect(store.failure()).toBe('server')
+  })
+
   it('test_filters_become_the_list_query', async () => {
     const store = setup()
     await settle()

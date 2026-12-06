@@ -1,26 +1,31 @@
 import { signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
-import { provideRouter } from '@angular/router'
+import { Router, provideRouter } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import type { Mock } from 'vitest'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
+import { aPayoutCandidate } from '../../../../testing/payslip-fixtures'
 import {
   COUPLE,
   aMe,
   aSessionStub,
   anAccount,
+  httpError,
   sessionStubOf,
 } from '../../../../testing/session-fixtures'
 import type { Me } from '../../../core/auth/auth.api'
 import type { Account } from '../../../core/api/api-types'
 import { SessionStore } from '../../../core/auth/session.store'
 import { AccountsApi, type AccountInput } from '../../../core/household/accounts.api'
+import { PayoutCandidatesApi } from '../../../core/ledger/payout-candidates.api'
 import { APP_LOCALE } from '../../../shared/ui/app-locale.token'
 import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
 import AccountsPage from './accounts.page'
 
 describe('AccountsPage', () => {
   let api: Record<'list' | 'create' | 'update' | 'addCard' | 'removeCard', Mock>
+  /** `GET /payslips/candidates`: a wallet's payouts without a payslip. */
+  let candidates: Mock
 
   /** What the API answers after a save: the balance moves with the opening balance. */
   function saved(account: Account, body: Partial<AccountInput>): Account {
@@ -37,8 +42,10 @@ describe('AccountsPage', () => {
   async function open(
     accounts: Account[],
     session = aSessionStub(),
-    list: Mock = vi.fn(async () => accounts)
+    list: Mock = vi.fn(async () => accounts),
+    payouts: Mock = vi.fn(async () => [])
   ) {
+    candidates = payouts
     api = {
       list,
       create: vi.fn(async (body: AccountInput) =>
@@ -54,8 +61,12 @@ describe('AccountsPage', () => {
       imports: [i18nTesting()],
       providers: [
         i18nTestingProviders(),
-        provideRouter([{ path: 'settings/accounts', component: AccountsPage }]),
+        provideRouter([
+          { path: 'settings/accounts', component: AccountsPage },
+          { path: 'settings/accounts/:id/payslips', children: [] },
+        ]),
         { provide: AccountsApi, useValue: api },
+        { provide: PayoutCandidatesApi, useValue: { list: candidates } },
         {
           provide: SessionStore,
           useValue: {
@@ -112,6 +123,70 @@ describe('AccountsPage', () => {
 
   afterEach(() => TestBed.inject(BottomSheetService).closeAll())
 
+  it('test_a_wallet_with_payouts_without_a_payslip_points_to_its_payslips', async () => {
+    const everyday = anAccount({ id: 1, name: 'Everyday' })
+    const wallet = anAccount({
+      id: 3,
+      name: 'Payroll wallet',
+      kind: 'wallet',
+      clearedBalanceCents: -740_000,
+    })
+    const payouts = vi.fn(async () => [
+      aPayoutCandidate({ transferId: 71 }),
+      aPayoutCandidate({ transferId: 70 }),
+    ])
+
+    const { root, settle } = await open([everyday, wallet], aSessionStub(), undefined, payouts)
+
+    await vi.waitFor(() =>
+      expect(text(root, '[data-testid="accounts.payoutHint"]')).toContain(
+        '2 payouts from Payroll wallet have no payslip yet'
+      )
+    )
+    expect(payouts).toHaveBeenCalledTimes(1)
+    expect(payouts).toHaveBeenCalledWith(3)
+    // The hint sits right under the wallet it explains (the card never moves when it comes).
+    expect(
+      root
+        .querySelector('[data-testid="accounts.payoutHint"]')
+        ?.previousElementSibling?.getAttribute('data-testid')
+    ).toBe('accounts.3')
+
+    const action = [
+      ...root.querySelectorAll<HTMLButtonElement>('[data-testid="accounts.payoutHint"] button'),
+    ].find((button) => button.textContent?.trim() === 'Record payslips')
+    action?.click()
+    await settle()
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/settings/accounts/3/payslips'))
+  })
+
+  it('test_a_wallet_whose_payouts_all_have_a_payslip_shows_no_hint', async () => {
+    const wallet = anAccount({ id: 3, name: 'Payroll wallet', kind: 'wallet' })
+    const payouts = vi.fn(async () => [])
+
+    const { root, settle } = await open([wallet], aSessionStub(), undefined, payouts)
+    await settle()
+
+    expect(payouts).toHaveBeenCalledWith(3)
+    expect(root.querySelector('[data-testid="accounts.payoutHint"]')).toBeNull()
+  })
+
+  it('test_a_server_error_says_it_is_on_our_side_not_the_connection', async () => {
+    const list = vi.fn().mockRejectedValue(httpError(500))
+
+    const { root } = await open([], aSessionStub(), list)
+
+    expect(text(root, '[data-testid="accounts.error"] h2')).toBe('Accounts did not load')
+    expect(text(root, '[data-testid="accounts.error"] p')).toBe(
+      'Something went wrong on our side. Try again in a moment.'
+    )
+    expect(
+      root.querySelector('[data-testid="accounts.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('oops')
+    expect(root.querySelector('[data-testid="accounts.retry"]')).not.toBeNull()
+  })
+
   it('test_a_list_that_did_not_load_offers_to_try_again_not_to_add_an_account', async () => {
     const everyday = anAccount({ id: 1, name: 'Everyday' })
     const list = vi
@@ -123,6 +198,9 @@ describe('AccountsPage', () => {
 
     // Never "No accounts yet. Add account": the household may well have some.
     expect(text(root, '[data-testid="accounts.error"] h2')).toBe('Accounts did not load')
+    expect(text(root, '[data-testid="accounts.error"] p')).toBe(
+      'Check your connection and try again.'
+    )
     expect(
       root.querySelector('[data-testid="accounts.error"] app-mascot svg')?.getAttribute('data-pose')
     ).toBe('sleeping')

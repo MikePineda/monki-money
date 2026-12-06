@@ -14,3 +14,11 @@ export interface ScannedReceipt extends ReceiptExtraction {
   categoryId: number | null
   key: string
 }
+
+/** `GET /receipts/matches`: the scanned receipt's total (positive cents) and date. */
+export interface ReceiptMatchesInput {
+  totalCents: number
+  date: string
+  /** The receipt's ISO 4217 currency: only rows in it are offered. Absent = any. */
+  currencyCode?: string
+}

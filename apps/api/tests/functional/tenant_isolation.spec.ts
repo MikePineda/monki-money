@@ -788,6 +788,25 @@ test.group('Tenant isolation', () => {
       .get(`/api/v1/payslips/candidates?accountId=${victim.account.id}`)
       .actingAs(attacker.owner)
     assert.deepEqual(candidates.body().data, [])
+    // A receipt with exactly the victim's total and date matches nothing of
+    // theirs; the attacker's own row with that total proves the lookup works.
+    const ownMatch = await TransactionFactory.merge({
+      householdId: attacker.household.id,
+      accountId: attacker.accounts[0].id,
+      amountCents: victim.transaction.amountCents,
+      date: victim.transaction.date,
+      kind: victim.transaction.kind,
+      status: 'cleared',
+    }).create()
+    const matches = await client
+      .get('/api/v1/receipts/matches')
+      .qs({ totalCents: Math.abs(victim.transaction.amountCents), date: victim.transaction.date })
+      .actingAs(attacker.owner)
+    matches.assertStatus(200)
+    assert.deepEqual(
+      matches.body().data.map((row: any) => row.id),
+      [ownMatch.id]
+    )
   })
 
   test('test_foreign_ids_in_ledger_bodies_are_rejected_with_422', async ({ client, assert }) => {
@@ -855,6 +874,16 @@ test.group('Tenant isolation', () => {
             accountId: victim.account.id,
           }),
         'accountId',
+      ],
+      [
+        () =>
+          client.patch(`/api/v1/transactions/${own.id}`).json({
+            splits: [
+              { categoryId: ownCategory.id, amountCents: Math.abs(own.amountCents) - 1 },
+              { categoryId: victim.category.id, amountCents: 1 },
+            ],
+          }),
+        'splits',
       ],
       [
         () => client.patch(`/api/v1/transactions/${own.id}`).json({ accountId: victim.account.id }),

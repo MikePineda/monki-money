@@ -2,6 +2,7 @@ import { Injectable, computed, inject, linkedSignal, resource, signal } from '@a
 import type { Goal } from '../../core/api/api-types'
 import { failureMessage } from '../../core/api/error-messages'
 import { toApiError } from '../../core/api/http-errors'
+import { loadFailureOf, type LoadFailure } from '../../core/api/load-failure'
 import { ToastStore } from '../../core/ui/toast.store'
 import type { GoalStatus } from '../../domain/goals'
 import { moveItem, stepItem } from '../../domain/reorder'
@@ -44,6 +45,8 @@ export class GoalsListStore {
     }
     return this.list.status() === 'error' ? 'error' : 'ready'
   })
+  /** Why the list did not load; read it while `status() === 'error'`. */
+  readonly failure = computed<LoadFailure>(() => loadFailureOf(this.list.error()))
 
   retry(): void {
     this.attempt.update((value) => value + 1)
