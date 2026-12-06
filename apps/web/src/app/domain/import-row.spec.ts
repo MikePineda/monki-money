@@ -764,6 +764,19 @@ describe('reconciliation message', () => {
     ).toEqual({ status: 'missing', before: '2025-12-22', differenceCents: 64275 })
   })
 
+  it('test_a_difference_with_legs_filed_for_other_accounts_says_so_not_missing_movements', () => {
+    expect(
+      reconciliationMessage({
+        ...base,
+        computedBalanceCents: 964275,
+        differenceCents: -200000,
+        balanced: false,
+        missingBefore: null,
+        parkedLegCount: 22,
+      })
+    ).toEqual({ status: 'parked', count: 22, differenceCents: -200000 })
+  })
+
   it('test_a_difference_without_a_date_still_reports_the_gap', () => {
     expect(
       reconciliationMessage({

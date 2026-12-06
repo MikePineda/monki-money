@@ -508,6 +508,27 @@ describe('ImportReviewStore', () => {
     expect(TestBed.inject(ToastStore).current()?.messageKey).toBe('import.toast.undecided')
   })
 
+  it('test_a_confirm_refused_for_a_match_gone_reloads_and_names_the_row', async () => {
+    const store = await setup()
+    api.confirm.mockRejectedValueOnce(
+      httpError(422, {
+        message: 'x',
+        code: 'E_IMPORT_MATCH_UNAVAILABLE',
+        rowId: 2,
+        row: 7,
+        date: '2026-09-06',
+        amountCents: 9331,
+      })
+    )
+
+    await expect(store.confirm()).resolves.toBeNull()
+
+    expect(api.show).toHaveBeenCalledTimes(2)
+    const toast = TestBed.inject(ToastStore).current()
+    expect(toast?.messageKey).toBe('import.toast.matchUnavailable')
+    expect(toast?.params).toEqual({ row: 7 })
+  })
+
   it('test_classify_with_the_run_already_finished_reloads_the_rows_once', async () => {
     vi.useFakeTimers()
     const store = await setup([anImportRow({ id: 1 }), anImportRow({ id: 2 })])

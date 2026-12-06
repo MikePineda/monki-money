@@ -154,7 +154,14 @@ export interface ReviewableRow {
       payee: string | null
       source: string
       status: string
+      /** Where the movement is filed now (another account's, when this row claims it). */
+      accountId?: number
     } | null
+    /**
+     * A transfer leg's other side as its own bank showed it: the account,
+     * date and memo a person tells two equal transfers apart by.
+     */
+    provenSide?: { accountId: number; date: string; description: string | null } | null
   } | null
   suggestion: {
     source: SuggestionSource
@@ -636,12 +643,15 @@ export interface Reconciliation {
   balanced: boolean | null
   openingBalanceCents: Cents | null
   missingBefore: string | null
+  /** Transfer legs filed under the account that its bank never showed (another account's). */
+  parkedLegCount?: number
 }
 
 /** What the result screen says about the bank's balance against the ledger. */
 export type ReconciliationMessage =
   | { status: 'balanced'; asOf: string | null; balanceCents: Cents | null }
   | { status: 'missing'; before: string; differenceCents: Cents }
+  | { status: 'parked'; count: number; differenceCents: Cents }
   | { status: 'differs'; differenceCents: Cents }
   | { status: 'unknown' }
 
@@ -659,6 +669,10 @@ export function reconciliationMessage(
     }
   }
   const differenceCents = reconciliation.differenceCents ?? 0
+  const parked = reconciliation.parkedLegCount ?? 0
+  if (parked > 0) {
+    return { status: 'parked', count: parked, differenceCents }
+  }
   return reconciliation.missingBefore
     ? { status: 'missing', before: reconciliation.missingBefore, differenceCents }
     : { status: 'differs', differenceCents }

@@ -129,6 +129,13 @@ const CATALOGUE_PROBE = 'triage.title'
                 'import.triage.link' | transloco
               }}</span>
               <span class="truncate text-caption text-ink-3">{{ matchText() }}</span>
+              @if (provenSideText(); as proven) {
+                <span
+                  class="truncate text-caption text-ink-3"
+                  data-testid="import.triage.linkProvenSide"
+                  >{{ proven }}</span
+                >
+              }
             </span>
           </button>
         }
@@ -406,6 +413,22 @@ export class ImportRowSheetComponent {
     ]
       .filter(Boolean)
       .join(' · ')
+  })
+
+  /** t(import.triage.linkProvenSide, import.triage.linkProvenSideNoMemo): the transfer's other side. */
+  protected readonly provenSideText = computed(() => {
+    this.catalogue()
+    const side = this.row()?.match?.provenSide
+    if (!side) {
+      return ''
+    }
+    const params = {
+      account: this.directory.account(side.accountId)?.name ?? '',
+      date: formatWeekdayDate(side.date, this.locale()),
+    }
+    return side.description
+      ? this.t('import.triage.linkProvenSide', { ...params, memo: side.description })
+      : this.t('import.triage.linkProvenSideNoMemo', params)
   })
 
   protected readonly categoryText = computed(() => {

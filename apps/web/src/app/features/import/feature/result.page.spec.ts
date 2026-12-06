@@ -87,6 +87,7 @@ describe('ImportResultPage', () => {
             balanced: false,
             openingBalanceCents: null,
             missingBefore: '2026-09-01',
+            parkedLegCount: 0,
           },
         })
       )

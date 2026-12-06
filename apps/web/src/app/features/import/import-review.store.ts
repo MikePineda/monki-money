@@ -390,6 +390,16 @@ export class ImportReviewStore {
         this.filter.set('blocking')
         /** t(import.toast.undecided) */
         this.toasts.show({ messageKey: 'import.toast.undecided', status: 'warning' })
+      } else if (code === 'E_IMPORT_MATCH_UNAVAILABLE') {
+        // The movement a row was linked to was taken meanwhile: show the batch as it is now.
+        const row = Number(errorPayload(error)['row'])
+        await this.load(id)
+        this.toasts.show({
+          /** t(import.toast.matchUnavailable) */
+          messageKey: 'import.toast.matchUnavailable',
+          params: { row },
+          status: 'warning',
+        })
       } else {
         this.fail(error)
       }
