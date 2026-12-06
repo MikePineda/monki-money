@@ -1,5 +1,6 @@
 import type { AccountKind } from '@monkimoney/shared'
 import type { MerchantRule } from '#domain/importing/types'
+import { canonicalInstitution } from '#domain/importing/institutions'
 
 /**
  * Rules every household gets (`merchant_rules.created_by = 'system'`) for
@@ -47,7 +48,7 @@ function transferAccountId(
 ): number | null {
   const fits = accounts.filter(
     (account) =>
-      account.institution.trim().toLowerCase() === target.institution.toLowerCase() &&
+      canonicalInstitution(account.institution) === canonicalInstitution(target.institution) &&
       (target.kind === undefined || account.kind === target.kind)
   )
   return fits.length === 1 ? fits[0].id : null

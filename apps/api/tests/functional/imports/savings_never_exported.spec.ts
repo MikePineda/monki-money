@@ -368,4 +368,31 @@ test.group('Imports: savings exports beside transfers that will never be exporte
       'savings loses exactly the claimed legs, no phantom one'
     )
   })
+  test('test_parked_legs_are_offered_whatever_the_spelling_of_the_bank')
+    .with(['National Australia Bank', '  nab  ', 'NATIONAL AUSTRALIA BANK'])
+    .run(async ({ client, assert }, institution) => {
+      const home = await production(client, assert)
+      const created = await client
+        .post('/api/v1/accounts')
+        .json({ name: 'Saver a', kind: 'savings', institution })
+        .actingAs(home.owner)
+      created.assertStatus(201)
+
+      const upload = await uploadCsv(
+        client,
+        home.owner,
+        SAVINGS.a.export(SAVINGS_EXPORT.from, SAVINGS_EXPORT.to),
+        { accountId: created.body().data.id }
+      )
+
+      upload.assertStatus(201)
+      const batch = upload.body().data[0]
+      const rows = await showRows(client, home.owner, batch.id)
+      for (const transfer of TRANSFERS.filter((candidate) => candidate.to === 'a')) {
+        const row = rows.find((candidate) => candidate.description === details(transfer))
+        assert.include(row, { resolution: 'auto_matched' }, reference(transfer))
+        assert.include(row.reasons, 'transfer_filed_elsewhere')
+      }
+      assert.isTrue(batch.reconciliation.balanced)
+    })
 })

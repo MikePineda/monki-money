@@ -3,6 +3,7 @@ import Transaction from '#models/transaction'
 import type ImportRow from '#models/import_row'
 import { decodeHtmlEntities } from '#importers/html_entities'
 import { internalTransferReference } from '#importers/nab/transfer_reference'
+import { canonicalInstitutionSql } from '#domain/importing/institutions'
 import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scoped'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
@@ -31,7 +32,8 @@ export interface ProvenSide {
  * where each one really landed. A leg is claimable by `accountId` when:
  *
  * - it is one leg of a transfer, created by an import (`source = import`),
- *   not private, in another active account of the same institution;
+ *   not private, in another active account of the same institution (any
+ *   spelling the importer knows: `NAB`, `National Australia Bank`);
  * - no bank row of its own account is linked to it (that bank never showed
  *   it: once S1's export matched a leg, S2 can never claim it);
  * - its other leg is in a third account and does have a bank row there (the
@@ -58,15 +60,19 @@ export default class ParkedLegs {
           .where('payslips.household_id', householdIdOf(household))
       })
       .whereExists((sameBank) => {
+        const parkedIn = canonicalInstitutionSql('parked_in.institution')
+        const importing = canonicalInstitutionSql('importing.institution')
         sameBank
           .from('accounts as parked_in')
           .whereColumn('parked_in.id', 'transactions.account_id')
+          .where('parked_in.household_id', householdIdOf(household))
           .where('parked_in.is_active', true)
           .whereRaw(
-            `lower(trim(parked_in.institution)) = (
-               SELECT lower(trim(importing.institution)) FROM accounts AS importing
-                WHERE importing.id = ? AND trim(coalesce(importing.institution, '')) <> '')`,
-            [accountId]
+            `${parkedIn.sql} = (
+               SELECT ${importing.sql} FROM accounts AS importing
+                WHERE importing.id = ? AND importing.household_id = ?
+                  AND trim(coalesce(importing.institution, '')) <> '')`,
+            [...parkedIn.bindings, ...importing.bindings, accountId, householdIdOf(household)]
           )
       })
       .whereNotExists((ownBankRow) => {
