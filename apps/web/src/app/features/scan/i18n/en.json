@@ -95,6 +95,7 @@
     "loading": "Loading the transaction",
     "keeps": "The transaction keeps its amount, account, date and bank details. The receipt adds its lines.",
     "totalDiffers": "The receipt says {receipt} and the transaction says {amount}. The transaction keeps its amount.",
+    "currency": "This receipt is in {receipt} and the transaction is in {row}. Nothing is converted, so the breakdown cannot be added: give the transaction a category by hand.",
     "continue": "Continue",
     "cancel": "Cancel",
     "other": "Other on this receipt",
@@ -108,7 +109,8 @@
       "notExpense": "A receipt can only go on an expense.",
       "split": "This transaction is already split. Undo the split first to add a receipt.",
       "notFound": "This transaction is not there anymore.",
-      "failed": "The transaction could not be loaded."
+      "failed": "The transaction could not be loaded.",
+      "pending": "This purchase is still pending at the bank. Scan the receipt once it is posted."
     },
     "refused": {
       "private": "This is your partner's private transaction. Only they can add a receipt to it.",
@@ -116,7 +118,8 @@
       "payslip": "This is a payslip line. Its amounts belong to the payslip.",
       "notFound": "This transaction is not there anymore.",
       "invalid": "The lines do not add up to the transaction. Check them and try again.",
-      "offline": "No connection. Adding the breakdown needs the internet, so try again when you are back online."
+      "offline": "No connection. Adding the breakdown needs the internet, so try again when you are back online.",
+      "split": "Someone split this transaction in the meantime. Its lines were kept; change them from the transaction."
     }
   },
   "match": {

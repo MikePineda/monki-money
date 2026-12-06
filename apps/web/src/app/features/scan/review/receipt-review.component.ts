@@ -173,6 +173,24 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
             </section>
           }
 
+          @if (store.ontoCurrency(); as currencies) {
+            <app-banner
+              class="mx-4"
+              status="warning"
+              data-testid="scan.onto.currency"
+              [message]="'scan.onto.currency' | transloco: currencies"
+            />
+          }
+
+          @if (store.targetProblem(); as problem) {
+            <app-banner
+              class="mx-4"
+              status="critical"
+              data-testid="scan.onto.targetProblem"
+              [message]="'scan.onto.problem.' + problem | transloco"
+            />
+          }
+
           @if (store.totalPending()) {
             <section class="mx-4 flex flex-col gap-1" data-testid="scan.onto.totalDiffers">
               <app-banner

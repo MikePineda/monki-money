@@ -95,6 +95,7 @@
     "loading": "Cargando el movimiento",
     "keeps": "El movimiento conserva su monto, cuenta, fecha y datos del banco. El ticket agrega sus líneas.",
     "totalDiffers": "El ticket dice {receipt} y el movimiento dice {amount}. El movimiento conserva su monto.",
+    "currency": "Este ticket está en {receipt} y el movimiento en {row}. No se convierte nada, así que no se puede agregar el desglose: ponle una categoría al movimiento a mano.",
     "continue": "Continuar",
     "cancel": "Cancelar",
     "other": "Otros del ticket",
@@ -108,7 +109,8 @@
       "notExpense": "Un ticket solo puede ir en un gasto.",
       "split": "Este movimiento ya está dividido. Quita la división para agregarle un ticket.",
       "notFound": "Este movimiento ya no existe.",
-      "failed": "No se pudo cargar el movimiento."
+      "failed": "No se pudo cargar el movimiento.",
+      "pending": "Esta compra sigue pendiente en el banco. Escanea el ticket cuando ya esté aplicada."
     },
     "refused": {
       "private": "Es un movimiento privado de tu pareja. Solo tu pareja puede agregarle un ticket.",
@@ -116,7 +118,8 @@
       "payslip": "Es una línea de un recibo de pago. Sus montos son del recibo.",
       "notFound": "Este movimiento ya no existe.",
       "invalid": "Las líneas no suman el movimiento. Revísalas e intenta de nuevo.",
-      "offline": "Sin conexión. Agregar el desglose necesita internet, así que intenta de nuevo cuando vuelvas a estar en línea."
+      "offline": "Sin conexión. Agregar el desglose necesita internet, así que intenta de nuevo cuando vuelvas a estar en línea.",
+      "split": "Alguien dividió este movimiento mientras tanto. Sus líneas se quedaron igual; cámbialas desde el movimiento."
     }
   },
   "match": {

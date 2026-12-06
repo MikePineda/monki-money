@@ -403,7 +403,7 @@ describe('ReceiptReviewStore', () => {
         date: '2026-09-15',
         amountCents: -2345,
         source: 'import',
-        status: 'pending',
+        status: 'cleared',
         categoryId: 11,
         payee: null,
         rawDescription: 'V0001 SUPERMARKET 123456',
@@ -506,6 +506,47 @@ describe('ReceiptReviewStore', () => {
       }
       expect(api.save).not.toHaveBeenCalled()
       expect(outbox.enqueue).not.toHaveBeenCalled()
+    })
+
+    it('test_a_row_split_meanwhile_is_said_reloaded_and_never_overwritten', async () => {
+      const store = setup()
+      await store.start(aReceipt(), bankRow())
+      api.apply.mockRejectedValueOnce(httpError(409, { code: 'E_ALREADY_SPLIT' }))
+      api.transaction.mockResolvedValueOnce(bankRow({ isSplit: true, categoryId: null }))
+
+      await expect(store.save()).resolves.toBe(false)
+
+      expect(toasts.show).toHaveBeenLastCalledWith({
+        messageKey: 'scan.onto.refused.split',
+        status: 'critical',
+      })
+      expect(api.transaction).toHaveBeenCalledWith(77)
+      expect(store.target()?.isSplit).toBe(true)
+      expect(store.targetProblem()).toBe('split')
+      expect(store.canSave()).toBe(false)
+      await expect(store.save()).resolves.toBe(false)
+      expect(api.apply).toHaveBeenCalledTimes(1)
+    })
+
+    it('test_a_receipt_in_another_currency_than_the_row_is_never_applied', async () => {
+      const store = setup()
+      await store.start(aReceipt({ currencyCode: 'USD' }), bankRow())
+
+      expect(store.ontoCurrency()).toEqual({ receipt: 'USD', row: 'AUD' })
+      // No "continue as typed" here: the person categorises the row by hand.
+      expect(store.currencyPending()).toBe(false)
+      expect(store.canSave()).toBe(false)
+      await expect(store.save()).resolves.toBe(false)
+      expect(api.apply).not.toHaveBeenCalled()
+    })
+
+    it('test_a_receipt_in_the_rows_own_currency_applies_without_a_warning', async () => {
+      const store = setup()
+      await store.start(aReceipt({ currencyCode: 'USD' }), bankRow({ currencyCode: 'USD' }))
+
+      expect(store.ontoCurrency()).toBeNull()
+      expect(store.currencyPending()).toBe(false)
+      expect(store.canSave()).toBe(true)
     })
 
     it('test_offline_the_breakdown_is_not_queued', async () => {

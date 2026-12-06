@@ -563,5 +563,47 @@ describe('ScanPage', () => {
       )
       expect(el(root, 'scan.capture.camera')).toBeNull()
     })
+
+    it('test_a_receipt_in_another_currency_than_the_transaction_is_not_applied', async () => {
+      const { root, pick } = await open(
+        aReceipt({ currencyCode: 'USD' }),
+        '/scan?transaction=77',
+        (mock) => mock.transaction.mockResolvedValue(bankRow())
+      )
+      await vi.waitFor(() => expect(el(root, 'scan.onto.for')).not.toBeNull())
+
+      await pick(photo())
+      await vi.waitFor(() => expect(el(root, 'scan.onto.currency')).not.toBeNull())
+
+      expect(text(root, '[data-testid="scan.onto.currency"]')).toBe(
+        'This receipt is in USD and the transaction is in AUD. Nothing is converted, so the breakdown cannot be added: give the transaction a category by hand.'
+      )
+      expect(el(root, 'scan.review.currency')).toBeNull()
+      expect(el(root, 'scan.review.save').disabled).toBe(true)
+    })
+
+    it('test_a_transaction_split_meanwhile_is_said_and_never_overwritten', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan?transaction=77', (mock) => {
+        mock.transaction
+          .mockResolvedValueOnce(bankRow({ amountCents: -2345 }))
+          .mockResolvedValueOnce(bankRow({ amountCents: -2345, isSplit: true, categoryId: null }))
+        mock.apply.mockRejectedValueOnce(httpError(409, { code: 'E_ALREADY_SPLIT' }))
+      })
+      await vi.waitFor(() => expect(el(root, 'scan.onto.for')).not.toBeNull())
+      await pick(photo())
+      await vi.waitFor(() => expect(text(root, 'h1')).toBe('Add the breakdown'))
+
+      el(root, 'scan.review.save').click()
+      await settle()
+
+      await vi.waitFor(() =>
+        expect(text(root, '[data-testid="scan.onto.targetProblem"]')).toBe(
+          'This transaction is already split. Undo the split first to add a receipt.'
+        )
+      )
+      expect(api.transaction).toHaveBeenCalledTimes(2)
+      expect(api.apply).toHaveBeenCalledTimes(1)
+      expect(el(root, 'scan.review.save').disabled).toBe(true)
+    })
   })
 })

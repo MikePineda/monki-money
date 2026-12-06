@@ -34,9 +34,12 @@ import {
 import {
   OTHER_LINE_ID,
   ontoIssues,
+  ontoCurrencyMismatch,
   ontoOtherCents,
   ontoPatch,
+  receiptTargetProblem,
   receiptTotalDiffers,
+  type ReceiptTargetProblem,
 } from '../../../domain/receipt-onto'
 import type { ReviewKey } from '../../../shared/review/review-list.component'
 import {
@@ -55,6 +58,7 @@ const PAYEE_MAX = 120
  * t(scan.toast.undo, scan.toast.undone, scan.toast.undoSynced, scan.toast.applied)
  * t(scan.onto.refused.private, scan.onto.refused.transfer, scan.onto.refused.payslip)
  * t(scan.onto.refused.notFound, scan.onto.refused.invalid, scan.onto.refused.offline)
+ * t(scan.onto.refused.split)
  */
 const TOAST_KEYS = {
   saved: 'scan.toast.saved',
@@ -71,6 +75,7 @@ const REFUSED_KEYS = {
   private: 'scan.onto.refused.private',
   transfer: 'scan.onto.refused.transfer',
   payslip: 'scan.onto.refused.payslip',
+  split: 'scan.onto.refused.split',
   notFound: 'scan.onto.refused.notFound',
   invalid: 'scan.onto.refused.invalid',
   offline: 'scan.onto.refused.offline',
@@ -110,7 +115,11 @@ export type ReviewLoadState = 'loading' | 'ready' | 'error'
  *   waits for "Continue". Saving is one `PATCH /transactions/:id` (the
  *   merchant becomes the payee only when the row has none); it needs the
  *   network (nothing is queued) and the API's refusals (a transfer, a
- *   payslip line, the partner's private row) are said as such.
+ *   payslip line, the partner's private row) are said as such. A row split
+ *   meanwhile (409 `E_ALREADY_SPLIT`) is said, reloaded and never
+ *   overwritten. A receipt in another currency than the row's account is
+ *   never applied (`ontoCurrency`; nothing is converted): the person
+ *   categorises the row by hand.
  */
 @Injectable()
 export class ReceiptReviewStore {
@@ -126,6 +135,11 @@ export class ReceiptReviewStore {
   readonly receipt = signal<ReceiptDraft | null>(null)
   /** The row the receipt goes onto, or null for a new transaction. */
   readonly target = signal<Transaction | null>(null)
+  /**
+   * Onto a row: why it cannot take the receipt any more (the partner split
+   * it meanwhile: the API said `E_ALREADY_SPLIT` and the row was reloaded).
+   */
+  readonly targetProblem = signal<ReceiptTargetProblem | null>(null)
   /** The "Other on this receipt" line's category (onto a row only). */
   readonly otherCategoryId = signal<number | null>(null)
   /** What the shared transaction form edits. */
@@ -158,8 +172,17 @@ export class ReceiptReviewStore {
   private readonly currencyAccepted = signal(false)
   /** A receipt in another currency the person has not agreed to save as typed yet. */
   readonly currencyPending = computed(
-    () => this.foreignCurrency() !== null && !this.currencyAccepted()
+    () => this.target() === null && this.foreignCurrency() !== null && !this.currencyAccepted()
   )
+  /**
+   * Onto a row: the receipt's currency and the row's when they differ (the
+   * lines are never applied then; nothing is converted), else null.
+   */
+  readonly ontoCurrency = computed(() => {
+    const target = this.target()
+    const receipt = this.receipt()
+    return target && receipt ? ontoCurrencyMismatch(receipt.currencyCode, target) : null
+  })
 
   /** The lines as they will be saved (the last one takes what is left of the total). */
   readonly settled = computed(() =>
@@ -201,7 +224,8 @@ export class ReceiptReviewStore {
       return (
         this.loadState() === 'ready' &&
         !this.saving() &&
-        !this.currencyPending() &&
+        this.ontoCurrency() === null &&
+        this.targetProblem() === null &&
         !this.totalPending() &&
         this.issues().length === 0
       )
@@ -232,6 +256,7 @@ export class ReceiptReviewStore {
   async start(receipt: ReceiptDraft, target: Transaction | null = null): Promise<void> {
     this.receipt.set(receipt)
     this.target.set(target)
+    this.targetProblem.set(null)
     this.clientId = newClientId()
     this.currencyAccepted.set(false)
     this.totalAccepted.set(false)
@@ -390,10 +415,30 @@ export class ReceiptReviewStore {
       this.toasts.show({ messageKey: TOAST_KEYS.applied })
       return true
     } catch (error) {
-      this.afterApplyFailure(toApiError(error))
+      const failure = toApiError(error)
+      if (failure.kind === 'http' && failure.code === 'E_ALREADY_SPLIT') {
+        this.refused(REFUSED_KEYS.split)
+        await this.reloadTarget(target)
+        return false
+      }
+      this.afterApplyFailure(failure)
       return false
     } finally {
       this.saving.set(false)
+    }
+  }
+
+  /**
+   * The row as it is now (split by someone else meanwhile): its lines are
+   * never overwritten, the review says why it cannot apply any more.
+   */
+  private async reloadTarget(target: Transaction): Promise<void> {
+    try {
+      const fresh = await this.api.transaction(target.id)
+      this.target.set(fresh)
+      this.targetProblem.set(receiptTargetProblem(fresh) ?? 'split')
+    } catch {
+      this.targetProblem.set('split')
     }
   }
 

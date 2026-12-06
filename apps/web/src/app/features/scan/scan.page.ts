@@ -33,7 +33,7 @@ import { ScanCaptureComponent } from './ui/scan-capture.component'
  * Keys read dynamically:
  * t(scan.onto.problem.private, scan.onto.problem.transfer, scan.onto.problem.payslip)
  * t(scan.onto.problem.notExpense, scan.onto.problem.split, scan.onto.problem.notFound)
- * t(scan.onto.problem.failed)
+ * t(scan.onto.problem.failed, scan.onto.problem.pending)
  */
 @Component({
   selector: 'app-scan-page',
