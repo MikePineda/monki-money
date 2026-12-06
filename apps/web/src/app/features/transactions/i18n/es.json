@@ -87,6 +87,7 @@
     "save": "Guardar cambios",
     "delete": "Eliminar movimiento",
     "scanReceipt": "Escanear ticket",
+    "scanReceiptUnsaved": "Guarda o deshaz tus cambios antes de escanear un ticket.",
     "editTransfer": "Editar transferencia",
     "deleteTransfer": "Eliminar transferencia",
     "saveTransfer": "Guardar transferencia",

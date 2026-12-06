@@ -87,6 +87,7 @@
     "save": "Save changes",
     "delete": "Delete transaction",
     "scanReceipt": "Scan receipt",
+    "scanReceiptUnsaved": "Save or undo your changes before scanning a receipt.",
     "editTransfer": "Edit transfer",
     "deleteTransfer": "Delete transfer",
     "saveTransfer": "Save transfer",

@@ -77,9 +77,11 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
  * - a payslip's row says so, links to its account's payslips and keeps
  *   its amount, kind, account and date (the payslip owns them) and its
  *   existence (no delete: the payslip is deleted as a whole);
- * - an expense that is not split, a transfer leg or a payslip line offers
- *   "Scan receipt": the scanner opens for it (`/scan?transaction=<id>`)
- *   and adds the receipt's lines to it as its split.
+ * - a posted expense that is not split, a transfer leg or a payslip line
+ *   offers "Scan receipt": the scanner opens for it
+ *   (`/scan?transaction=<id>`) and adds the receipt's lines to it as its
+ *   split. A pending hold waits until it is posted; with unsaved edits the
+ *   button is disabled and says to save or undo them first.
  * Field errors from a 422 stay under their fields; the list updates
  * optimistically behind the sheet.
  */
@@ -139,11 +141,21 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
                 icon="receipt"
                 class="mx-4"
                 data-testid="transactions.edit.scanReceipt"
-                [disabled]="saving()"
+                [disabled]="saving() || dirty()"
+                [attr.aria-describedby]="dirty() ? 'transactions-edit-scan-hint' : null"
                 (click)="scanReceipt()"
               >
                 {{ 'transactions.edit.scanReceipt' | transloco }}
               </button>
+              @if (dirty()) {
+                <p
+                  id="transactions-edit-scan-hint"
+                  class="mx-4 -mt-2 text-caption text-ink-3"
+                  data-testid="transactions.edit.scanReceiptHint"
+                >
+                  {{ 'transactions.edit.scanReceiptUnsaved' | transloco }}
+                </p>
+              }
             }
             @if (!row()?.payslipId) {
               <button
@@ -356,17 +368,26 @@ export class EditSheetComponent implements OnInit {
     ]
   })
 
+  /** The form holds edits not saved yet. */
+  protected readonly dirty = computed(() => {
+    const row = this.row()
+    return row !== null && Object.keys(draftToPatch(row, this.draft())).length > 0
+  })
+
   protected readonly canSave = computed(() => {
     const row = this.row()
-    const draft = this.draft()
     if (!row || this.mode() !== 'entry' || this.saving()) {
       return false
     }
     const valid = this.form()?.valid() ?? false
-    return valid && Object.keys(draftToPatch(row, draft)).length > 0
+    return valid && this.dirty()
   })
 
-  /** "Scan receipt": an unsplit expense of the household (never a transfer, payslip line or private row). */
+  /**
+   * "Scan receipt": a posted, unsplit expense of the household (never a
+   * transfer, payslip line, private row or pending hold). Disabled while
+   * the form has unsaved edits, which leaving for the scanner would lose.
+   */
   protected readonly canTakeReceipt = computed(() => {
     const row = this.row()
     return row !== null && this.mode() === 'entry' && receiptTargetProblem(row) === null
@@ -438,7 +459,7 @@ export class EditSheetComponent implements OnInit {
   /** The scanner, bound to this row: the receipt's lines become its split. */
   protected scanReceipt(): void {
     const row = this.row()
-    if (!row) {
+    if (!row || this.dirty()) {
       return
     }
     this.dialogRef.close()

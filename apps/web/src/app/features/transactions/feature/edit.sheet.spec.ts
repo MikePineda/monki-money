@@ -75,9 +75,11 @@ describe('EditSheetComponent: scan receipt', () => {
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/scan?transaction=42'))
   })
 
-  it('test_a_split_row_a_payslip_line_or_income_never_offer_it', async () => {
+  it('test_a_split_row_a_payslip_line_income_or_a_pending_hold_never_offer_it', async () => {
     for (const row of [
       aTransaction({ isSplit: true, categoryId: null }),
+      // A hold can be replaced by a posted row with another amount: scan once it is posted.
+      aTransaction({ source: 'import', status: 'pending' }),
       aTransaction({ payslipId: 3 }),
       aTransaction({ kind: 'income', amountCents: 5000 }),
     ]) {
@@ -86,5 +88,34 @@ describe('EditSheetComponent: scan receipt', () => {
       TestBed.inject(BottomSheetService).closeAll()
       TestBed.resetTestingModule()
     }
+  })
+  it('test_unsaved_edits_disable_scan_receipt_and_say_why', async () => {
+    const { fixture, button } = await open(
+      aTransaction({ id: 42, source: 'import', payee: 'Corner Grocer' })
+    )
+    const hint = () =>
+      document.querySelector<HTMLElement>('[data-testid="transactions.edit.scanReceiptHint"]')
+    expect(button()?.disabled).toBe(false)
+    expect(hint()).toBeNull()
+
+    const payee = () =>
+      document.querySelector<HTMLInputElement>('[data-testid="transactions.form.payee"] input')
+    if (!payee()) {
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="transactions.form.detailsToggle"]')
+        ?.click()
+      await fixture.whenStable()
+    }
+    const input = payee() as HTMLInputElement
+    input.value = 'Another payee'
+    input.dispatchEvent(new Event('input'))
+    await fixture.whenStable()
+
+    await vi.waitFor(() => expect(button()?.disabled).toBe(true))
+    expect(hint()?.textContent?.trim()).toBe('Save or undo your changes before scanning a receipt.')
+    expect(button()?.getAttribute('aria-describedby')).toBe(hint()?.id)
+    button()?.click()
+    await fixture.whenStable()
+    expect(TestBed.inject(Router).url).not.toContain('/scan')
   })
 })
