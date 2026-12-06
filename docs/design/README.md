@@ -1,6 +1,6 @@
 # monkimoney design system (WP 0.2)
 
-Deliverables for work package 0.2. `DESIGN.md` is in the Stitch format (YAML front matter with `name`, `colors`, `typography`, `rounded`, `spacing`, then the ten sections) and is meant to move to `docs/design/DESIGN.md` in the repo.
+Deliverables for work package 0.2. `DESIGN.md` is in the Stitch format (YAML front matter with `name`, `colors`, `typography`, `rounded`, `spacing`, then the ten sections, plus "Mascot: Eme" added on 2026-12-06) and is meant to move to `docs/design/DESIGN.md` in the repo.
 
 ## Artifacts (Claude Design, private)
 
@@ -8,7 +8,7 @@ Three private Claude Design artifacts: the monkimoney design system, a Month vie
 
 ## Files here
 
-- `DESIGN.md`: the full specification for Stitch and for implementation (tokens for both themes, type, layout, elevation, shapes, motion, 20+ components, chart rules, do's and don'ts).
+- `DESIGN.md`: the full specification for Stitch and for implementation (tokens for both themes, type, layout, elevation, shapes, the Eme mascot, motion, 20+ components, chart rules, do's and don'ts). The published Claude Design system and the Stitch design system predate the mascot until they are regenerated from it.
 - `claude-design/system/project/`: the design system as published (`tokens.json`, `tokens.css`, `components/bundle.css`, 19 component guidelines + previews, cover, brand book).
 - `claude-design/month/project/`, `claude-design/quickadd/project/`: the two canvases.
 
@@ -16,42 +16,42 @@ Three private Claude Design artifacts: the monkimoney design system, a Month vie
 
 Semantic tokens map one-to-one to the CSS custom properties planned for `styles.css` (`[data-theme]` on `<html>`). Extras beyond the plan's list, each with a reason: `accent-soft` (selection wash), `line-strong` (boundaries that must hit 3:1), `mark-neutral` / `mark-muted` (single-series and de-emphasised chart marks), `scrim` (sheet backdrop).
 
-| Semantic token | Light | Dark |
-|---|---|---|
-| `--surface-0` | `#f8fbf9` | `#0c0f0d` |
-| `--surface-1` | `#ffffff` | `#151816` |
-| `--surface-2` | `#edf1ef` | `#1e2320` |
-| `--ink-1` | `#131715` | `#ecefed` |
-| `--ink-2` | `#494e4b` | `#bbbfbc` |
-| `--ink-3` | `#686d6a` | `#8e9490` |
-| `--line` | `#dee2e0` | `#2b2f2c` |
-| `--line-strong` | `#7c827e` | `#6b706d` |
-| `--accent` | `#08633d` | `#5abb88` |
-| `--accent-ink` | `#ffffff` | `#0c0f0d` |
-| `--accent-soft` | `#dff5e7` | `#162f21` |
-| `--focus` | `#08633d` | `#5abb88` |
-| `--income` | `#3b7b1f` | `#88d56c` |
-| `--expense` | `#131715` | `#ecefed` |
-| `--transfer` | `#686d6a` | `#8e9490` |
-| `--person-a` | `#2a78d6` | `#3987e5` |
-| `--person-b` | `#eb6834` | `#d95926` |
-| `--mark-neutral` | `#606562` | `#a0a6a3` |
-| `--mark-muted` | `#b4b9b6` | `#444946` |
-| `--series-1` | `#2a78d6` | `#3987e5` |
-| `--series-2` | `#eb6834` | `#d95926` |
-| `--series-3` | `#1baf7a` | `#199e70` |
-| `--series-4` | `#eda100` | `#c98500` |
-| `--series-5` | `#e87ba4` | `#d55181` |
-| `--series-6` | `#8d792a` | `#7b6813` |
-| `--series-7` | `#6250d6` | `#9085e9` |
-| `--series-8` | `#7c3b77` | `#8f4d89` |
-| `--status-good` | `#0ca30c` | `#0ca30c` |
-| `--status-warning` | `#b37903` | `#fab219` |
-| `--status-serious` | `#c0571e` | `#ec835a` |
-| `--status-critical` | `#c8393a` | `#e66767` |
-| `--gridline` | `#e7eae8` | `#1b1f1d` |
-| `--baseline` | `#bbbfbc` | `#444946` |
-| `--scrim` | `#13171566` | `#0000008f` |
+| Semantic token      | Light       | Dark        |
+| ------------------- | ----------- | ----------- |
+| `--surface-0`       | `#f8fbf9`   | `#0c0f0d`   |
+| `--surface-1`       | `#ffffff`   | `#151816`   |
+| `--surface-2`       | `#edf1ef`   | `#1e2320`   |
+| `--ink-1`           | `#131715`   | `#ecefed`   |
+| `--ink-2`           | `#494e4b`   | `#bbbfbc`   |
+| `--ink-3`           | `#686d6a`   | `#8e9490`   |
+| `--line`            | `#dee2e0`   | `#2b2f2c`   |
+| `--line-strong`     | `#7c827e`   | `#6b706d`   |
+| `--accent`          | `#08633d`   | `#5abb88`   |
+| `--accent-ink`      | `#ffffff`   | `#0c0f0d`   |
+| `--accent-soft`     | `#dff5e7`   | `#162f21`   |
+| `--focus`           | `#08633d`   | `#5abb88`   |
+| `--income`          | `#3b7b1f`   | `#88d56c`   |
+| `--expense`         | `#131715`   | `#ecefed`   |
+| `--transfer`        | `#686d6a`   | `#8e9490`   |
+| `--person-a`        | `#2a78d6`   | `#3987e5`   |
+| `--person-b`        | `#eb6834`   | `#d95926`   |
+| `--mark-neutral`    | `#606562`   | `#a0a6a3`   |
+| `--mark-muted`      | `#b4b9b6`   | `#444946`   |
+| `--series-1`        | `#2a78d6`   | `#3987e5`   |
+| `--series-2`        | `#eb6834`   | `#d95926`   |
+| `--series-3`        | `#1baf7a`   | `#199e70`   |
+| `--series-4`        | `#eda100`   | `#c98500`   |
+| `--series-5`        | `#e87ba4`   | `#d55181`   |
+| `--series-6`        | `#8d792a`   | `#7b6813`   |
+| `--series-7`        | `#6250d6`   | `#9085e9`   |
+| `--series-8`        | `#7c3b77`   | `#8f4d89`   |
+| `--status-good`     | `#0ca30c`   | `#0ca30c`   |
+| `--status-warning`  | `#b37903`   | `#fab219`   |
+| `--status-serious`  | `#c0571e`   | `#ec835a`   |
+| `--status-critical` | `#c8393a`   | `#e66767`   |
+| `--gridline`        | `#e7eae8`   | `#1b1f1d`   |
+| `--baseline`        | `#bbbfbc`   | `#444946`   |
+| `--scrim`           | `#13171566` | `#0000008f` |
 
 Type: Inter variable, 400/500/600. `display` 44/48 (hero, proportional), `title` 24/32, `heading` 18/24, `body` 16/24, `amount` 16/24 (tabular), `label` 13/16, `eyebrow` 12/16 uppercase, `caption` 12/16. Radii 4 / 8 / 12, sheets 16. Spacing 4 / 8 / 16 / 24 / 32 / 48, rows 56, tap targets 44–56.
 
@@ -211,7 +211,7 @@ ALL SEMANTIC CONTRAST CHECKS PASS
 ## Rationale and open questions
 
 1. **Accent.** Deep bottle green `#08633d` (7.0:1 on the light page) with a dark step `#5abb88` (8.2:1 on the dark page) and dark text on it in dark mode (`accent-ink`).
-2. **Primary buttons are ink**, as in the plan's original brief: `ink-1` fill with a `surface-0` label (ink-black on light, ink-white on dark; 17.4:1 and 16.6:1), pressed `ink-2`. The tab bar's add button follows them. The accent is reserved for links, focus, selected segment/chip/month, the active tab and the `accent-soft` wash; `accent-ink` remains only for text on the rare accent-filled element (a checked checkbox).
+2. **Primary buttons are ink**, as in the plan's original brief: `ink-1` fill with a `surface-0` label (ink-black on light, ink-white on dark; 17.4:1 and 16.6:1), pressed `ink-2`. The tab bar's add button follows them. The accent is reserved for links, focus, selected segment/chip/month, the active tab, the `accent-soft` wash and, since 2026-12-06, the small marks around Eme; `accent-ink` remains only for text on the rare accent-filled element (a checked checkbox).
 3. **Income is a separate leaf green** (`#3b7b1f` / `#88d56c`, ΔE ≈ 10 from the accent). The roles never overlap: the accent never colours an amount and income never colours a control. If two greens feel like too much, the fallback is income in `ink-1` with only the "+" sign.
 4. **Series palette.** I started from the dataviz reference and replaced two slots: green (slot 6, collides with income/accent/good) became bronze `#8d792a`, and red (slot 8, reserved for errors) became plum `#7c3b77`. `person-a` and `person-b` equal `series-1` and `series-2`, so a screen never shows a person chart next to a category-hued chart.
 5. **Single-series charts are neutral ink** (`mark-neutral`), not `series-1` blue as the dataviz default suggests. Blue means person A here, and "expense is ink" now holds in charts as well.
@@ -219,3 +219,4 @@ ALL SEMANTIC CONTRAST CHECKS PASS
 7. **The Stitch front matter carries the light theme only** (Material roles plus the semantic extras as extra colour keys); dark values live in the Colors tables and the Material dark mapping. Open for WP 0.3: if `upload_design_md` rejects the extra colour keys, remove them from the front matter. They are duplicated in the tables.
 8. **Quick add**: the hero is unsigned while typing, toasts dock under the top bar because the keypad owns the bottom, and the 8th category tile is always "Más". Stat tiles round to whole dollars; the hero and tables keep cents.
 9. **Lucide stroke** is set as Lucide's `stroke-width: 1.75` (≈1.46px rendered at 20px). If a literal 1.75px line is wanted, use `absoluteStrokeWidth`.
+10. **Mascot (2026-12-06).** The original system ruled out mascots and illustrations. The owner then chose a personality layer on top of the same design, not a redesign: Eme, the "m" of the brand mark with its eyes open. It is monochrome (ink body, surface "m" and eyes), has five poses, appears only on the moments listed in `DESIGN.md` (Mascot: Eme), at most once per screen and never near the data, and lends the copy its voice (direct, dry, brief, kind). Principles, palette, type, radii, surfaces and layouts are unchanged.

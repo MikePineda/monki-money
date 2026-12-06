@@ -2,6 +2,8 @@
 
 Visual references per screen and theme, generated in Google Stitch from `DESIGN.md`. They are a spec to look at, not code to copy: implement from `DESIGN.md` and the ui-kit, and where a mock disagrees with `DESIGN.md`, `DESIGN.md` wins (see "What Stitch got wrong").
 
+**2026-12-06: the mocks predate the mascot.** `DESIGN.md` now has a "Mascot: Eme" section, and the prompts below still say "no logo, no illustration" (login) and "no illustrations" (onboarding) because they were written under the old rules. Where a moment listed in that section has no Eme in its mock, follow `DESIGN.md`. The prompts are kept verbatim as a record of how the mocks were made.
+
 ## Stitch ids
 
 One Stitch project ("monkimoney mobile") holds a design system generated from `DESIGN.md` (device MOBILE), the uploaded `DESIGN.md` screen and every screen below. The project, design-system and screen ids live in `docs/internal/design-ids.md` (local only).

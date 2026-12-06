@@ -56,3 +56,7 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-11-09 `@anthropic-ai/sdk` 1.x (Dependabot ignores this major): it sends `Authorization: Bearer` and API version 2026-10-21, so update the `x-api-key` assertion in the provider spec and make one real provider call before merging; pin `anthropic-version` to 2023-06-01 if the provider rejects the new one.
 - 2026-12-06 Lockfile: `@angular-devkit/core` 22.3 wants `chokidar` ^6 as an optional peer, but npm keeps `chokidar` 5 at the root for `sass` and `hot-hook`, so `npm ls` reports it invalid and nests seven identical copies of `@angular-devkit/core`; it clears once `sass` and `hot-hook` move to `chokidar` 6.
 - 2026-12-06 Web build: the initial bundle is about 355 kB after Angular 22.3 and Tuyau 1.3, about 5 kB over the 350 kB warning budget (the error budget is 450 kB); trim it or raise the warning.
+- 2026-12-06 Eme (web): the install card and the push notification icon are the two listed moments still without the mascot.
+- 2026-12-06 Voice pass: rewrite both catalogues (es-MX and en-AU) and the push notification copy in Eme's voice (direct, dry, brief, kind; fact first, then the next step).
+- 2026-12-06 Regenerate the published Claude Design system and the Stitch design system (and the mocks that show a listed moment) from the amended `DESIGN.md` with the Eme section.
+- 2026-12-06 Category icon picker: add food glyphs (meat, fruit, drink); the picker has none, so custom food categories fall back to the tag.

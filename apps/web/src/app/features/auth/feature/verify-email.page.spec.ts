@@ -131,6 +131,9 @@ describe('VerifyEmailPage', () => {
     await vi.waitFor(() =>
       expect(root.querySelector('[data-testid="verify.invalid"]')).not.toBeNull()
     )
+    expect(
+      root.querySelector('[data-testid="verify.invalid"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('oops')
   })
 
   it('test_a_guest_without_a_token_is_sent_to_login', async () => {

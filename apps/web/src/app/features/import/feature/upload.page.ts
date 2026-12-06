@@ -9,6 +9,7 @@ import { APP_LOCALE } from '../../../shared/ui/app-locale.token'
 import { BannerComponent } from '../../../shared/ui/banner/banner.component'
 import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
 import { ButtonComponent } from '../../../shared/ui/button/button.component'
+import { MascotComponent } from '../../../shared/ui/mascot/mascot.component'
 import { ChipComponent } from '../../../shared/ui/chip/chip.component'
 import { EmptyStateComponent } from '../../../shared/ui/empty-state/empty-state.component'
 import { IconButtonComponent } from '../../../shared/ui/icon-button/icon-button.component'
@@ -70,6 +71,7 @@ const CATALOGUE_PROBE = 'upload.title'
     EmptyStateComponent,
     IconButtonComponent,
     IconComponent,
+    MascotComponent,
     ProgressTrackComponent,
     RouterLink,
     ToastOutletComponent,
@@ -231,7 +233,10 @@ const CATALOGUE_PROBE = 'upload.title'
           }
           @default {
             <section class="flex flex-col gap-6">
-              <p class="text-body text-ink-2">{{ 'import.upload.intro' | transloco }}</p>
+              <div class="flex flex-col gap-4">
+                <app-mascot pose="hello" />
+                <p class="text-body text-ink-2">{{ 'import.upload.intro' | transloco }}</p>
+              </div>
               <div class="flex flex-col gap-2">
                 <span class="text-label text-ink-2" id="import-account-label">{{
                   'import.upload.account' | transloco

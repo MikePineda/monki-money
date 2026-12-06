@@ -81,6 +81,7 @@ const WORD_KEYS = [
           <app-empty-state
             data-testid="payslips.error"
             icon="wifi-off"
+            mascot="sleeping"
             [title]="'payslips.error.title' | transloco"
             [body]="'payslips.error.body' | transloco"
           >

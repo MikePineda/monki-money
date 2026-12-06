@@ -155,17 +155,21 @@ spacing:
 
 monkimoney is a shared finance app for one household of two adults in Brisbane, in AUD only. It should feel like a calm, intelligent financial editor: it reads the month for you and lays it out like a well-set page. It is not a transactions table with a new name, and it must never look like a generic AI-generated app.
 
-The style is **editorial minimal**. Light surfaces are the default and the dark theme is designed separately, with its own surface steps and its own validated data colours. Typography carries the hierarchy. Hairlines separate content instead of boxes, whitespace is generous, and lists are dense but breathable. The only loud thing on a screen is the data.
+The style is **editorial minimal**. Light surfaces are the default and the dark theme is designed separately, with its own surface steps and its own validated data colours. Typography carries the hierarchy. Hairlines separate content instead of boxes, whitespace is generous, and lists are dense but breathable. On a data screen the data is the only loud thing.
+
+On top of that editorial base sits a thin **personality layer**: Eme, the mascot, and the voice it lends the copy. Eme is the brand mark first and a character second, it shows up only on a short list of moments (sign-in, first steps, empty and finished states, errors), and it never competes with a number. The rules are under Mascot: Eme. Nothing in the layer changes the principles, the palette, the type, the radii, the flat surfaces or the layouts below.
+
+**Mark.** The brand mark is the lowercase "m" with eyes: two round-capped arches in `surface-0`, one round eye inside each arch, on an `ink-1` rounded tile. It is Eme's head without the ears and limbs. The app icon, the favicon and the wordmark lock-up (the mark beside the word "monkimoney" in lowercase Inter) all use it. The wordmark is never plain text on its own once the mark exists.
 
 Principles, in priority order:
 
 1. **The number is the hero.** Each view leads with exactly one large amount. Everything else supports it.
 2. **Ink, not alarm.** Spending is the normal case, so expenses are set in ink. Red means an error or a destructive action and nothing else.
-3. **One green, for selection.** The deep-green accent marks where you are and what you have chosen: links, the focus ring, the selected segment, chip or month, the active tab and the `accent-soft` selection wash. Primary buttons are ink: ink-black on light, ink-white on dark. The accent never fills a button and never colours an amount or a chart mark.
+3. **One green, for selection.** The deep-green accent marks where you are and what you have chosen: links, the focus ring, the selected segment, chip or month, the active tab and the `accent-soft` selection wash. Its only decorative use is the small marks around Eme (a sparkle, a wave mark). Primary buttons are ink: ink-black on light, ink-white on dark. The accent never fills a button and never colours an amount or a chart mark.
 4. **Two people, one household.** People get colour only on marks (a dot, a bar segment). In text they are always words: "Tú" and "{pareja}" (en-AU: "You" and "{partner}"). The UI never assumes a name.
 5. **Honest.** Empty states say what is missing and offer one action. Charts always have a table view. Numbers are exact to the cent, and anything estimated is labelled as an estimate.
 
-**Voice.** Bilingual from day one: es-MX and en-AU, same structure, separate catalogues. Sentence case everywhere, including buttons ("Guardar gasto", "Save expense"). Short declarative sentences, no exclamation marks, no emoji, no jokes about money. Verbs on buttons state exactly what happens. Dates are day-first: es-MX "15 oct 2026", "mar 14 oct"; en-AU "15 Oct 2026", "Tue 14 Oct". Currency is "$" with two decimals and thousands separators ("$1,284.50" in both locales). Negative values use the true minus sign U+2212 ("−$42.50"), never a hyphen.
+**Voice.** The app sounds like Eme: direct, dry, brief and kind. Bilingual from day one: es-MX and en-AU, same structure, separate catalogues; es-MX addresses the person as "tú". Sentence case everywhere, including buttons ("Guardar gasto", "Save expense"). Short declarative sentences, the fact first and then the next step: "Nada en diciembre todavía. Agrega el primero." / "Nothing in December yet. Add the first one."; "Meta cumplida: {goal}." / "Goal met: {goal}."; "¿Anotaste lo de hoy?" / "Logged today?". Eme never speaks in the first person and has no speech bubbles: the screen's own heading and body carry the words. No exclamation marks, no emoji, no jokes about money, and never scolding. Verbs on buttons state exactly what happens. Dates are day-first: es-MX "15 oct 2026", "mar 14 oct"; en-AU "15 Oct 2026", "Tue 14 Oct". Currency is "$" with two decimals and thousands separators ("$1,284.50" in both locales). Negative values use the true minus sign U+2212 ("−$42.50"), never a hyphen.
 
 ## Colors
 
@@ -175,7 +179,7 @@ Roles at a glance:
 
 - **Surfaces** step up by lightness in light mode (`surface-0` page, `surface-1` raised, `surface-2` sunken fills) and by lightness in dark mode too, never by shadow. The neutrals carry a faint bias toward the accent hue (OKLCH h≈160, C≤0.009), so the greys read as considered rather than default.
 - **Ink** has three steps. `ink-1` for primary text and the hero amount, `ink-2` for secondary text, `ink-3` for captions, placeholders and tick labels. All three pass 4.5:1 on every surface in both themes.
-- **Accent** is deep bottle green (`#08633d` light, `#5abb88` dark). It passes 7:1 on light surfaces and 7.5:1 on dark ones. It is never a button fill: primary buttons use `ink-1` with a `surface-0` label (17.4:1 light, 16.6:1 dark). `accent-soft` is the selection wash behind accent text. `accent-ink` is kept only for text or icons on the rare accent-filled element (a checked checkbox).
+- **Accent** is deep bottle green (`#08633d` light, `#5abb88` dark). It passes 7:1 on light surfaces and 7.5:1 on dark ones. It is never a button fill: primary buttons use `ink-1` with a `surface-0` label (17.4:1 light, 16.6:1 dark). `accent-soft` is the selection wash behind accent text. `accent-ink` is kept only for text or icons on the rare accent-filled element (a checked checkbox). Around Eme the accent may draw a small mark (a sparkle, a wave mark), never Eme's body.
 - **Money semantics.** `expense` = `ink-1`. `income` is a leaf green (OKLCH h≈138), lighter and yellower than the accent, and is only ever an amount with a "+" sign. `transfer` = `ink-3` plus the `arrow-left-right` glyph and no sign. The accent never colours an amount, and income never colours a control.
 - **People.** `person-a` (blue) and `person-b` (orange) are the two strongest CVD-safe categorical hues. They appear only on marks: an 8px dot in a list row, a segment in the by-person bar, a 2px avatar ring. Text next to them stays in ink.
 - **Status** (`good`, `warning`, `serious`, `critical`) is reserved for feedback. It always appears as a Lucide icon in the status colour plus a text label in ink. `status-critical` is the only red in the system, and it may also be used as text for field errors and destructive labels (≥4.5:1 in both themes).
@@ -183,123 +187,123 @@ Roles at a glance:
 
 ### Light theme
 
-| Token | Hex | Use |
-|---|---|---|
-| `--surface-0` | `#f8fbf9` | App/page background; chart surface. |
-| `--surface-1` | `#ffffff` | Raised: cards, sheets, toasts, text fields, keypad keys. |
-| `--surface-2` | `#edf1ef` | Sunken fills: segmented track, chips at rest, skeletons, pressed rows. |
-| `--ink-1` | `#131715` | Primary text and icons; hero amount; expense amounts; primary-button fill (label in surface-0). |
-| `--ink-2` | `#494e4b` | Secondary text: merchant meta, labels, axis titles. |
-| `--ink-3` | `#686d6a` | Muted text: captions, placeholders, tick labels, transfer amounts. |
-| `--line` | `#dee2e0` | Hairline dividers (1px) between rows and sections. Decorative only. |
-| `--line-strong` | `#7c827e` | Boundaries that must be seen: text-field underline/border, chip outline, unchecked checkbox (>=3:1). |
-| `--accent` | `#08633d` | Deep green. Links, focus ring, selected segment/chip/month, active tab, checked checkbox. Never a button fill, a chart mark or an amount. |
-| `--accent-ink` | `#ffffff` | Text and icons on the rare accent-filled element (a checked checkbox). Not used by buttons. |
-| `--accent-soft` | `#dff5e7` | Selection wash behind accent text (selected chip, selected month, selected category tile). |
-| `--focus` | `#08633d` | Keyboard focus ring: 2px solid, 2px offset in the surface color. |
-| `--income` | `#3b7b1f` | Income amounts as text, always with a + sign. Leaf green, distinct from the bottle-green accent. |
-| `--expense` | `#131715` | Expense amounts (= ink-1). Spending is the normal case, so it is never red. |
-| `--transfer` | `#686d6a` | Transfer amounts (= ink-3), always with the arrow-left-right glyph and no sign. |
-| `--person-a` | `#2a78d6` | Person A ("Tú") on marks only: stacked-bar segment, 8px dot. Never text. = series-1. |
-| `--person-b` | `#eb6834` | Person B ("{pareja}") on marks only. Never text. = series-2. |
-| `--mark-neutral` | `#606562` | Single-series chart marks (spend by category, 6-month trend). Expense is ink, in charts too. |
-| `--mark-muted` | `#b4b9b6` | De-emphasised marks: "Hogar/shared" segment, "Otros", previous period. Sub-3:1, so always labelled. |
-| `--series-1` | `#2a78d6` | Categorical slot 1 (blue). |
-| `--series-2` | `#eb6834` | Categorical slot 2 (orange). |
-| `--series-3` | `#1baf7a` | Categorical slot 3 (aqua). |
-| `--series-4` | `#eda100` | Categorical slot 4 (yellow). |
-| `--series-5` | `#e87ba4` | Categorical slot 5 (magenta). |
-| `--series-6` | `#8d792a` | Categorical slot 6 (bronze; replaces the reference green). |
-| `--series-7` | `#6250d6` | Categorical slot 7 (violet). |
-| `--series-8` | `#7c3b77` | Categorical slot 8 (plum; replaces the reference red). |
-| `--status-good` | `#0ca30c` | Success icon (check-circle) + label. Never alone. |
-| `--status-warning` | `#b37903` | Warning icon (triangle-alert) + label; "dudosa" review rows. |
-| `--status-serious` | `#c0571e` | Serious icon (octagon-alert) + label; budget over 90%. |
-| `--status-critical` | `#c8393a` | Errors and destructive actions only: icon, field error text, destructive button text/border. |
-| `--gridline` | `#e7eae8` | Chart gridlines: 1px solid, recessive. |
-| `--baseline` | `#bbbfbc` | Chart baseline/axis rule: 1px solid. |
-| `--scrim` | `#13171566` | Backdrop behind bottom sheets and dialogs. |
+| Token               | Hex         | Use                                                                                                                                                          |
+| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--surface-0`       | `#f8fbf9`   | App/page background; chart surface.                                                                                                                          |
+| `--surface-1`       | `#ffffff`   | Raised: cards, sheets, toasts, text fields, keypad keys.                                                                                                     |
+| `--surface-2`       | `#edf1ef`   | Sunken fills: segmented track, chips at rest, skeletons, pressed rows.                                                                                       |
+| `--ink-1`           | `#131715`   | Primary text and icons; hero amount; expense amounts; primary-button fill (label in surface-0).                                                              |
+| `--ink-2`           | `#494e4b`   | Secondary text: merchant meta, labels, axis titles.                                                                                                          |
+| `--ink-3`           | `#686d6a`   | Muted text: captions, placeholders, tick labels, transfer amounts.                                                                                           |
+| `--line`            | `#dee2e0`   | Hairline dividers (1px) between rows and sections. Decorative only.                                                                                          |
+| `--line-strong`     | `#7c827e`   | Boundaries that must be seen: text-field underline/border, chip outline, unchecked checkbox (>=3:1).                                                         |
+| `--accent`          | `#08633d`   | Deep green. Links, focus ring, selected segment/chip/month, active tab, checked checkbox, Eme's small marks. Never a button fill, a chart mark or an amount. |
+| `--accent-ink`      | `#ffffff`   | Text and icons on the rare accent-filled element (a checked checkbox). Not used by buttons.                                                                  |
+| `--accent-soft`     | `#dff5e7`   | Selection wash behind accent text (selected chip, selected month, selected category tile).                                                                   |
+| `--focus`           | `#08633d`   | Keyboard focus ring: 2px solid, 2px offset in the surface color.                                                                                             |
+| `--income`          | `#3b7b1f`   | Income amounts as text, always with a + sign. Leaf green, distinct from the bottle-green accent.                                                             |
+| `--expense`         | `#131715`   | Expense amounts (= ink-1). Spending is the normal case, so it is never red.                                                                                  |
+| `--transfer`        | `#686d6a`   | Transfer amounts (= ink-3), always with the arrow-left-right glyph and no sign.                                                                              |
+| `--person-a`        | `#2a78d6`   | Person A ("Tú") on marks only: stacked-bar segment, 8px dot. Never text. = series-1.                                                                         |
+| `--person-b`        | `#eb6834`   | Person B ("{pareja}") on marks only. Never text. = series-2.                                                                                                 |
+| `--mark-neutral`    | `#606562`   | Single-series chart marks (spend by category, 6-month trend). Expense is ink, in charts too.                                                                 |
+| `--mark-muted`      | `#b4b9b6`   | De-emphasised marks: "Hogar/shared" segment, "Otros", previous period. Sub-3:1, so always labelled.                                                          |
+| `--series-1`        | `#2a78d6`   | Categorical slot 1 (blue).                                                                                                                                   |
+| `--series-2`        | `#eb6834`   | Categorical slot 2 (orange).                                                                                                                                 |
+| `--series-3`        | `#1baf7a`   | Categorical slot 3 (aqua).                                                                                                                                   |
+| `--series-4`        | `#eda100`   | Categorical slot 4 (yellow).                                                                                                                                 |
+| `--series-5`        | `#e87ba4`   | Categorical slot 5 (magenta).                                                                                                                                |
+| `--series-6`        | `#8d792a`   | Categorical slot 6 (bronze; replaces the reference green).                                                                                                   |
+| `--series-7`        | `#6250d6`   | Categorical slot 7 (violet).                                                                                                                                 |
+| `--series-8`        | `#7c3b77`   | Categorical slot 8 (plum; replaces the reference red).                                                                                                       |
+| `--status-good`     | `#0ca30c`   | Success icon (check-circle) + label. Never alone.                                                                                                            |
+| `--status-warning`  | `#b37903`   | Warning icon (triangle-alert) + label; "dudosa" review rows.                                                                                                 |
+| `--status-serious`  | `#c0571e`   | Serious icon (octagon-alert) + label; budget over 90%.                                                                                                       |
+| `--status-critical` | `#c8393a`   | Errors and destructive actions only: icon, field error text, destructive button text/border.                                                                 |
+| `--gridline`        | `#e7eae8`   | Chart gridlines: 1px solid, recessive.                                                                                                                       |
+| `--baseline`        | `#bbbfbc`   | Chart baseline/axis rule: 1px solid.                                                                                                                         |
+| `--scrim`           | `#13171566` | Backdrop behind bottom sheets and dialogs.                                                                                                                   |
 
 ### Dark theme
 
 The dark theme is not an inversion. Surfaces are a green-black (`#0c0f0d` → `#151816` → `#1e2320`); the accent moves to a lighter step of the same hue so it keeps 7.5:1; person and series colours use their own dark steps, validated against `#0c0f0d`; status warning and serious move to their brighter steps, which read on dark.
 
-| Token | Hex | Use |
-|---|---|---|
-| `--surface-0` | `#0c0f0d` | App/page background; chart surface. |
-| `--surface-1` | `#151816` | Raised: cards, sheets, toasts, text fields, keypad keys. |
-| `--surface-2` | `#1e2320` | Sunken fills: segmented track, chips at rest, skeletons, pressed rows. |
-| `--ink-1` | `#ecefed` | Primary text and icons; hero amount; expense amounts; primary-button fill (label in surface-0). |
-| `--ink-2` | `#bbbfbc` | Secondary text: merchant meta, labels, axis titles. |
-| `--ink-3` | `#8e9490` | Muted text: captions, placeholders, tick labels, transfer amounts. |
-| `--line` | `#2b2f2c` | Hairline dividers (1px) between rows and sections. Decorative only. |
-| `--line-strong` | `#6b706d` | Boundaries that must be seen: text-field underline/border, chip outline, unchecked checkbox (>=3:1). |
-| `--accent` | `#5abb88` | Deep green. Links, focus ring, selected segment/chip/month, active tab, checked checkbox. Never a button fill, a chart mark or an amount. |
-| `--accent-ink` | `#0c0f0d` | Text and icons on the rare accent-filled element (a checked checkbox). Not used by buttons. |
-| `--accent-soft` | `#162f21` | Selection wash behind accent text (selected chip, selected month, selected category tile). |
-| `--focus` | `#5abb88` | Keyboard focus ring: 2px solid, 2px offset in the surface color. |
-| `--income` | `#88d56c` | Income amounts as text, always with a + sign. Leaf green, distinct from the bottle-green accent. |
-| `--expense` | `#ecefed` | Expense amounts (= ink-1). Spending is the normal case, so it is never red. |
-| `--transfer` | `#8e9490` | Transfer amounts (= ink-3), always with the arrow-left-right glyph and no sign. |
-| `--person-a` | `#3987e5` | Person A ("Tú") on marks only: stacked-bar segment, 8px dot. Never text. = series-1. |
-| `--person-b` | `#d95926` | Person B ("{pareja}") on marks only. Never text. = series-2. |
-| `--mark-neutral` | `#a0a6a3` | Single-series chart marks (spend by category, 6-month trend). Expense is ink, in charts too. |
-| `--mark-muted` | `#444946` | De-emphasised marks: "Hogar/shared" segment, "Otros", previous period. Sub-3:1, so always labelled. |
-| `--series-1` | `#3987e5` | Categorical slot 1 (blue). |
-| `--series-2` | `#d95926` | Categorical slot 2 (orange). |
-| `--series-3` | `#199e70` | Categorical slot 3 (aqua). |
-| `--series-4` | `#c98500` | Categorical slot 4 (yellow). |
-| `--series-5` | `#d55181` | Categorical slot 5 (magenta). |
-| `--series-6` | `#7b6813` | Categorical slot 6 (bronze; replaces the reference green). |
-| `--series-7` | `#9085e9` | Categorical slot 7 (violet). |
-| `--series-8` | `#8f4d89` | Categorical slot 8 (plum; replaces the reference red). |
-| `--status-good` | `#0ca30c` | Success icon (check-circle) + label. Never alone. |
-| `--status-warning` | `#fab219` | Warning icon (triangle-alert) + label; "dudosa" review rows. |
-| `--status-serious` | `#ec835a` | Serious icon (octagon-alert) + label; budget over 90%. |
-| `--status-critical` | `#e66767` | Errors and destructive actions only: icon, field error text, destructive button text/border. |
-| `--gridline` | `#1b1f1d` | Chart gridlines: 1px solid, recessive. |
-| `--baseline` | `#444946` | Chart baseline/axis rule: 1px solid. |
-| `--scrim` | `#0000008f` | Backdrop behind bottom sheets and dialogs. |
+| Token               | Hex         | Use                                                                                                                                                          |
+| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--surface-0`       | `#0c0f0d`   | App/page background; chart surface.                                                                                                                          |
+| `--surface-1`       | `#151816`   | Raised: cards, sheets, toasts, text fields, keypad keys.                                                                                                     |
+| `--surface-2`       | `#1e2320`   | Sunken fills: segmented track, chips at rest, skeletons, pressed rows.                                                                                       |
+| `--ink-1`           | `#ecefed`   | Primary text and icons; hero amount; expense amounts; primary-button fill (label in surface-0).                                                              |
+| `--ink-2`           | `#bbbfbc`   | Secondary text: merchant meta, labels, axis titles.                                                                                                          |
+| `--ink-3`           | `#8e9490`   | Muted text: captions, placeholders, tick labels, transfer amounts.                                                                                           |
+| `--line`            | `#2b2f2c`   | Hairline dividers (1px) between rows and sections. Decorative only.                                                                                          |
+| `--line-strong`     | `#6b706d`   | Boundaries that must be seen: text-field underline/border, chip outline, unchecked checkbox (>=3:1).                                                         |
+| `--accent`          | `#5abb88`   | Deep green. Links, focus ring, selected segment/chip/month, active tab, checked checkbox, Eme's small marks. Never a button fill, a chart mark or an amount. |
+| `--accent-ink`      | `#0c0f0d`   | Text and icons on the rare accent-filled element (a checked checkbox). Not used by buttons.                                                                  |
+| `--accent-soft`     | `#162f21`   | Selection wash behind accent text (selected chip, selected month, selected category tile).                                                                   |
+| `--focus`           | `#5abb88`   | Keyboard focus ring: 2px solid, 2px offset in the surface color.                                                                                             |
+| `--income`          | `#88d56c`   | Income amounts as text, always with a + sign. Leaf green, distinct from the bottle-green accent.                                                             |
+| `--expense`         | `#ecefed`   | Expense amounts (= ink-1). Spending is the normal case, so it is never red.                                                                                  |
+| `--transfer`        | `#8e9490`   | Transfer amounts (= ink-3), always with the arrow-left-right glyph and no sign.                                                                              |
+| `--person-a`        | `#3987e5`   | Person A ("Tú") on marks only: stacked-bar segment, 8px dot. Never text. = series-1.                                                                         |
+| `--person-b`        | `#d95926`   | Person B ("{pareja}") on marks only. Never text. = series-2.                                                                                                 |
+| `--mark-neutral`    | `#a0a6a3`   | Single-series chart marks (spend by category, 6-month trend). Expense is ink, in charts too.                                                                 |
+| `--mark-muted`      | `#444946`   | De-emphasised marks: "Hogar/shared" segment, "Otros", previous period. Sub-3:1, so always labelled.                                                          |
+| `--series-1`        | `#3987e5`   | Categorical slot 1 (blue).                                                                                                                                   |
+| `--series-2`        | `#d95926`   | Categorical slot 2 (orange).                                                                                                                                 |
+| `--series-3`        | `#199e70`   | Categorical slot 3 (aqua).                                                                                                                                   |
+| `--series-4`        | `#c98500`   | Categorical slot 4 (yellow).                                                                                                                                 |
+| `--series-5`        | `#d55181`   | Categorical slot 5 (magenta).                                                                                                                                |
+| `--series-6`        | `#7b6813`   | Categorical slot 6 (bronze; replaces the reference green).                                                                                                   |
+| `--series-7`        | `#9085e9`   | Categorical slot 7 (violet).                                                                                                                                 |
+| `--series-8`        | `#8f4d89`   | Categorical slot 8 (plum; replaces the reference red).                                                                                                       |
+| `--status-good`     | `#0ca30c`   | Success icon (check-circle) + label. Never alone.                                                                                                            |
+| `--status-warning`  | `#fab219`   | Warning icon (triangle-alert) + label; "dudosa" review rows.                                                                                                 |
+| `--status-serious`  | `#ec835a`   | Serious icon (octagon-alert) + label; budget over 90%.                                                                                                       |
+| `--status-critical` | `#e66767`   | Errors and destructive actions only: icon, field error text, destructive button text/border.                                                                 |
+| `--gridline`        | `#1b1f1d`   | Chart gridlines: 1px solid, recessive.                                                                                                                       |
+| `--baseline`        | `#444946`   | Chart baseline/axis rule: 1px solid.                                                                                                                         |
+| `--scrim`           | `#0000008f` | Backdrop behind bottom sheets and dialogs.                                                                                                                   |
 
 Material role mapping for the dark theme (for Stitch dark screens):
 
-| Role | Hex |
-|---|---|
-| background | `#0c0f0d` |
-| on-background | `#ecefed` |
-| surface | `#0c0f0d` |
-| surface-dim | `#0a0c0b` |
-| surface-bright | `#2a2f2c` |
-| surface-container-lowest | `#0a0c0b` |
-| surface-container-low | `#121513` |
-| surface-container | `#1e2320` |
-| surface-container-high | `#242926` |
+| Role                      | Hex       |
+| ------------------------- | --------- |
+| background                | `#0c0f0d` |
+| on-background             | `#ecefed` |
+| surface                   | `#0c0f0d` |
+| surface-dim               | `#0a0c0b` |
+| surface-bright            | `#2a2f2c` |
+| surface-container-lowest  | `#0a0c0b` |
+| surface-container-low     | `#121513` |
+| surface-container         | `#1e2320` |
+| surface-container-high    | `#242926` |
 | surface-container-highest | `#2b2f2c` |
-| surface-variant | `#1e2320` |
-| on-surface | `#ecefed` |
-| on-surface-variant | `#bbbfbc` |
-| inverse-surface | `#ecefed` |
-| inverse-on-surface | `#131715` |
-| outline | `#6b706d` |
-| outline-variant | `#2b2f2c` |
-| surface-tint | `#ecefed` |
-| primary | `#ecefed` |
-| on-primary | `#0c0f0d` |
-| primary-container | `#162f21` |
-| on-primary-container | `#5abb88` |
-| inverse-primary | `#131715` |
-| secondary | `#bbbfbc` |
-| on-secondary | `#131715` |
-| secondary-container | `#1e2320` |
-| on-secondary-container | `#ecefed` |
-| tertiary | `#8e9490` |
-| on-tertiary | `#131715` |
-| tertiary-container | `#242926` |
-| on-tertiary-container | `#ecefed` |
-| error | `#e66767` |
-| on-error | `#131715` |
-| error-container | `#3a1717` |
-| on-error-container | `#f4b8b6` |
+| surface-variant           | `#1e2320` |
+| on-surface                | `#ecefed` |
+| on-surface-variant        | `#bbbfbc` |
+| inverse-surface           | `#ecefed` |
+| inverse-on-surface        | `#131715` |
+| outline                   | `#6b706d` |
+| outline-variant           | `#2b2f2c` |
+| surface-tint              | `#ecefed` |
+| primary                   | `#ecefed` |
+| on-primary                | `#0c0f0d` |
+| primary-container         | `#162f21` |
+| on-primary-container      | `#5abb88` |
+| inverse-primary           | `#131715` |
+| secondary                 | `#bbbfbc` |
+| on-secondary              | `#131715` |
+| secondary-container       | `#1e2320` |
+| on-secondary-container    | `#ecefed` |
+| tertiary                  | `#8e9490` |
+| on-tertiary               | `#131715` |
+| tertiary-container        | `#242926` |
+| on-tertiary-container     | `#ecefed` |
+| error                     | `#e66767` |
+| on-error                  | `#131715` |
+| error-container           | `#3a1717` |
+| on-error-container        | `#f4b8b6` |
 
 ### Validation
 
@@ -313,17 +317,17 @@ Material role mapping for the dark theme (for Stitch dark screens):
 
 One family: **Inter** (variable, v4, self-hosted, `font-display: swap`, `font-optical-sizing: auto`). Weights 400, 500 and 600 only. Fallback stack: `Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`. No display face, no serif, no monospace in the UI.
 
-| Style | Size / line | Weight | Tracking | Use |
-|---|---|---|---|---|
-| `display` | 44 / 48 | 500 | −0.02em | The one hero amount per view (month spend, quick-add amount). Proportional figures. Range 40–48 by viewport. |
-| `title` | 24 / 32 | 600 | −0.01em | Screen titles, stat-tile values, keypad digits (at weight 500). |
-| `heading` | 18 / 24 | 600 | −0.005em | Section and sheet titles, chart titles, empty-state titles. |
-| `body` | 16 / 24 | 400 | 0 | Running text, merchant names in rows, field values. |
-| `body-strong` | 16 / 24 | 500 | 0 | Emphasis in body, button labels. |
-| `amount` | 16 / 24 | 500 | 0 | Amounts in rows, tables and totals. Always tabular figures. |
-| `label` | 13 / 16 | 500 | +0.01em | Field labels, chip text, segmented options, legend items, day-group headers. |
-| `eyebrow` | 12 / 16 | 600 | +0.06em | Uppercase section labels ("GASTADO EN OCTUBRE"). Use sparingly, one per section at most. |
-| `caption` | 12 / 16 | 400 | +0.01em | Row metadata, helper text, axis ticks, tab labels, footnotes. |
+| Style         | Size / line | Weight | Tracking | Use                                                                                                          |
+| ------------- | ----------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------ |
+| `display`     | 44 / 48     | 500    | −0.02em  | The one hero amount per view (month spend, quick-add amount). Proportional figures. Range 40–48 by viewport. |
+| `title`       | 24 / 32     | 600    | −0.01em  | Screen titles, stat-tile values, keypad digits (at weight 500).                                              |
+| `heading`     | 18 / 24     | 600    | −0.005em | Section and sheet titles, chart titles, empty-state titles.                                                  |
+| `body`        | 16 / 24     | 400    | 0        | Running text, merchant names in rows, field values.                                                          |
+| `body-strong` | 16 / 24     | 500    | 0        | Emphasis in body, button labels.                                                                             |
+| `amount`      | 16 / 24     | 500    | 0        | Amounts in rows, tables and totals. Always tabular figures.                                                  |
+| `label`       | 13 / 16     | 500    | +0.01em  | Field labels, chip text, segmented options, legend items, day-group headers.                                 |
+| `eyebrow`     | 12 / 16     | 600    | +0.06em  | Uppercase section labels ("GASTADO EN OCTUBRE"). Use sparingly, one per section at most.                     |
+| `caption`     | 12 / 16     | 400    | +0.01em  | Row metadata, helper text, axis ticks, tab labels, footnotes.                                                |
 
 Figures:
 
@@ -352,40 +356,90 @@ Screen skeletons the system is tuned for:
 
 Flat by default. Depth comes from surface steps and hairlines, never from heavy shadow, gradients or blur.
 
-| Level | Light | Dark | Used by |
-|---|---|---|---|
-| 0 | `surface-0` | `surface-0` | Page, charts, lists. |
-| 1 | `surface-1` + 1px `line` | `surface-1` + 1px `line` | Cards, text fields, category tiles, the doubtful review row. No shadow. |
-| 2 | `surface-1` + `0 1px 2px rgba(19,23,21,0.06), 0 8px 24px rgba(19,23,21,0.08)` | `surface-1` + 1px `line`, no shadow | Bottom sheets, toasts, chart tooltips: the only floating things. |
+| Level | Light                                                                         | Dark                                | Used by                                                                 |
+| ----- | ----------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
+| 0     | `surface-0`                                                                   | `surface-0`                         | Page, charts, lists.                                                    |
+| 1     | `surface-1` + 1px `line`                                                      | `surface-1` + 1px `line`            | Cards, text fields, category tiles, the doubtful review row. No shadow. |
+| 2     | `surface-1` + `0 1px 2px rgba(19,23,21,0.06), 0 8px 24px rgba(19,23,21,0.08)` | `surface-1` + 1px `line`, no shadow | Bottom sheets, toasts, chart tooltips: the only floating things.        |
 
 - Bottom sheets and dialogs sit over `scrim` (light `#13171566`, dark `#0000008f`). No backdrop blur, no glass.
 - Nothing is ever more than one step above what is behind it. No cards inside cards.
 
 ## Shapes
 
-| Token | Value | Use |
-|---|---|---|
-| `rounded.sm` | 4px | Bar data-ends, badges, skeleton blocks, checkboxes, the segmented-control thumb. |
-| `rounded.DEFAULT` / `md` | 8px | Buttons, text fields, chips, segmented control and its thumb, keypad keys, category icon squares. |
-| `rounded.lg` | 12px | Cards, category tiles, toasts, banners, the central add button, empty-state icon square. |
-| `rounded.xl` | 16px | Top corners of bottom sheets only. |
-| `rounded.full` | 9999px | Only for 8px person dots, avatars, the sheet drag handle and progress-track ends. |
+| Token                    | Value  | Use                                                                                               |
+| ------------------------ | ------ | ------------------------------------------------------------------------------------------------- |
+| `rounded.sm`             | 4px    | Bar data-ends, badges, skeleton blocks, checkboxes, the segmented-control thumb.                  |
+| `rounded.DEFAULT` / `md` | 8px    | Buttons, text fields, chips, segmented control and its thumb, keypad keys, category icon squares. |
+| `rounded.lg`             | 12px   | Cards, category tiles, toasts, banners, the central add button, empty-state icon square.          |
+| `rounded.xl`             | 16px   | Top corners of bottom sheets only.                                                                |
+| `rounded.full`           | 9999px | Only for 8px person dots, avatars, the sheet drag handle and progress-track ends.                 |
 
-No pill buttons and no pill chips. Icons are Lucide at 20px with a 1.75px stroke (24px only in the empty state and the add button), `stroke-linecap: round`, coloured with `currentColor` from an ink or status token. No emoji as icons, no decorative illustrations, no mascots.
+No pill buttons and no pill chips. Icons are Lucide at 20px with a 1.75px stroke (24px only in the empty state and the add button), `stroke-linecap: round`, coloured with `currentColor` from an ink or status token. No emoji as icons. The only illustration in the system is Eme (see Mascot: Eme), and the radius table above governs interface shapes, not Eme's or the mark's own geometry.
+
+## Mascot: Eme
+
+Eme is the "m" of the brand mark with its eyes open: the logo first, the character derived from it. It is a personality layer for a handful of moments, not a decoration system. It is geometric, monochrome and flat (no gradients, no shadows, no outlines), drawn from tokens like everything else.
+
+**The character**
+
+- **Head.** An `ink-1` rounded square: in a 96 × 96 box, 60 × 60 at (18, 18) with a corner radius of 16. On it, the "m" (two arches with round caps) in `surface-0`, with one round eye inside each arch, also in `surface-0`.
+- **Body.** Two round `ink-1` ears at the sides of the head, two short legs and two short stub arms. Nothing else.
+- **Expression.** No mouth. Expression lives in the eyes (dots, arcs, dashes, crosses), the arms, a slight tilt and small props.
+- **Colour.** Body in `ink-1`; the "m" and eyes in `surface-0`, so the figure inverts cleanly in the dark theme (a light body on a dark page). `accent` only for small marks around Eme (sparkles, a wave mark); `ink-3` for quiet marks (a "z", a drop). Tokens only, never a raw hex. Never the person colours, never a status colour.
+- **The mark.** The head without ears and limbs, on its tile, is the app icon, the favicon and the mark in the wordmark lock-up (see Brand & Style).
+
+**Poses.** The full set, by code name: `hello`, `searching`, `celebrating`, `sleeping`, `oops`. A new pose needs a reason and an entry here before it is drawn.
+
+**Sizes.** 48, 96 and 144 px, nothing in between. Never smaller than 48: below that, use the mark. As a rule of thumb, 144 on full-screen moments (sign-in, sign-up, onboarding, error pages), 96 in empty and result states, 48 in cards. Sources live in `apps/web/scripts/brand/mascot/` and compile into one SVG sprite; the component is `shared/ui/mascot`.
+
+**Moments.** Eme appears on these, and on no other screen:
+
+| Moment                                                                   | Pose                                    |
+| ------------------------------------------------------------------------ | --------------------------------------- |
+| Sign-in and sign-up                                                      | `hello`                                 |
+| Onboarding (the welcome, not a step where the person types)              | `hello`                                 |
+| Empty Month, empty ledger, empty goals list                              | `searching`                             |
+| Goal reached                                                             | `celebrating`                           |
+| Bank import: upload                                                      | `hello`                                 |
+| Bank import: result                                                      | `celebrating`, or `oops` when it failed |
+| Offline state (the full state; the inline offline banner keeps its icon) | `sleeping`                              |
+| Error states                                                             | `oops`                                  |
+| "Writing your summary"                                                   | `searching`                             |
+| Install card                                                             | `hello`                                 |
+| Push notification icon                                                   | `hello`                                 |
+
+A screen shows Eme at most once. Every other empty state keeps the Lucide icon square.
+
+**Never**
+
+- Inside lists or rows, or next to an amount.
+- Inside charts or their legends.
+- In forms and sheets while a person is typing.
+- In the tab bar.
+- As a loading spinner or progress indicator. On "Writing your summary" Eme sits beside the words, and the progress element stays its own thing.
+- More than once per screen.
+- In a person or status colour, with a mouth, with a speech bubble, or speaking in the first person.
+
+**Motion.** Eme may enter with one short gesture that suits the pose: at most 400ms, the ease-out curve from Motion, once per appearance, never looping. Under `prefers-reduced-motion: reduce` it is static. Reaching a goal and finishing an import are the two celebrated moments: the `celebrating` pose plus the haptic pulse described under Motion.
+
+**Accessibility.** Eme is decorative (`aria-hidden="true"`) when the text next to it says the same thing, which is the normal case. When it is the only signal it carries a translated accessible name. It never carries information by pose alone: the heading and body always state what happened.
 
 ## Motion
 
-Motion is restrained and functional. Only three things move:
+Motion is restrained and functional. Three interface elements move, plus Eme's entrance:
 
-| What | Duration | Easing | Behaviour |
-|---|---|---|---|
-| Bottom sheet enter / exit | 200ms / 150ms | `cubic-bezier(0.2, 0, 0, 1)` (ease-out) | Translates up from the bottom edge; scrim fades in. |
-| Toast | 150ms | ease-out | Fades in while rising 8px; leaves by fading. Auto-dismiss after 5s (8s when it has "Deshacer"). |
-| Segment change (segmented control, month strip) | 150ms | ease-out | The thumb or selection wash slides to the new option. |
+| What                                            | Duration      | Easing                                  | Behaviour                                                                                       |
+| ----------------------------------------------- | ------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Bottom sheet enter / exit                       | 200ms / 150ms | `cubic-bezier(0.2, 0, 0, 1)` (ease-out) | Translates up from the bottom edge; scrim fades in.                                             |
+| Toast                                           | 150ms         | ease-out                                | Fades in while rising 8px; leaves by fading. Auto-dismiss after 5s (8s when it has "Deshacer"). |
+| Segment change (segmented control, month strip) | 150ms         | ease-out                                | The thumb or selection wash slides to the new option.                                           |
+| Eme entrance                                    | at most 400ms | ease-out                                | One gesture that suits the pose, once per appearance, never looping.                            |
 
 - Everything else changes instantly: no page transitions, no number count-ups, no chart grow-in, no parallax, no hover lifts.
-- `prefers-reduced-motion: reduce`: sheets and toasts appear without translation (opacity only, 100ms), segment thumbs jump.
-- Saving a transaction gives a short haptic pulse (`navigator.vibrate(10)` where supported) and a toast. Never confetti or celebration.
+- `prefers-reduced-motion: reduce`: sheets and toasts appear without translation (opacity only, 100ms), segment thumbs jump, Eme is static.
+- Saving a transaction gives a short haptic pulse (`navigator.vibrate(10)` where supported) and a toast, nothing more.
+- Reaching a goal and finishing an import are moments: Eme's `celebrating` pose plus the same haptic pulse. No confetti, no particles, no count-ups, no chart grow-ins.
 
 ## Components
 
@@ -442,7 +496,7 @@ Every component styles itself through the tokens above, supports both themes, an
 ### Card
 
 - `surface-1`, 1px `line`, radius 12, 16px padding. No shadow. Never nested inside another card, and charts on the Month view are not wrapped in cards.
-- Used for insight cards, the install-app card and settings groups. An insight card has an `eyebrow` ("OBSERVACIÓN"), one or two sentences in `body`, and an optional ghost action.
+- Used for insight cards, the install-app card and settings groups. The install-app card is the one card that shows Eme (`hello`, 48px). An insight card has an `eyebrow` ("OBSERVACIÓN"), one or two sentences in `body`, and an optional ghost action.
 
 ### Bottom sheet
 
@@ -474,7 +528,8 @@ A transaction row with a 44px leading checkbox, used by `ReviewList` / `RowTriag
 ### Empty state
 
 - Centred in the content area: a 48px `surface-2` square, radius 12, with a 24px Lucide icon in `ink-3`; title in `heading` / `ink-1`; one sentence in `body` / `ink-2`; one action (primary when it is the screen's main job, otherwise secondary).
-- Copy states the fact and the next step: "Aún no hay movimientos en octubre." / "Agrega el primero o importa el CSV de tu banco." Never jokes, never illustrations.
+- The icon square is the default. On the moments listed under Mascot: Eme (the empty Month, the empty ledger, the empty goals list) Eme at 96px takes the icon square's place, with the same title, sentence and action below it.
+- Copy states the fact and the next step: "Aún no hay movimientos en octubre." / "Agrega el primero o importa el CSV de tu banco." No jokes and no "¡Ups!", with or without Eme.
 
 ### Toast
 
@@ -567,7 +622,8 @@ Charts are drawn in SVG from the same tokens as the UI. The rules below are non-
 - Lead every view with one hero number, set in `display` with proportional figures.
 - Use tabular figures in every column of amounts, totals and axis ticks.
 - Keep expenses in ink, prefix income with "+" in `income`, and give transfers the arrow glyph.
-- Use the accent only for links, focus, selected segments, chips and months, the active tab and the selection wash. Primary buttons are ink.
+- Use the accent only for links, focus, selected segments, chips and months, the active tab, the selection wash and Eme's small marks. Primary buttons are ink.
+- Let Eme mark the moments listed under Mascot: Eme, at most once per screen, with the screen's own heading saying what happened.
 - Separate content with whitespace and 1px `line` hairlines.
 - Give every chart a table view and every status an icon plus a word.
 - Write copy in both es-MX and en-AU, day-first dates, "$" with two decimals and a true minus sign.
@@ -579,11 +635,12 @@ Charts are drawn in SVG from the same tokens as the UI. The rules below are non-
 - No gradients, glassmorphism, backdrop blur, glows or neon, anywhere.
 - No purple or indigo as a UI colour, no second accent, and no accent-filled buttons.
 - No red for spending. Red is only `status-critical`: errors and destructive actions.
-- No emoji as icons, no decorative illustrations, no mascots, no mixed icon sets.
+- No emoji as icons, no mixed icon sets, and no illustration other than Eme.
+- No Eme in lists, rows, charts, legends, the tab bar or a form being typed in, none next to an amount, none as a spinner, and never twice on one screen.
 - No shadows beyond level 2, and no cards inside cards.
 - No pill-shaped buttons or chips, no radii outside 4 / 8 / 12 / 16.
 - No donut, pie, 3D or dual-axis charts; no dashed gridlines; no number on every data point.
 - No text in a series or person colour; no accent-coloured bars.
-- No motion beyond sheets, toasts and segment changes; no count-up numbers.
+- No motion beyond sheets, toasts, segment changes and Eme's single entrance gesture; no count-up numbers, no confetti.
 - No free-text amount input; amounts come from the keypad.
 - No real names in mocks or copy; no "Hola, Ana"-style greetings with a first name.

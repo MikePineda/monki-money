@@ -385,6 +385,52 @@
       </div>
     </section>
 
+    <!-- Mascot: Eme -->
+    <section class="flex flex-col gap-4" data-testid="kit.mascot">
+      <app-section-header
+        [title]="'kit.sections.mascot' | transloco"
+        [subtitle]="'kit.sections.mascotHint' | transloco"
+      />
+      @for (panel of mascotThemes; track panel.theme) {
+      <div
+        class="flex flex-col gap-4 rounded-lg border border-line bg-surface-0 p-4 text-ink-1"
+        [attr.data-theme]="panel.theme"
+      >
+        <span class="text-label text-ink-2">{{ panel.labelKey | transloco }}</span>
+        @for (size of mascotSizes; track size) {
+        <div class="flex flex-wrap items-end gap-3">
+          @for (pose of mascotPoses; track pose) {
+          <div class="flex flex-col items-center gap-1">
+            <app-mascot [pose]="pose" [size]="size" />
+            <code class="font-sans text-caption text-ink-3">{{ pose }} · {{ size }}</code>
+          </div>
+          }
+        </div>
+        }
+      </div>
+      }
+      <div class="flex items-center gap-3">
+        @for (replay of [mascotReplay()]; track replay) {
+        <app-mascot pose="hello" size="sm" [animate]="true" />
+        }
+        <button
+          appButton
+          type="button"
+          variant="secondary"
+          icon="refresh-cw"
+          (click)="mascotReplay.set(mascotReplay() + 1)"
+        >
+          {{ 'kit.mascot.replay' | transloco }}
+        </button>
+      </div>
+      <app-empty-state
+        icon="search"
+        mascot="searching"
+        [title]="'kit.mascot.emptyTitle' | transloco"
+        [body]="'kit.mascot.emptyBody' | transloco"
+      />
+    </section>
+
     <!-- Tab bar -->
     <section class="flex flex-col gap-4">
       <app-section-header [title]="'kit.sections.tabBar' | transloco" />

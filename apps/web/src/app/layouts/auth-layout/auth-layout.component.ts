@@ -10,8 +10,9 @@ import {
 import { ToastOutletComponent } from '../toast-outlet/toast-outlet.component'
 
 /**
- * The signed-out frame (login, signup, verify, reset, invite): the product
- * name, one centred column within the gutters and safe areas, no tab bar.
+ * The signed-out frame (login, signup, verify, reset, invite): the wordmark
+ * lock-up (the brand mark, decorative, beside the product name), one centred
+ * column within the gutters and safe areas, no tab bar.
  * The auth screens arrive with the session package and render in the outlet.
  *
  * The header carries the language switch: the screens start in the
@@ -30,7 +31,23 @@ import { ToastOutletComponent } from '../toast-outlet/toast-outlet.component'
       <header
         class="mx-auto flex h-14 w-full max-w-app items-center justify-between gap-4 px-gutter pt-safe"
       >
-        <p class="text-heading text-ink-1">{{ 'app.name' | transloco }}</p>
+        <p data-testid="auth.brand" class="flex items-center gap-2 text-heading text-ink-1">
+          <!-- The brand mark (scripts/brand/mark-any.svg) in tokens: it inverts in dark. -->
+          <svg class="size-7 shrink-0" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+            <rect class="fill-ink-1" width="512" height="512" rx="136.53" />
+            <path
+              class="stroke-surface-0"
+              d="M125.5 350.25V219.75a65.25 65.25 0 0 1 130.5 0v130.5M256 219.75a65.25 65.25 0 0 1 130.5 0v130.5"
+              fill="none"
+              stroke-width="43.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle class="fill-surface-0" cx="190.75" cy="241.5" r="21.75" />
+            <circle class="fill-surface-0" cx="321.25" cy="241.5" r="21.75" />
+          </svg>
+          {{ 'app.name' | transloco }}
+        </p>
         @if (languageSwitch()) {
           <app-segmented-control
             data-testid="auth.language"

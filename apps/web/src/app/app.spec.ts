@@ -139,6 +139,16 @@ describe('app routes', () => {
     }
   })
 
+  it('test_the_empty_ledger_shows_eme_searching', async () => {
+    const page = await navigate('/transactions')
+
+    expect(
+      page
+        .querySelector('[data-testid="transactions.empty"] app-mascot svg')
+        ?.getAttribute('data-pose')
+    ).toBe('searching')
+  })
+
   it('test_a_session_that_ended_sends_the_next_tab_to_login', async () => {
     await navigate('/settings')
     TestBed.inject(SessionStore).clear()

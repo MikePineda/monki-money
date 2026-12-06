@@ -26,7 +26,10 @@
 
 /* ---------------------------------------------------------------- tokens */
 
-:root {
+/* `[data-theme]` on an inner element scopes a theme to that subtree (the ui
+ * kit shows light and dark side by side); the app sets it on <html> only. */
+:root,
+[data-theme='light'] {
   /* Surfaces, ink and lines */
   --surface-0: #f8fbf9;
   --surface-1: #ffffff;
@@ -100,7 +103,8 @@
 /* The dark theme is its own set of steps, not an inversion. Keep both dark
  * blocks identical: one applies an explicit choice, the other follows the
  * system when no explicit theme is set. */
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+[data-theme='dark'] {
   --surface-0: #0c0f0d;
   --surface-1: #151816;
   --surface-2: #1e2320;

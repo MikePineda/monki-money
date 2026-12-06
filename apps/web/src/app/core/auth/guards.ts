@@ -1,9 +1,8 @@
-import { inject } from '@angular/core'
+import { Injector, inject } from '@angular/core'
 import { Router, type CanActivateFn, type CanMatchFn } from '@angular/router'
 import type { MemberRole } from '@monkimoney/shared'
 import { WINDOW } from '../platform/window.token'
 import { ConfigStore } from './config.store'
-import { OnboardingStatus } from './onboarding-status'
 import { readPendingInvite } from './pending-invite'
 import { SessionStore } from './session.store'
 
@@ -77,14 +76,27 @@ export const registrationOpenGuard: CanMatchFn = async () => {
   return config?.registrationOpen ? true : router.parseUrl('/login')
 }
 
+/**
+ * The onboarding status, loaded on first use: it reads the accounts and the
+ * wizard's saved position, which the first paint does not need, so it stays
+ * out of the initial bundle. The module is fetched once and cached.
+ */
+async function onboardingPending(injector: Injector): Promise<boolean> {
+  const { OnboardingStatus } = await import('./onboarding-status')
+  return injector.get(OnboardingStatus).isPending()
+}
+
 /** The app itself waits until the owner finished (or skipped through) onboarding. */
 export const onboardedGuard: CanActivateFn = async () => {
+  // inject() only works before the first await.
   const router = inject(Router)
-  return (await inject(OnboardingStatus).isPending()) ? router.parseUrl('/onboarding') : true
+  const injector = inject(Injector)
+  return (await onboardingPending(injector)) ? router.parseUrl('/onboarding') : true
 }
 
 /** The wizard is only for an owner whose household still needs it. */
 export const onboardingPendingGuard: CanActivateFn = async () => {
   const router = inject(Router)
-  return (await inject(OnboardingStatus).isPending()) ? true : router.parseUrl('/month')
+  const injector = inject(Injector)
+  return (await onboardingPending(injector)) ? true : router.parseUrl('/month')
 }
