@@ -25,6 +25,8 @@ import {
 import { monthOf, monthRange } from '../../domain/month'
 import { ImportResults } from './data-access/import-results'
 import { ImportsApi, type ConfirmResult } from './data-access/imports.api'
+import { APP_LOCALE } from '../../shared/ui/app-locale.token'
+import { formatWeekdayDate } from '../../domain/dates'
 
 /** How often a running classification is polled (`GET /imports/:id?rows=0`). */
 export const CLASSIFY_POLL_MS = 2_000
@@ -75,6 +77,7 @@ export class ImportReviewStore {
   private readonly api = inject(ImportsApi)
   private readonly months = inject(MonthStore)
   private readonly toasts = inject(ToastStore)
+  private readonly locale = inject(APP_LOCALE)
   private readonly results = inject(ImportResults)
   readonly directory = inject(HouseholdDirectory)
 
@@ -393,11 +396,14 @@ export class ImportReviewStore {
       } else if (code === 'E_IMPORT_MATCH_UNAVAILABLE') {
         // The movement a row was linked to was taken meanwhile: show the batch as it is now.
         const row = Number(errorPayload(error)['row'])
+        const day = errorPayload(error)['date']
+        const date =
+          typeof day === 'string' ? formatWeekdayDate(day, this.locale(), { withYear: true }) : ''
         await this.load(id)
         this.toasts.show({
           /** t(import.toast.matchUnavailable) */
           messageKey: 'import.toast.matchUnavailable',
-          params: { row },
+          params: { row, date },
           status: 'warning',
         })
       } else {

@@ -456,6 +456,78 @@ describe('ImportReviewPage', () => {
     ]
   }
 
+  it('test_each_candidate_shows_its_own_other_side_and_a_private_one_says_so', async () => {
+    const twin = () => ({
+      date: '2026-04-20',
+      amountCents: 12_000,
+      payee: null,
+      source: 'import' as const,
+      status: 'cleared' as const,
+      accountId: 2,
+    })
+    const { root, settle } = await open(
+      [
+        ...rows(),
+        anImportRow({
+          id: 9,
+          nabMerchant: null,
+          description: 'INTERNET TRANSFER Bills',
+          date: '2026-04-20',
+          amountCents: 12_000,
+          resolution: 'needs_confirmation',
+          reasons: ['possible_match', 'transfer_filed_elsewhere'],
+          suggestion: null,
+          match: {
+            transactionId: 501,
+            score: 60,
+            upgradesPending: false,
+            transaction: twin(),
+            provenSide: { accountId: null, date: null, description: null, isPrivate: true },
+            alternatives: [
+              {
+                transactionId: 502,
+                transaction: twin(),
+                provenSide: {
+                  accountId: 1,
+                  date: '2026-04-20',
+                  description: 'ONLINE C0000000042 Bills',
+                  isPrivate: false,
+                },
+              },
+            ],
+          },
+        }),
+      ],
+      fourAccounts()
+    )
+
+    row(root, 9).click()
+    await settle()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="import.triage.link"]')).not.toBeNull()
+    )
+
+    expect(text(document, '[data-testid="import.triage.linkProvenSide"]')).toBe(
+      'Other side: private to the other member'
+    )
+    const alternatives = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="import.triage.linkAlternative"]'
+      ),
+    ]
+    expect(alternatives).toHaveLength(1)
+    expect(alternatives[0]?.textContent).toContain(
+      'Other side: NAB Everyday, Mon 20 Apr: ONLINE C0000000042 Bills'
+    )
+    alternatives[0]?.click()
+    await settle()
+
+    expect(api.decide).toHaveBeenCalledWith(7, 9, {
+      resolution: 'auto_matched',
+      matchTransactionId: 502,
+    })
+  })
+
   it('test_a_transfer_known_in_several_accounts_offers_them_as_quick_picks', async () => {
     await openTriage([...rows(), anAmbiguousTransfer()], 8)
 

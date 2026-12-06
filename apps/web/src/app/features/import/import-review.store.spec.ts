@@ -526,7 +526,8 @@ describe('ImportReviewStore', () => {
     expect(api.show).toHaveBeenCalledTimes(2)
     const toast = TestBed.inject(ToastStore).current()
     expect(toast?.messageKey).toBe('import.toast.matchUnavailable')
-    expect(toast?.params).toEqual({ row: 7 })
+    // The date as the locale writes it, never raw ISO.
+    expect(toast?.params).toEqual({ row: 7, date: 'Sun 6 Sept 2026' })
   })
 
   it('test_classify_with_the_run_already_finished_reloads_the_rows_once', async () => {

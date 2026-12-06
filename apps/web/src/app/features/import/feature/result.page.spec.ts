@@ -152,6 +152,7 @@ describe('ImportResultPage', () => {
             openingBalanceCents: null,
             missingBefore: '2026-09-01',
             parkedLegCount: 0,
+            retargetedRuleCount: 0,
           },
         })
       )
@@ -164,6 +165,48 @@ describe('ImportResultPage', () => {
       '$642.75 away from the bank’s balance. Movements before 1 Sept 2026 are missing: ' +
         'import an older export to fill the gap.'
     )
+  })
+
+  it('test_a_reloaded_result_names_the_parked_legs_and_the_rules_it_moved', async () => {
+    const { root } = await open(() => {
+      api.batch.mockResolvedValue(
+        anImportBatch({
+          status: 'completed',
+          reconciliation: {
+            asOf: '2026-09-30',
+            expectedBalanceCents: 500000,
+            computedBalanceCents: 520000,
+            differenceCents: -20000,
+            balanced: false,
+            openingBalanceCents: null,
+            missingBefore: null,
+            parkedLegCount: 22,
+            retargetedRuleCount: 1,
+          },
+        })
+      )
+    })
+
+    await vi.waitFor(() =>
+      expect(text(root, '[data-testid="import.result.reconciliation"]')).toContain(
+        '22 transfers filed under this account belong'
+      )
+    )
+    expect(text(root, '[data-testid="import.result.retargeted"]')).toBe(
+      '1 transfer rule now files into this account: the bank proved where its transfers land.'
+    )
+  })
+
+  it('test_no_rule_line_when_the_import_moved_no_rule', async () => {
+    const { root } = await open(() => {
+      api.batch.mockResolvedValue(anImportBatch({ status: 'completed' }))
+    })
+
+    await vi.waitFor(() => expect(text(root, 'h1')).toBe('Import confirmed'))
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="import.result.reconciliation"]')).not.toBeNull()
+    )
+    expect(root.querySelector('[data-testid="import.result.retargeted"]')).toBeNull()
   })
 
   it('test_a_batch_still_staged_goes_back_to_its_review', async () => {

@@ -35,6 +35,7 @@ export function anImportBatch(overrides: Partial<ImportBatch> = {}): ImportBatch
       openingBalanceCents: null,
       missingBefore: null,
       parkedLegCount: 0,
+      retargetedRuleCount: 0,
     },
     classifying: false,
     classifiedAt: null,
@@ -120,6 +121,7 @@ export function aMatchCandidate(transactionId = 900, amountCents = -2800) {
       accountId: 1,
     },
     provenSide: null,
+    alternatives: [],
   }
 }
 

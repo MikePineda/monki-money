@@ -161,7 +161,9 @@ export interface ReviewableRow {
      * A transfer leg's other side as its own bank showed it: the account,
      * date and memo a person tells two equal transfers apart by.
      */
-    provenSide?: { accountId: number; date: string; description: string | null } | null
+    provenSide?: ProvenSide | null
+    /** The other candidates when a person chooses (best first), each with its own other side. */
+    alternatives?: MatchAlternative[]
   } | null
   suggestion: {
     source: SuggestionSource
@@ -645,6 +647,33 @@ export interface Reconciliation {
   missingBefore: string | null
   /** Transfer legs filed under the account that its bank never showed (another account's). */
   parkedLegCount?: number
+  /** Learned transfer rules the confirm moved to this account (a proven claim). */
+  retargetedRuleCount?: number
+}
+
+/**
+ * A transfer leg's other side. When that leg is private to the partner,
+ * `isPrivate` is true and nothing else of it shows.
+ */
+export interface ProvenSide {
+  accountId: number | null
+  date: string | null
+  description: string | null
+  isPrivate?: boolean
+}
+
+/** Another ledger row a person may pick as the bank row's copy. */
+export interface MatchAlternative {
+  transactionId: number
+  transaction: {
+    date: string
+    amountCents: Cents
+    payee: string | null
+    source: string
+    status: string
+    accountId?: number
+  } | null
+  provenSide: ProvenSide | null
 }
 
 /** What the result screen says about the bank's balance against the ledger. */
