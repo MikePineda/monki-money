@@ -1,4 +1,4 @@
-import webpush from 'web-push'
+import * as webpush from 'web-push'
 import { test } from '@japa/runner'
 import { createServer, type Server, type Socket } from 'node:net'
 import WebPushSender from '#services/push/web_push_sender'

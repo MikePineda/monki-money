@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!-- Eme, sleeping: closed eyes, arms down, a tilt, two z. -->
+  <path d="M39 78v10M57 78v10" stroke="currentColor" stroke-width="6" />
+  <g transform="rotate(-6 48 78)">
+  <path d="M21 68l-4 7M75 68l4 7" stroke="currentColor" stroke-width="6" />
+  <circle cx="14" cy="42" r="7.5" fill="currentColor" />
+  <circle cx="82" cy="42" r="7.5" fill="currentColor" />
+  <rect x="18" y="18" width="60" height="60" rx="16" fill="currentColor" />
+  <path d="M30 62V44a9 9 0 0 1 18 0v18M48 44a9 9 0 0 1 18 0v18" style="stroke: var(--mascot-face)" stroke-width="6" />
+  <path d="M35.5 47q3.5 3 7 0M53.5 47q3.5 3 7 0" style="stroke: var(--mascot-face)" stroke-width="3" />
+  </g>
+  <path d="M80 12h7l-7 8h7M89 2h4l-4 5h4" style="stroke: var(--mascot-quiet)" stroke-width="3" />
+</svg>

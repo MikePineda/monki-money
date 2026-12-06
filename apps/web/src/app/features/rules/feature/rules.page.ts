@@ -106,6 +106,7 @@ const CATALOGUE_PROBE = 'title'
     } @else if (store.failed()) {
       <app-empty-state
         icon="wifi-off"
+        mascot="sleeping"
         data-testid="rules.error"
         [title]="'rules.error.title' | transloco"
         [body]="'rules.error.body' | transloco"

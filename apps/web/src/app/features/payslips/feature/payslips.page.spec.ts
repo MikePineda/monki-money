@@ -107,6 +107,9 @@ describe('PayslipsPage', () => {
       expect(root.querySelector('[data-testid="payslips.error"]')).not.toBeNull()
     )
     expect(root.querySelector('[data-testid="payslips.empty"]')).toBeNull()
+    expect(
+      root.querySelector('[data-testid="payslips.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('sleeping')
 
     root.querySelector<HTMLButtonElement>('[data-testid="payslips.error"] button')?.click()
     await harness.fixture.whenStable()

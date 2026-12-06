@@ -94,6 +94,8 @@ describe('OnboardingPage', () => {
     await vi.waitFor(() => expect(stepLabel()).toContain('Step 1 of 4'))
     const name = await loader.getHarness(TextFieldHarness.with({ label: 'Household name' }))
     expect(await name.getValue()).toBe('Sam’s home')
+    // A step where the person types: never Eme.
+    expect(document.querySelector('app-mascot')).toBeNull()
 
     await name.setValue('Casa Rivera')
     click('onboarding.continue')

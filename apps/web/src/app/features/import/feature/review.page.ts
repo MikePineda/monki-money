@@ -226,6 +226,7 @@ const CATALOGUE_PROBE = 'review.title'
           @case ('error') {
             <app-empty-state
               icon="wifi-off"
+              mascot="sleeping"
               data-testid="import.review.error"
               [title]="'import.review.error.title' | transloco"
               [body]="store.loadFailure()?.key ?? 'errors.server' | transloco"

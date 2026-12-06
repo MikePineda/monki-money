@@ -125,6 +125,7 @@ interface RecurringView {
     } @else if (store.failed()) {
       <app-empty-state
         icon="wifi-off"
+        mascot="sleeping"
         data-testid="recurring.error"
         [title]="'recurring.error.title' | transloco"
         [body]="'recurring.error.body' | transloco"

@@ -5,6 +5,8 @@ import { failureMessage, type Message } from '../../../core/api/error-messages'
 import { toApiError } from '../../../core/api/http-errors'
 import { HouseholdDirectory } from '../../../core/household/household-directory.store'
 import { MonthStore } from '../../../core/month/month.store'
+import { hapticPulse } from '../../../core/platform/haptics'
+import { WINDOW } from '../../../core/platform/window.token'
 import { formatDateRange, formatDay } from '../../../domain/dates'
 import { reconciliationMessage } from '../../../domain/import-row'
 import { formatMoney } from '../../../domain/money'
@@ -14,6 +16,7 @@ import { BannerComponent } from '../../../shared/ui/banner/banner.component'
 import { ButtonComponent } from '../../../shared/ui/button/button.component'
 import { EmptyStateComponent } from '../../../shared/ui/empty-state/empty-state.component'
 import { IconButtonComponent } from '../../../shared/ui/icon-button/icon-button.component'
+import { MascotComponent } from '../../../shared/ui/mascot/mascot.component'
 import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.component'
 import type { FeedbackStatus } from '../../../shared/ui/status-icon'
 import { ImportResults, resultFromBatch, type ImportOutcome } from '../data-access/import-results'
@@ -49,6 +52,7 @@ const CATALOGUE_PROBE = 'result.title'
     ButtonComponent,
     EmptyStateComponent,
     IconButtonComponent,
+    MascotComponent,
     RouterLink,
     SkeletonComponent,
     TranslocoPipe,
@@ -72,6 +76,7 @@ const CATALOGUE_PROBE = 'result.title'
       <main class="flex flex-1 flex-col gap-8 px-4 pt-2 pb-8">
         @if (outcome(); as current) {
           <section class="flex flex-col gap-1">
+            <app-mascot pose="celebrating" class="mb-4" [animate]="celebrating()" />
             <p class="text-display pnum text-ink-1" data-testid="import.result.headline">
               {{ current.result.created }}
             </p>
@@ -106,6 +111,7 @@ const CATALOGUE_PROBE = 'result.title'
         } @else if (failure(); as message) {
           <app-empty-state
             icon="wifi-off"
+            mascot="oops"
             data-testid="import.result.error"
             [title]="'import.result.error' | transloco"
             [body]="message.key | transloco: message.params ?? {}"
@@ -156,10 +162,17 @@ export default class ImportResultPage {
   private readonly router = inject(Router)
   private readonly transloco = inject(TranslocoService)
   private readonly locale = inject(APP_LOCALE)
+  private readonly window = inject(WINDOW)
   private readonly catalogue = translateSignal(CATALOGUE_PROBE)
 
   protected readonly outcome = signal<ImportOutcome | null>(null)
   protected readonly failure = signal<Message | null>(null)
+  /**
+   * The import was just confirmed in this app run (the review handed its
+   * result over): the celebrated moment, Eme's entrance and the haptic
+   * pulse. A result opened later shows Eme without them.
+   */
+  protected readonly celebrating = signal(false)
 
   protected readonly tallies = computed<Tally[]>(() => {
     const result = this.outcome()?.result
@@ -247,6 +260,10 @@ export default class ImportResultPage {
     const remembered = this.results.get(id)
     if (remembered) {
       this.outcome.set(remembered)
+      if (!this.celebrating()) {
+        this.celebrating.set(true)
+        hapticPulse(this.window)
+      }
       return
     }
     this.failure.set(null)

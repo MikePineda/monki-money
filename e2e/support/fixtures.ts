@@ -147,7 +147,7 @@ export interface Account {
  */
 export async function signUpOwner(
   context: BrowserContext,
-  options: { fullName?: string; onboarded?: boolean } = {}
+  options: { fullName?: string; onboarded?: boolean; locale?: 'en' | 'es' } = {}
 ): Promise<Account> {
   const request = context.request
   const account = {
@@ -158,7 +158,7 @@ export async function signUpOwner(
   await request.get('/api/v1/config')
   const signup = await request.post('/api/v1/auth/signup', {
     headers: { 'X-XSRF-TOKEN': await xsrfToken(context) },
-    data: { ...account, locale: 'en' },
+    data: { ...account, locale: options.locale ?? 'en' },
   })
   expect(signup.status(), await signup.text()).toBe(201)
 
