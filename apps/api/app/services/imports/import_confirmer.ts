@@ -237,7 +237,7 @@ export default class ImportConfirmer {
         return
       }
       case 'match': {
-        const matched = await this.match(entry, trx)
+        const matched = await this.match(household, account, entry, trx)
         await this.link(entry.row, matched.id)
         tally.matched++
         return
@@ -306,9 +306,18 @@ export default class ImportConfirmer {
    * mirrors the bank (pending while the bank row is). When the transaction
    * was matched before to a row that was still pending (an import, or a
    * hand entry), this posted copy upgrades it and that row is `superseded`.
+   * A transfer leg filed under another account of the same bank moves to
+   * this account first (`moveLeg`). A matched transfer leg is no longer a
+   * guess: this bank shows where the money went, so neither leg stays in review.
    */
-  protected async match({ row, effective }: Applied, trx: TransactionClientContract) {
+  protected async match(
+    household: Household,
+    account: Account,
+    { row, effective }: Applied,
+    trx: TransactionClientContract
+  ) {
     const target = await this.decisions.matchTarget(row, effective.matchTransactionId!, trx)
+    if (target.accountId !== row.accountId) await this.moveLeg(household, account, target, trx)
     const pendingRows = await ImportRow.query({ client: trx })
       .where('transaction_id', target.id)
       .where('account_id', row.accountId)
@@ -326,8 +335,15 @@ export default class ImportConfirmer {
         : (target.cardSuffix ?? row.cardSuffix),
       status: row.isPending ? 'pending' : 'cleared',
       ...(upgrade && target.paidByUserId === null ? { paidByUserId: effective.paidByUserId } : {}),
+      ...(target.transferId === null ? {} : { needsReview: false }),
     })
     await target.save()
+    if (target.transferId !== null) {
+      await Transaction.query({ client: trx })
+        .where('transfer_id', target.transferId)
+        .whereNot('id', target.id)
+        .update({ needs_review: false, updated_at: new Date() })
+    }
 
     if (pendingRows.length > 0) {
       await ImportRow.query({ client: trx })
@@ -338,6 +354,67 @@ export default class ImportConfirmer {
         .update({ resolution: 'superseded', updated_at: new Date() })
     }
     return target
+  }
+
+  /**
+   * Moves a transfer leg the importer filed under another account of the
+   * same bank (`ParkedLegs`, checked by `matchTarget`) to `account`, whose
+   * bank row just claimed it: the leg (saved by the caller) and its side of
+   * the transfer change account, never a second transfer. What sent it to
+   * the old account learns the new one: a rule learned on the memo of the
+   * other side's bank row now names this account, and that memo's linked
+   * holder, if any, counts this account among its own.
+   */
+  protected async moveLeg(
+    household: Household,
+    account: Account,
+    leg: Transaction,
+    trx: TransactionClientContract
+  ) {
+    const from = leg.accountId
+    const transfer = await Transfer.query({ client: trx })
+      .where('household_id', household.id)
+      .where('id', leg.transferId!)
+      .forUpdate()
+      .firstOrFail()
+    transfer.useTransaction(trx)
+    transfer.merge(
+      transfer.fromAccountId === from ? { fromAccountId: account.id } : { toAccountId: account.id }
+    )
+    await transfer.save()
+    leg.merge({ accountId: account.id, currencyCode: account.currencyCode })
+
+    const proven = await ImportRow.query({ client: trx })
+      .join('transactions', (join) =>
+        join
+          .on('transactions.id', '=', 'import_rows.transaction_id')
+          .andOn('transactions.account_id', '=', 'import_rows.account_id')
+      )
+      .where('transactions.transfer_id', transfer.id)
+      .whereNot('transactions.id', leg.id)
+      .whereNot('import_rows.resolution', 'superseded')
+      .select('import_rows.*')
+      .first()
+    if (!proven) return
+
+    await MerchantRule.query({ client: trx })
+      .where('household_id', household.id)
+      .where('match_type', 'merchant')
+      .where('origin', 'learned')
+      .where('pattern', proven.merchantFullKey)
+      .where('transfer_account_id', from)
+      .update({ transfer_account_id: account.id, updated_at: new Date() })
+    const details = {
+      details: decodeHtmlEntities(proven.descriptionRaw),
+      nabCategory: proven.nabCategory,
+    }
+    const holderKey = linkedHolderKey(
+      details,
+      await this.knownHolderKeys(household, [details], trx)
+    )
+    if (holderKey !== null) {
+      await this.holders.remember(household, [{ holderKey, accountId: account.id }], trx)
+    }
   }
 
   /**

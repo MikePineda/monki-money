@@ -96,6 +96,12 @@ export interface CandidateTx {
    * the transfer itself stands for the bank text.
    */
   transferLeg?: boolean
+  /**
+   * A transfer leg the app filed under another account of the same bank,
+   * with no bank row of its own there, offered to this account (`accountId`
+   * is the importing one): matching it moves the leg here on confirm.
+   */
+  parkedInAccountId?: number
 }
 
 /** Points a candidate earned, kept for the review screen. */

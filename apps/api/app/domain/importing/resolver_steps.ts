@@ -128,8 +128,9 @@ export class TransferStep implements ResolverStep {
 /**
  * The bank's copy of something already in the ledger: `auto_matched` or
  * `needs_confirmation` (future-dated rows are never auto-matched). A match
- * against a pending import means "upgrade it and supersede its old row".
- * No match leaves the previous resolution (new or transfer) untouched.
+ * against a pending import means "upgrade it and supersede its old row";
+ * against a leg filed under another account (`parkedInAccountId`), "move
+ * it here" (`transfer_filed_elsewhere`). No match leaves the previous resolution (new or transfer) untouched.
  */
 export class MatchStep implements ResolverStep {
   run(rows: readonly ResolvedRow[], context: ResolverContext): ResolvedRow[] {
@@ -146,13 +147,18 @@ export class MatchStep implements ResolverStep {
       if (result.resolution === 'new') return
 
       const auto = result.resolution === 'auto_matched' && !resolved.row.isFutureDated
+      // A leg filed under another account: confirming moves it to this one.
+      const parked =
+        context.candidates.find((candidate) => candidate.id === result.transactionId)
+          ?.parkedInAccountId !== undefined
+      const reasons = auto ? resolved.reasons : [...resolved.reasons, 'possible_match' as const]
       next[rowIndex] = {
         ...resolved,
         resolution: auto ? 'auto_matched' : 'needs_confirmation',
         matchTransactionId: result.transactionId,
         matchScore: result.score,
         upgradesPendingTransaction: result.upgradesPending,
-        reasons: auto ? resolved.reasons : [...resolved.reasons, 'possible_match'],
+        reasons: parked ? [...reasons, 'transfer_filed_elsewhere'] : reasons,
       }
     })
     return next

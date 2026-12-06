@@ -40,6 +40,8 @@ interface AccountPlan {
   resolved: ResolvedRow[]
   /** Dates of the ledger rows the matcher may link (for the opening date). */
   candidateDates: ReadonlyMap<number, string>
+  /** Legs filed under another account that this account's rows may claim. */
+  parkedIds: ReadonlySet<number>
 }
 
 /**
@@ -194,7 +196,15 @@ export default class ImportStager {
         payers: this.loader.payers(account),
       })
       const existing = await this.loader.existingHashes(household, account.id, staged)
-      plans.push({ account, rows, staged, existing, resolved: [], candidateDates: new Map() })
+      plans.push({
+        account,
+        rows,
+        staged,
+        existing,
+        resolved: [],
+        candidateDates: new Map(),
+        parkedIds: new Set(),
+      })
     }
 
     for (const plan of plans) {
@@ -211,6 +221,11 @@ export default class ImportStager {
       })
       plan.candidateDates = new Map(
         context.candidates.map((candidate) => [candidate.id, candidate.date])
+      )
+      plan.parkedIds = new Set(
+        context.candidates
+          .filter((candidate) => candidate.parkedInAccountId !== undefined)
+          .map((candidate) => candidate.id)
       )
       plan.resolved = await resolveRows(plan.staged, context, defaultResolverSteps(suggester))
     }
@@ -252,7 +267,7 @@ export default class ImportStager {
       client: trx,
     })
     const projected = reviewable
-      .filter(addsToTheLedger)
+      .filter((resolved) => addsToTheLedger(resolved, plan.parkedIds))
       .reduce((total, resolved) => total + resolved.row.amountCents, ledger)
 
     const batch = await ImportBatch.create(
@@ -339,10 +354,14 @@ async function staleFlagged(
     .update({ needs_review: true, updated_at: new Date() })
 }
 
-/** Rows that become a new ledger row of this account on confirm (as proposed). */
-function addsToTheLedger(resolved: ResolvedRow) {
+/**
+ * Rows that become a new ledger row of this account on confirm (as
+ * proposed), a claimed leg filed under another account included (it moves here).
+ */
+function addsToTheLedger(resolved: ResolvedRow, parkedIds: ReadonlySet<number>) {
   return (
     resolved.resolution === 'new' ||
+    (resolved.matchTransactionId !== null && parkedIds.has(resolved.matchTransactionId)) ||
     resolved.resolution === 'transfer_leg' ||
     (resolved.resolution === 'needs_confirmation' && resolved.matchTransactionId === null)
   )

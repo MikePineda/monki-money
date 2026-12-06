@@ -10,6 +10,7 @@ import { TRANSFER_LEG_WINDOW_DAYS } from '#domain/importing/transfer_detector'
 import { DAYS_AFTER_POSTING, DAYS_BEFORE_PURCHASE } from '#domain/importing/matcher'
 import CandidatesRepository, { type MatchCandidate } from '#repositories/candidates_repository'
 import LinkedHolders from '#services/imports/linked_holders'
+import ParkedLegs from '#services/imports/parked_legs'
 import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scoped'
 import type {
   CandidateTx,
@@ -30,7 +31,8 @@ import type {
 export default class ImportContextLoader {
   constructor(
     protected candidates: CandidatesRepository,
-    protected holders: LinkedHolders
+    protected holders: LinkedHolders,
+    protected parked: ParkedLegs
   ) {}
 
   async rules(household: HouseholdRef): Promise<RuleValue[]> {
@@ -141,12 +143,18 @@ export default class ImportContextLoader {
     const from = dates[0] < bankDates[0] ? dates[0] : bankDates[0]
     const to = bankDates.at(-1)! > dates.at(-1)! ? bankDates.at(-1)! : dates.at(-1)!
 
-    const [candidates, ledgerLegs] = await Promise.all([
-      this.candidates.forImport(household, {
-        accountId,
-        from: addDays(from, -DAYS_BEFORE_PURCHASE),
-        to: addDays(to, DAYS_AFTER_POSTING),
-      }),
+    const candidateWindow = {
+      from: addDays(from, -DAYS_BEFORE_PURCHASE),
+      to: addDays(to, DAYS_AFTER_POSTING),
+    }
+    const [candidates, parkedLegs, ledgerLegs] = await Promise.all([
+      this.candidates.forImport(household, { accountId, ...candidateWindow }),
+      this.parked
+        .query(household, accountId)
+        .whereBetween('transactions.date', [candidateWindow.from, candidateWindow.to])
+        .select('transactions.*')
+        .orderBy('transactions.date')
+        .orderBy('transactions.id'),
       this.ledgerLegs(household, accountId, options.actorId, {
         from: addDays(from, -TRANSFER_LEG_WINDOW_DAYS),
         to: addDays(to, TRANSFER_LEG_WINDOW_DAYS),
@@ -163,7 +171,10 @@ export default class ImportContextLoader {
 
     return {
       existingHashes: options.existingHashes,
-      candidates: candidates.map(toCandidateTx),
+      candidates: [
+        ...candidates.map(toCandidateTx),
+        ...parkedLegs.map((leg) => parkedCandidate(leg, accountId)),
+      ],
       transferLegs: [...ledgerLegs, ...stagedLegs],
       rules: options.rules,
       accounts: options.accounts,
@@ -233,5 +244,27 @@ function toCandidateTx(candidate: MatchCandidate): CandidateTx {
     ...base,
     source: candidate.source === 'import' ? 'manual' : candidate.source,
     status: candidate.status,
+  }
+}
+
+/**
+ * A leg filed under another account of the same bank (`ParkedLegs`), as the
+ * matcher sees it: a transfer leg of the importing account, which the
+ * confirm moves here when the bank row claims it.
+ */
+function parkedCandidate(leg: Transaction, accountId: number): CandidateTx {
+  return {
+    id: leg.id,
+    accountId,
+    amountCents: leg.amountCents,
+    date: leg.date,
+    payee: null,
+    description: null,
+    cardSuffix: null,
+    paidByUserId: leg.paidByUserId,
+    source: 'manual',
+    status: leg.status,
+    transferLeg: true,
+    parkedInAccountId: leg.accountId,
   }
 }

@@ -212,6 +212,34 @@ test.group('Importing / resolver', () => {
     assert.include(resolved.reasons, 'possible_match')
   })
 
+  test('test_a_leg_filed_under_another_account_is_claimed_with_its_reason', async ({ assert }) => {
+    const credit = {
+      ...linkedTransfer,
+      accountId: 4,
+      amountCents: 75000,
+      details: 'ONLINE A1000000001 Bills',
+      descriptionNormalized: 'Bills',
+    }
+    const parked = candidate({
+      id: 88,
+      accountId: 4,
+      amountCents: 75000,
+      date: '2026-07-31',
+      payee: null,
+      transferLeg: true,
+      parkedInAccountId: SAVINGS,
+    })
+
+    const [claimed] = await resolve([credit], context({ candidates: [parked] }))
+
+    assert.equal(claimed.resolution, 'auto_matched')
+    assert.equal(claimed.matchTransactionId, 88)
+    assert.include(claimed.reasons, 'transfer_filed_elsewhere')
+    const [twin] = await resolve([credit], context({ candidates: [parked, { ...parked, id: 89 }] }))
+    assert.equal(twin.resolution, 'needs_confirmation')
+    assert.includeMembers(twin.reasons, ['possible_match', 'transfer_filed_elsewhere'])
+  })
+
   test('test_manual_entry_is_auto_matched_and_gets_no_suggestion', async ({ assert }) => {
     const [resolved] = await resolve(
       [stagedRow()],

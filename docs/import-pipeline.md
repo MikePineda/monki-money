@@ -166,6 +166,14 @@ Endpoints and shapes: [CONTRACTS.md](CONTRACTS.md#bank-imports-and-merchant-rule
   upgrades them. A transfer leg created while importing another account
   (source `import`, unlinked here) is offered as a hand entry, so the other
   account's own export later matches it instead of duplicating it.
+  A leg filed under the wrong account (`ParkedLegs`: a transfer leg created
+  by an import, not private, in another active account of the same bank,
+  with no bank row of its own there, whose other leg has a bank row in a
+  third account) is offered too, with the reason `transfer_filed_elsewhere`:
+  the household had one NAB savings account when the everyday import guessed
+  every internal transfer there, and S2's export now shows its own. A leg
+  another savings export already matched is never offered. The staged
+  balance counts a claimed leg as this account's.
 - **Transfer legs**: standalone expenses/income of the other accounts
   (never rows already in a transfer, never another member's private row)
   and the new rows of the other accounts of the same upload.
@@ -174,7 +182,7 @@ Endpoints and shapes: [CONTRACTS.md](CONTRACTS.md#bank-imports-and-merchant-rule
   row of this export claiming it) is flagged `needs_review`: the bank
   dropped or changed the hold.
 - **Decisions**: a picked `matchTransactionId` must have the row's amount
-  and account and not be the copy of a posted bank row nor picked by
+  and account (or be a leg this account may claim, see Candidates) and not be the copy of a posted bank row nor picked by
   another row of the batch (or of the same confirm); a 0.00 row can only be
   `ignored`; a `duplicate` row takes none (422 `resolution`/`duplicate`).
   `PATCH` locks the batch like confirm does. The bulk endpoint
@@ -200,7 +208,11 @@ Endpoints and shapes: [CONTRACTS.md](CONTRACTS.md#bank-imports-and-merchant-rule
   text, card and the bank's status (pending or cleared) on the existing
   row (a row linked to a pending bank row is upgraded and that row
   `superseded`; a proposed match deleted meanwhile
-  becomes a new row); `transfer_leg` -> a `transfers` row with this
+  becomes a new row; a claimed leg filed under another account moves here
+  with its side of the transfer, a rule learned on the other side's memo
+  that named the old account names this one, and that memo's linked holder
+  counts this account; a matched transfer leg and its other leg leave
+  review, since this bank proves where the money went); `transfer_leg` -> a `transfers` row with this
   account's leg plus the other leg: the standalone movement found at
   staging (turned into a leg), the other account's row of the same upload
   (linked and confirmed with it) or a new leg; `ignored` stays stored.
