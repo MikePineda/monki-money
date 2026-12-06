@@ -1,4 +1,4 @@
-import webpush from 'web-push'
+import * as webpush from 'web-push'
 import { Agent } from 'node:https'
 import type VapidKeys from '#services/push/vapid_keys'
 import { isPushServiceEndpoint } from '#domain/push/push_subscription'

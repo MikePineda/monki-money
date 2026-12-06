@@ -79,7 +79,10 @@ describe('BarListComponent', () => {
       'var(--mark-muted)',
     ])
     expect(bars[0]?.style.width).toBe('max(2px, 100%)')
-    expect(bars[1]?.style.width).toBe(`max(2px, ${(84_230 / 162_000) * 100}%)`)
+    // The CSSOM serialises the percentage with limited precision (jsdom 31
+    // rounds to four decimals, as browsers do), so compare the number itself.
+    const width = /^max\(2px, ([\d.]+)%\)$/.exec(bars[1]?.style.width ?? '')
+    expect(Number(width?.[1])).toBeCloseTo((84_230 / 162_000) * 100, 3)
     expect(bars[0]?.className).toContain('rounded-r-sm')
   })
 

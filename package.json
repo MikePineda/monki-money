@@ -35,9 +35,9 @@
     "@adonisjs/prettier-config": "1.5.0",
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
-    "lefthook": "2.2.2",
-    "prettier": "3.9.10",
-    "turbo": "2.11.9"
+    "lefthook": "2.2.4",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13"
   },
   "overrides": {
     "@adonisjs/mail": {
