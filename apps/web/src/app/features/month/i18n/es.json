@@ -89,5 +89,12 @@
     "body": "Agrega el primer movimiento o importa el CSV de tu banco.",
     "add": "Agregar movimiento",
     "import": "Importar CSV"
+  },
+  "install": {
+    "title": "Ten monkimoney en tu pantalla de inicio",
+    "body": "Se abre directo en este mes, a pantalla completa, como cualquier otra app.",
+    "iosHint": "En Safari, toca Compartir y luego Agregar a inicio.",
+    "action": "Instalar la app",
+    "dismiss": "Ocultar"
   }
 }

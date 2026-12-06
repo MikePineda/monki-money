@@ -224,6 +224,10 @@
     "missing": "A {amount} del saldo del banco. Faltan movimientos anteriores al {date}: importa una exportación más antigua para completarlos.",
     "differs": "A {amount} del saldo del banco.",
     "unknown": "No había saldo del banco para comparar.",
+    "payoutHint": {
+      "message": "{count, plural, one {Esta importación trajo un pago de {account}. Registra su recibo para que {account} no muestre saldo negativo.} other {Esta importación trajo # pagos de {account}. Registra sus recibos para que {account} no muestre saldo negativo.}}",
+      "action": "Registrar recibos"
+    },
     "error": "No se pudo cargar el resultado.",
     "viewMonth": "Ver el mes",
     "another": "Importar otro archivo"

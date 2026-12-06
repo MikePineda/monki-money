@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core'
 import { API } from '../../../core/api/api'
 import type { Payslip } from '../../../core/api/api-types'
+import { PayoutCandidatesApi } from '../../../core/ledger/payout-candidates.api'
 import type { PayoutCandidate, PayslipBody } from '../../../domain/payslip-draft'
 
 /**
@@ -11,6 +12,7 @@ import type { PayoutCandidate, PayslipBody } from '../../../domain/payslip-draft
 @Injectable({ providedIn: 'root' })
 export class PayslipsApi {
   private readonly api = inject(API)
+  private readonly payouts = inject(PayoutCandidatesApi)
 
   /** `GET /payslips?accountId=`: newest first, with their rows and transfer. */
   async list(accountId: number): Promise<Payslip[]> {
@@ -19,11 +21,8 @@ export class PayslipsApi {
   }
 
   /** Transfers leaving the account that no payslip explains yet, newest first. */
-  async candidates(accountId: number): Promise<PayoutCandidate[]> {
-    const { data } = await (
-      await this.api()
-    ).request('payslips.candidates', { query: { accountId } })
-    return data
+  candidates(accountId: number): Promise<PayoutCandidate[]> {
+    return this.payouts.list(accountId)
   }
 
   async create(body: PayslipBody): Promise<Payslip> {

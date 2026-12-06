@@ -9,7 +9,13 @@ import {
   aPayslip,
   aPayslipCategoryTree,
 } from '../../../../testing/payslip-fixtures'
-import { anAccount, aSessionStub, validationError } from '../../../../testing/session-fixtures'
+import {
+  anAccount,
+  aSessionStub,
+  httpError,
+  networkError,
+  validationError,
+} from '../../../../testing/session-fixtures'
 import { SessionStore } from '../../../core/auth/session.store'
 import { AccountsApi } from '../../../core/household/accounts.api'
 import { HouseholdDirectory } from '../../../core/household/household-directory.store'
@@ -32,12 +38,20 @@ describe('PayslipNewPage', () => {
   let month: { invalidateDate: ReturnType<typeof vi.fn> }
   let toasts: { show: ReturnType<typeof vi.fn> }
 
-  async function open(options: { walletOwner?: number | null } = {}) {
+  async function open(
+    options: {
+      walletOwner?: number | null
+      /** What reading the payouts throws (the screen then shows its error state). */
+      candidatesError?: unknown
+    } = {}
+  ) {
     api = {
-      candidates: vi.fn(async () => [
-        aPayoutCandidate({ transferId: 71, date: '2026-09-30', amountCents: 120_000 }),
-        aPayoutCandidate(),
-      ]),
+      candidates: options.candidatesError
+        ? vi.fn().mockRejectedValue(options.candidatesError)
+        : vi.fn(async () => [
+            aPayoutCandidate({ transferId: 71, date: '2026-09-30', amountCents: 120_000 }),
+            aPayoutCandidate(),
+          ]),
       create: vi.fn(async () => aPayslip({ id: 9 })),
     }
     month = { invalidateDate: vi.fn() }
@@ -86,9 +100,8 @@ describe('PayslipNewPage', () => {
     const harness = await RouterTestingHarness.create()
     await harness.navigateByUrl('/settings/accounts/3/payslips/new')
     const root = harness.fixture.nativeElement as HTMLElement
-    await vi.waitFor(() =>
-      expect(root.querySelector('[data-testid="payslips.form.submit"]')).not.toBeNull()
-    )
+    const ready = options.candidatesError ? 'payslips.new.error' : 'payslips.form.submit'
+    await vi.waitFor(() => expect(root.querySelector(`[data-testid="${ready}"]`)).not.toBeNull())
     await harness.fixture.whenStable()
     const loader = TestbedHarnessEnvironment.loader(harness.fixture)
 
@@ -105,6 +118,23 @@ describe('PayslipNewPage', () => {
       root.querySelector(`[data-testid="${testId}"]`)?.textContent?.replace(/\s+/g, ' ').trim()
     return { harness, root, loader, click, type, text }
   }
+
+  it('test_payouts_that_did_not_load_tell_a_server_error_from_no_connection', async () => {
+    const server = await open({ candidatesError: httpError(500) })
+    const error = () => server.root.querySelector('[data-testid="payslips.new.error"]')
+    expect(error()?.querySelector('p')?.textContent?.trim()).toBe(
+      'Something went wrong on our side. Try again in a moment.'
+    )
+    expect(error()?.querySelector('app-mascot svg')?.getAttribute('data-pose')).toBe('oops')
+
+    TestBed.resetTestingModule()
+    const offline = await open({ candidatesError: networkError() })
+    expect(
+      offline.root
+        .querySelector('[data-testid="payslips.new.error"] app-mascot svg')
+        ?.getAttribute('data-pose')
+    ).toBe('sleeping')
+  })
 
   it('test_linking_a_transfer_works_out_the_fee_and_saves_the_payslip', async () => {
     const { click, type, text, root } = await open()

@@ -19,6 +19,7 @@ export class TagsStore {
 
   private readonly _tags = signal<TagSummary[]>([])
   private readonly _status = signal<TagsStatus>('loading')
+  private readonly _error = signal<unknown>(null)
   /** The ledger revision the list on hand was read at; null before the first good read. */
   private loadedAt: number | null = null
   private pending: Promise<void> | null = null
@@ -29,6 +30,8 @@ export class TagsStore {
   readonly tags = this._tags.asReadonly()
   /** `loading` until the first answer; a failed reload keeps the last list `ready`. */
   readonly status = this._status.asReadonly()
+  /** What the first read threw while `status` is `error` (screens map it, see load-failure.ts). */
+  readonly error = this._error.asReadonly()
   /** Tag names, most recently used first (suggestions, the filter sheet). */
   readonly names = computed(() => this._tags().map((tag) => tag.tag))
 
@@ -37,6 +40,7 @@ export class TagsStore {
       this.session++
       this._tags.set([])
       this._status.set('loading')
+      this._error.set(null)
       this.loadedAt = null
       this.pending = null
     })
@@ -78,8 +82,9 @@ export class TagsStore {
       this._tags.set(tags)
       this.loadedAt = revision
       this._status.set('ready')
-    } catch {
+    } catch (error) {
       if (session === this.session && this.loadedAt === null) {
+        this._error.set(error)
         this._status.set('error')
       }
     }

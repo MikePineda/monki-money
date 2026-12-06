@@ -10,6 +10,7 @@ import {
 import type { Transaction } from '../../core/api/api-types'
 import { failureMessage } from '../../core/api/error-messages'
 import { toApiError } from '../../core/api/http-errors'
+import { loadFailureOf, type LoadFailure } from '../../core/api/load-failure'
 import { AccountsApi } from '../../core/household/accounts.api'
 import { CategoriesStore } from '../../core/household/categories.store'
 import { MembersStore } from '../../core/household/members.store'
@@ -191,6 +192,8 @@ export class TransactionsStore {
     () => this.shown() !== undefined && this.list.isLoading() && !this.loadingMore()
   )
   readonly failed = computed(() => this.list.status() === 'error')
+  /** Why the list did not load; read it while `failed()`. */
+  readonly failure = computed<LoadFailure>(() => loadFailureOf(this.list.error()))
   readonly hasMore = computed(() => {
     const state = this.shown()
     return state !== undefined && state.pages < state.lastPage

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing'
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed'
 import { Router, provideRouter } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
+import { hasHitArea } from '../../../../testing/hit-area'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
 import { httpError, networkError, validationError } from '../../../../testing/session-fixtures'
 import { clearTurnstile, fakeTurnstile } from '../../../../testing/turnstile-testing'
@@ -204,6 +205,8 @@ describe('LoginPage', () => {
     await vi.waitFor(() =>
       expect(open.root.querySelector('a[href="/signup"]')?.textContent).toContain('Create account')
     )
+    // An inline link in running text: its hit area reaches the 44px tap target.
+    expect(hasHitArea(open.root.querySelector('a[href="/signup"]'))).toBe(true)
 
     TestBed.resetTestingModule()
     const closed = await setup({ registrationOpen: false })

@@ -27,7 +27,9 @@ const YEAR_GRID_YEARS = 3
  * Horizontal month strip (DESIGN.md, Month picker), swipeable with native
  * scrolling. The selected month wears the accent wash and is kept centred
  * (or at the right edge when it is the latest); the year shows when it is
- * not the current year. Future months are visible but not selectable.
+ * not the current year. The strip ends at the current month: a month that
+ * has not started has nothing to show. (`future` can still append disabled
+ * future months.)
  * Tapping the selected month again opens the year grid sheet, which can
  * reach further back; the strip then starts at the month picked there.
  */
@@ -42,7 +44,7 @@ const YEAR_GRID_YEARS = 3
         @for (month of months(); track month) {
           <button
             type="button"
-            class="h-9 min-w-11 shrink-0 snap-center rounded-md px-2.5 text-label whitespace-nowrap transition-colors"
+            class="relative h-9 min-w-11 shrink-0 snap-center rounded-md px-2.5 text-label whitespace-nowrap transition-colors before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
             [class]="classesFor(month)"
             [attr.data-month]="month"
             [attr.aria-current]="month === selected() ? 'date' : null"
@@ -67,8 +69,8 @@ export class MonthPickerComponent {
   readonly label = input.required<string>()
   /** How many months before the current one the strip offers. */
   readonly past = input(12)
-  /** Future months shown (disabled) after the current one. */
-  readonly future = input(2)
+  /** Future months shown (disabled) after the current one; none by default. */
+  readonly future = input(0)
 
   private readonly strip = viewChild.required<ElementRef<HTMLElement>>('strip')
 

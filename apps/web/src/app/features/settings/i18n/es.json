@@ -128,7 +128,11 @@
       "add": "Agregar tarjeta",
       "remove": "Quitar tarjeta"
     },
-    "payslips": "Recibos de pago"
+    "payslips": "Recibos de pago",
+    "payoutHint": {
+      "message": "{count, plural, one {Un pago de {account} todavía no tiene recibo, por eso su saldo aparece en negativo.} other {# pagos de {account} todavía no tienen recibo, por eso su saldo aparece en negativo.}}",
+      "action": "Registrar recibos"
+    }
   },
   "upgrade": {
     "row": "Planes",

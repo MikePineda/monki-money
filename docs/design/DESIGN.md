@@ -507,7 +507,7 @@ Every component styles itself through the tokens above, supports both themes, an
 ### Month picker
 
 - A horizontal strip of month labels ("jun jul ago sep oct nov") in `label` / `ink-2`, 44px tall, scrolled so the selected month sits at the right edge, swipeable.
-- Selected month: `accent-soft` fill, radius 8, `accent` text at 600, with the year shown when it differs from the current year ("dic 2025"). Future months are `ink-3` and not selectable.
+- Selected month: `accent-soft` fill, radius 8, `accent` text at 600, with the year shown when it differs from the current year ("dic 2025"). The strip ends at the current month (a month that has not started has nothing to show); the year grid shows future months in `ink-3`, not selectable.
 - Tapping the selected month opens a sheet with a year grid of months.
 
 ### Stat tile

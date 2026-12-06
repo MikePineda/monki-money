@@ -3,6 +3,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { TranslocoPipe } from '@jsverse/transloco'
 import { failureMessage } from '../../../core/api/error-messages'
 import { toApiError } from '../../../core/api/http-errors'
+import {
+  loadFailureIcon,
+  loadFailureMascot,
+  loadFailureOf,
+  type LoadFailure,
+} from '../../../core/api/load-failure'
 import { HouseholdDirectory } from '../../../core/household/household-directory.store'
 import { MembersStore } from '../../../core/household/members.store'
 import { MonthStore } from '../../../core/month/month.store'
@@ -63,10 +69,14 @@ const FEE_SLUG = 'bank-fees'
       @case ('error') {
         <app-empty-state
           data-testid="payslips.new.error"
-          icon="wifi-off"
-          mascot="sleeping"
+          [icon]="failureIcon(failure())"
+          [mascot]="failureMascot(failure())"
           [title]="'payslips.error.title' | transloco"
-          [body]="'payslips.error.body' | transloco"
+          [body]="
+            failure() === 'offline'
+              ? ('payslips.error.body' | transloco)
+              : ('errors.server' | transloco)
+          "
         >
           <button appButton type="button" variant="secondary" icon="refresh-cw" (click)="retry()">
             {{ 'payslips.error.retry' | transloco }}
@@ -135,6 +145,13 @@ export default class PayslipNewPage {
   protected readonly account = computed(() => this.directory.account(this.id()))
   protected readonly partnerName = computed(() => this.members.partner()?.name ?? null)
   protected readonly expenseCategories = computed(() => this.directory.categoriesOf('expense'))
+
+  /** Why the screen did not load; read it while `status() === 'error'`. */
+  protected readonly failure = computed<LoadFailure>(() =>
+    loadFailureOf(this.directoryReady.error() ?? this.candidates.error())
+  )
+  protected readonly failureIcon = loadFailureIcon
+  protected readonly failureMascot = loadFailureMascot
 
   protected readonly status = computed<'loading' | 'ready' | 'error'>(() => {
     if (this.directoryReady.status() === 'error' || this.candidates.status() === 'error') {

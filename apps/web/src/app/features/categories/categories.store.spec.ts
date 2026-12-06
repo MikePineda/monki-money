@@ -67,6 +67,19 @@ describe('CategoriesPageStore', () => {
     )
   })
 
+  it('test_a_tree_that_did_not_load_says_whether_the_server_or_the_connection_failed', async () => {
+    const store = await setup()
+
+    api.tree.mockRejectedValueOnce(httpError(500))
+    await store.load()
+    expect(store.failed()).toBe(true)
+    expect(store.failure()).toBe('server')
+
+    api.tree.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await store.load()
+    expect(store.failure()).toBe('offline')
+  })
+
   it('test_a_failed_reorder_rolls_back_and_says_so', async () => {
     const store = await setup()
     api.reorder.mockRejectedValue(httpError(500))

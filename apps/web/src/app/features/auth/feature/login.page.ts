@@ -109,9 +109,12 @@ import { TurnstileWidgetComponent } from '../ui/turnstile-widget.component'
         @if (config.registrationOpen()) {
           <p class="text-body text-ink-2">
             {{ 'auth.login.newHere' | transloco }}
-            <a class="text-accent" data-testid="login.signup" routerLink="/signup">{{
-              'auth.login.createAccount' | transloco
-            }}</a>
+            <a
+              class="relative text-accent before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-['']"
+              data-testid="login.signup"
+              routerLink="/signup"
+              >{{ 'auth.login.createAccount' | transloco }}</a
+            >
           </p>
         }
       </div>
