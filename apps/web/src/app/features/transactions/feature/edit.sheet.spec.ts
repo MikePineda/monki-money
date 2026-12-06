@@ -1,0 +1,121 @@
+import { Component, Injector, computed, inject, signal } from '@angular/core'
+import { TestBed } from '@angular/core/testing'
+import { Router, provideRouter } from '@angular/router'
+import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
+import { aCategoryTree, aTransaction } from '../../../../testing/ledger-fixtures'
+import { tagsStoreStub } from '../../../../testing/tag-fixtures'
+import type { Transaction } from '../../../core/api/api-types'
+import { flattenCategories } from '../../../domain/category-tree'
+import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
+import { TransactionsStore } from '../transactions.store'
+import { provideTransactionsScope } from '../transactions.scope'
+import { EditSheetComponent, type EditSheetData } from './edit.sheet'
+
+@Component({ template: '', providers: [provideTransactionsScope()] })
+class Host {
+  private readonly sheets = inject(BottomSheetService)
+  private readonly injector = inject(Injector)
+
+  open(id: number): void {
+    this.sheets.open<unknown, EditSheetData>(EditSheetComponent, {
+      data: { id },
+      injector: this.injector,
+    })
+  }
+}
+
+describe('EditSheetComponent: scan receipt', () => {
+  async function open(row: Transaction) {
+    const tree = aCategoryTree()
+    TestBed.configureTestingModule({
+      imports: [i18nTesting()],
+      providers: [
+        i18nTestingProviders(),
+        provideRouter([
+          { path: 'scan', children: [] },
+          { path: 'transactions', children: [] },
+        ]),
+        tagsStoreStub(),
+        {
+          provide: TransactionsStore,
+          useValue: {
+            find: vi.fn(async () => row),
+            transferOf: vi.fn(async () => null),
+            accounts: {
+              hasValue: () => true,
+              value: () => [{ id: 1, name: 'NAB Everyday', isActive: true }],
+            },
+            members: { people: signal([]), find: () => null },
+            categories: { options: computed(() => flattenCategories(tree)) },
+            payeeHistory: signal([]),
+          },
+        },
+      ],
+    })
+    const fixture = TestBed.createComponent(Host)
+    fixture.componentInstance.open(row.id)
+    await fixture.whenStable()
+    const button = () =>
+      document.querySelector<HTMLButtonElement>('[data-testid="transactions.edit.scanReceipt"]')
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="transactions.edit.save"]')).not.toBeNull()
+    )
+    return { fixture, button }
+  }
+
+  afterEach(() => TestBed.inject(BottomSheetService).closeAll())
+
+  it('test_an_imported_expense_offers_scan_receipt_and_opens_the_scanner_for_it', async () => {
+    const { fixture, button } = await open(aTransaction({ id: 42, source: 'import' }))
+
+    expect(button()?.textContent?.trim()).toBe('Scan receipt')
+    button()?.click()
+    await fixture.whenStable()
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/scan?transaction=42'))
+  })
+
+  it('test_a_split_row_a_payslip_line_income_or_a_pending_hold_never_offer_it', async () => {
+    for (const row of [
+      aTransaction({ isSplit: true, categoryId: null }),
+      // A hold can be replaced by a posted row with another amount: scan once it is posted.
+      aTransaction({ source: 'import', status: 'pending' }),
+      aTransaction({ payslipId: 3 }),
+      aTransaction({ kind: 'income', amountCents: 5000 }),
+    ]) {
+      const { button } = await open(row)
+      expect(button()).toBeNull()
+      TestBed.inject(BottomSheetService).closeAll()
+      TestBed.resetTestingModule()
+    }
+  })
+  it('test_unsaved_edits_disable_scan_receipt_and_say_why', async () => {
+    const { fixture, button } = await open(
+      aTransaction({ id: 42, source: 'import', payee: 'Corner Grocer' })
+    )
+    const hint = () =>
+      document.querySelector<HTMLElement>('[data-testid="transactions.edit.scanReceiptHint"]')
+    expect(button()?.disabled).toBe(false)
+    expect(hint()).toBeNull()
+
+    const payee = () =>
+      document.querySelector<HTMLInputElement>('[data-testid="transactions.form.payee"] input')
+    if (!payee()) {
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="transactions.form.detailsToggle"]')
+        ?.click()
+      await fixture.whenStable()
+    }
+    const input = payee() as HTMLInputElement
+    input.value = 'Another payee'
+    input.dispatchEvent(new Event('input'))
+    await fixture.whenStable()
+
+    await vi.waitFor(() => expect(button()?.disabled).toBe(true))
+    expect(hint()?.textContent?.trim()).toBe('Save or undo your changes before scanning a receipt.')
+    expect(button()?.getAttribute('aria-describedby')).toBe(hint()?.id)
+    button()?.click()
+    await fixture.whenStable()
+    expect(TestBed.inject(Router).url).not.toContain('/scan')
+  })
+})

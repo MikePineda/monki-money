@@ -668,6 +668,12 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"receipts"],[0,"scan"]],
     types: placeholder as Registry['receipts.scan']['types'],
   },
+  'receipts.matches': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/receipts/matches',
+    tokens: [[0,"api"],[0,"v1"],[0,"receipts"],[0,"matches"]],
+    types: placeholder as Registry['receipts.matches']['types'],
+  },
   'push.subscriptions.index': {
     methods: ["GET","HEAD"],
     pattern: '/api/v1/push/subscriptions',

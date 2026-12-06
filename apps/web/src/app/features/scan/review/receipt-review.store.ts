@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core'
+import type { Transaction } from '../../../core/api/api-types'
 import { failureMessage } from '../../../core/api/error-messages'
-import { toApiError } from '../../../core/api/http-errors'
+import { hasStatus, toApiError, type ApiError } from '../../../core/api/http-errors'
 import { SessionStore } from '../../../core/auth/session.store'
 import { HouseholdDirectory } from '../../../core/household/household-directory.store'
 import { MonthStore } from '../../../core/month/month.store'
@@ -30,6 +31,16 @@ import {
   type ReceiptDraft,
   type ReceiptLine,
 } from '../../../domain/receipt-draft'
+import {
+  OTHER_LINE_ID,
+  ontoIssues,
+  ontoCurrencyMismatch,
+  ontoOtherCents,
+  ontoPatch,
+  receiptTargetProblem,
+  receiptTotalDiffers,
+  type ReceiptTargetProblem,
+} from '../../../domain/receipt-onto'
 import type { ReviewKey } from '../../../shared/review/review-list.component'
 import {
   draftToCreate,
@@ -44,7 +55,10 @@ const PAYEE_MAX = 120
 /**
  * Toasts are translated where they render. Declared for
  * transloco-keys-manager: t(scan.toast.saved, scan.toast.queued, scan.toast.queuedMemory)
- * t(scan.toast.undo, scan.toast.undone, scan.toast.undoSynced)
+ * t(scan.toast.undo, scan.toast.undone, scan.toast.undoSynced, scan.toast.applied)
+ * t(scan.onto.refused.private, scan.onto.refused.transfer, scan.onto.refused.payslip)
+ * t(scan.onto.refused.notFound, scan.onto.refused.invalid, scan.onto.refused.offline)
+ * t(scan.onto.refused.split)
  */
 const TOAST_KEYS = {
   saved: 'scan.toast.saved',
@@ -53,6 +67,18 @@ const TOAST_KEYS = {
   undo: 'scan.toast.undo',
   undone: 'scan.toast.undone',
   undoSynced: 'scan.toast.undoSynced',
+  applied: 'scan.toast.applied',
+} as const
+
+/** Why the API refused the breakdown, worded for the person. */
+const REFUSED_KEYS = {
+  private: 'scan.onto.refused.private',
+  transfer: 'scan.onto.refused.transfer',
+  payslip: 'scan.onto.refused.payslip',
+  split: 'scan.onto.refused.split',
+  notFound: 'scan.onto.refused.notFound',
+  invalid: 'scan.onto.refused.invalid',
+  offline: 'scan.onto.refused.offline',
 } as const
 
 export type ReviewLoadState = 'loading' | 'ready' | 'error'
@@ -80,6 +106,20 @@ export type ReviewLoadState = 'loading' | 'ready' | 'error'
  *   network, a 5xx or a 429, like quick add) the reviewed receipt, lines
  *   and all, goes to the offline outbox with that client id ("Saved
  *   offline · will sync", with Undo) and syncs by itself later.
+ * - Onto an existing row (`start(receipt, target)`: opened from the row's
+ *   sheet, or a match the person picked): the row keeps its amount,
+ *   account, date, payer and bank link; the receipt's lines become its
+ *   split, and what they leave of the row's amount goes on an "Other on
+ *   this receipt" line with its own category (never absorbed, never
+ *   changing the amount). A receipt total that is not the row's amount
+ *   waits for "Continue". Saving is one `PATCH /transactions/:id` (the
+ *   merchant becomes the payee only when the row has none); it needs the
+ *   network (nothing is queued) and the API's refusals (a transfer, a
+ *   payslip line, the partner's private row) are said as such. A row split
+ *   meanwhile (409 `E_ALREADY_SPLIT`) is said, reloaded and never
+ *   overwritten. A receipt in another currency than the row's account is
+ *   never applied (`ontoCurrency`; nothing is converted): the person
+ *   categorises the row by hand.
  */
 @Injectable()
 export class ReceiptReviewStore {
@@ -93,6 +133,15 @@ export class ReceiptReviewStore {
   readonly directory = inject(HouseholdDirectory)
 
   readonly receipt = signal<ReceiptDraft | null>(null)
+  /** The row the receipt goes onto, or null for a new transaction. */
+  readonly target = signal<Transaction | null>(null)
+  /**
+   * Onto a row: why it cannot take the receipt any more (the partner split
+   * it meanwhile: the API said `E_ALREADY_SPLIT` and the row was reloaded).
+   */
+  readonly targetProblem = signal<ReceiptTargetProblem | null>(null)
+  /** The "Other on this receipt" line's category (onto a row only). */
+  readonly otherCategoryId = signal<number | null>(null)
   /** What the shared transaction form edits. */
   readonly entry = signal<TransactionDraft>(EMPTY_DRAFT)
   readonly splitByLines = signal(false)
@@ -123,21 +172,64 @@ export class ReceiptReviewStore {
   private readonly currencyAccepted = signal(false)
   /** A receipt in another currency the person has not agreed to save as typed yet. */
   readonly currencyPending = computed(
-    () => this.foreignCurrency() !== null && !this.currencyAccepted()
+    () => this.target() === null && this.foreignCurrency() !== null && !this.currencyAccepted()
   )
+  /**
+   * Onto a row: the receipt's currency and the row's when they differ (the
+   * lines are never applied then; nothing is converted), else null.
+   */
+  readonly ontoCurrency = computed(() => {
+    const target = this.target()
+    const receipt = this.receipt()
+    return target && receipt ? ontoCurrencyMismatch(receipt.currencyCode, target) : null
+  })
 
   /** The lines as they will be saved (the last one takes what is left of the total). */
-  readonly settled = computed(() => settledLines(this.entry().amountCents, this.lines()))
+  readonly settled = computed(() =>
+    this.target() ? this.lines() : settledLines(this.entry().amountCents, this.lines())
+  )
   /** What the last line absorbs: the total minus the printed lines (0 when they agree). */
   readonly differenceCents = computed(
     () => this.entry().amountCents - this.lines().reduce((sum, line) => sum + line.amountCents, 0)
   )
-  readonly issues = computed(() =>
-    this.splitByLines() ? linesIssues(this.entry().amountCents, this.lines()) : []
-  )
+  /** Onto a row: what the lines leave of its amount ("Other on this receipt" when > 0). */
+  readonly otherCents = computed(() => {
+    const target = this.target()
+    return target ? ontoOtherCents(target.amountCents, this.lines()) : 0
+  })
+  readonly issues = computed(() => {
+    const target = this.target()
+    if (target) {
+      return ontoIssues(target.amountCents, this.lines(), this.otherCategoryId())
+    }
+    return this.splitByLines() ? linesIssues(this.entry().amountCents, this.lines()) : []
+  })
+
+  private readonly totalAccepted = signal(false)
+  /** Onto a row: the receipt's total is not the row's amount, and the person has not said go on. */
+  readonly totalPending = computed(() => {
+    const target = this.target()
+    const receipt = this.receipt()
+    return (
+      target !== null &&
+      receipt !== null &&
+      receiptTotalDiffers(receipt.totalCents, target.amountCents) &&
+      !this.totalAccepted()
+    )
+  })
 
   readonly canSave = computed(() => {
     const entry = this.entry()
+    if (this.target()) {
+      return (
+        this.loadState() === 'ready' &&
+        !this.saving() &&
+        this.ontoCurrency() === null &&
+        this.targetProblem() === null &&
+        !this.totalPending() &&
+        this.issues().length === 0
+      )
+    }
     return (
       this.loadState() === 'ready' &&
       !this.saving() &&
@@ -157,11 +249,17 @@ export class ReceiptReviewStore {
 
   private clientId = newClientId()
 
-  /** Opens the review of a scanned receipt (waits for the household's accounts and categories). */
-  async start(receipt: ReceiptDraft): Promise<void> {
+  /**
+   * Opens the review of a scanned receipt (waits for the household's
+   * accounts and categories), as a new transaction or onto `target`.
+   */
+  async start(receipt: ReceiptDraft, target: Transaction | null = null): Promise<void> {
     this.receipt.set(receipt)
+    this.target.set(target)
+    this.targetProblem.set(null)
     this.clientId = newClientId()
     this.currencyAccepted.set(false)
+    this.totalAccepted.set(false)
     this.splitByLines.set(false)
     this.selection.set(new Set())
     this.fieldErrors.set({})
@@ -183,7 +281,15 @@ export class ReceiptReviewStore {
       date: receiptDate(receipt, this.today()),
       payee: (receipt.merchant ?? '').trim().slice(0, PAYEE_MAX),
     })
-    this.lines.set(linesFromReceipt(receipt, categoryId))
+    if (target) {
+      // The receipt's category for its lines, else the row's; the row's for "Other".
+      const offeredRowCategory = this.offeredCategory(target.categoryId)
+      this.entry.update((entry) => ({ ...entry, amountCents: Math.abs(target.amountCents) }))
+      this.lines.set(linesFromReceipt(receipt, categoryId ?? offeredRowCategory))
+      this.otherCategoryId.set(offeredRowCategory ?? categoryId)
+    } else {
+      this.lines.set(linesFromReceipt(receipt, categoryId))
+    }
     this.loadState.set('ready')
   }
 
@@ -191,6 +297,11 @@ export class ReceiptReviewStore {
   retry(): Promise<void> {
     const receipt = this.receipt()
     return receipt ? this.start(receipt) : Promise.resolve()
+  }
+
+  /** "Continue" on the total warning: the row keeps its amount, the lines are checked against it. */
+  continueWithOtherTotal(): void {
+    this.totalAccepted.set(true)
   }
 
   /** "Continue" on the currency warning: the amounts are saved as typed, in the household's currency. */
@@ -214,6 +325,10 @@ export class ReceiptReviewStore {
   }
 
   setLineCategory(id: number, categoryId: number | null): void {
+    if (id === OTHER_LINE_ID) {
+      this.otherCategoryId.set(categoryId)
+      return
+    }
     this.lines.update((lines) => categorizeLines(lines, new Set([id]), categoryId))
   }
 
@@ -233,14 +348,25 @@ export class ReceiptReviewStore {
   }
 
   categorizeSelected(categoryId: number | null): void {
+    if (this.selection().has(OTHER_LINE_ID)) {
+      this.otherCategoryId.set(categoryId)
+    }
     this.lines.update((lines) => categorizeLines(lines, this.selectedIds(), categoryId))
     this.selection.set(new Set())
   }
 
-  /** Saves the reviewed receipt; resolves true when it is in the ledger. */
-  async save(): Promise<boolean> {
+  /**
+   * Saves the reviewed receipt; resolves true when it is in the ledger.
+   * `otherMemo` is the "Other on this receipt" line's memo in the person's
+   * language (onto a row only).
+   */
+  async save(otherMemo = ''): Promise<boolean> {
     if (!this.canSave()) {
       return false
+    }
+    const target = this.target()
+    if (target) {
+      return this.applyOnto(target, otherMemo)
     }
     const body = this.createBody()
     if (this.window.navigator.onLine === false) {
@@ -264,6 +390,90 @@ export class ReceiptReviewStore {
     } finally {
       this.saving.set(false)
     }
+  }
+
+  /** One `PATCH` with the breakdown; the row's money fields are never sent. */
+  private async applyOnto(target: Transaction, otherMemo: string): Promise<boolean> {
+    if (this.window.navigator.onLine === false) {
+      this.refused(REFUSED_KEYS.offline)
+      return false
+    }
+    const merchant = this.entry().payee.trim()
+    const body = ontoPatch({
+      amountCents: target.amountCents,
+      lines: this.lines(),
+      otherCategoryId: this.otherCategoryId(),
+      otherMemo,
+      payee: (target.payee ?? '').trim() === '' && merchant !== '' ? merchant : null,
+    })
+    this.saving.set(true)
+    this.fieldErrors.set({})
+    try {
+      const saved = await this.api.apply(target.id, body)
+      this.vibrate()
+      this.months.invalidate(monthOf(saved.date))
+      this.toasts.show({ messageKey: TOAST_KEYS.applied })
+      return true
+    } catch (error) {
+      const failure = toApiError(error)
+      if (failure.kind === 'http' && failure.code === 'E_ALREADY_SPLIT') {
+        this.refused(REFUSED_KEYS.split)
+        await this.reloadTarget(target)
+        return false
+      }
+      this.afterApplyFailure(failure)
+      return false
+    } finally {
+      this.saving.set(false)
+    }
+  }
+
+  /**
+   * The row as it is now (split by someone else meanwhile): its lines are
+   * never overwritten, the review says why it cannot apply any more.
+   */
+  private async reloadTarget(target: Transaction): Promise<void> {
+    try {
+      const fresh = await this.api.transaction(target.id)
+      this.target.set(fresh)
+      this.targetProblem.set(receiptTargetProblem(fresh) ?? 'split')
+    } catch {
+      this.targetProblem.set('split')
+    }
+  }
+
+  /** Says why the breakdown was not saved (nothing is queued: it needs the network). */
+  private afterApplyFailure(failure: ApiError): void {
+    if (failure.kind === 'unauthorized') {
+      return
+    }
+    if (failure.kind === 'validation') {
+      this.fieldErrors.set(failure.fields)
+      this.refused(REFUSED_KEYS.invalid)
+      return
+    }
+    if (failure.kind === 'forbidden' && failure.code === 'E_TRANSACTION_PRIVATE') {
+      this.refused(REFUSED_KEYS.private)
+      return
+    }
+    if (failure.kind === 'http' && failure.code === 'E_TRANSFER_LEG') {
+      this.refused(REFUSED_KEYS.transfer)
+      return
+    }
+    if (failure.kind === 'http' && failure.code === 'E_PAYSLIP_LINE') {
+      this.refused(REFUSED_KEYS.payslip)
+      return
+    }
+    if (hasStatus(failure, 404)) {
+      this.refused(REFUSED_KEYS.notFound)
+      return
+    }
+    const message = failureMessage(failure)
+    this.toasts.show({ messageKey: message.key, params: message.params, status: 'critical' })
+  }
+
+  private refused(messageKey: string): void {
+    this.toasts.show({ messageKey, status: 'critical' })
   }
 
   /**

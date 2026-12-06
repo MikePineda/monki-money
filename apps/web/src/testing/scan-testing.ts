@@ -35,9 +35,16 @@ export function aReceipt(overrides: Partial<ReceiptDraft> = {}): ReceiptDraft {
   }
 }
 
-export type ReceiptsApiMock = Record<'presign' | 'put' | 'scan' | 'save', Mock>
+export type ReceiptsApiMock = Record<
+  'presign' | 'put' | 'scan' | 'save' | 'transaction' | 'matches' | 'apply',
+  Mock
+>
 
-/** A ReceiptsApi whose scan answers `receipt` and whose save echoes a transaction. */
+/**
+ * A ReceiptsApi whose scan answers `receipt`, whose save echoes a
+ * transaction, which finds no matching row (unless told) and whose apply
+ * echoes the row split by the body.
+ */
 export function receiptsApiMock(receipt: ReceiptDraft = aReceipt()): ReceiptsApiMock {
   return {
     presign: vi.fn(async () => ({
@@ -50,6 +57,11 @@ export function receiptsApiMock(receipt: ReceiptDraft = aReceipt()): ReceiptsApi
     scan: vi.fn(async () => receipt),
     save: vi.fn(async (body: { date: string; amountCents: number }) =>
       aTransaction({ id: 501, date: body.date, amountCents: -body.amountCents })
+    ),
+    transaction: vi.fn(async (id: number) => aTransaction({ id })),
+    matches: vi.fn(async () => []),
+    apply: vi.fn(async (id: number, body: { splits?: unknown[]; categoryId?: number }) =>
+      aTransaction({ id, isSplit: body.splits !== undefined, categoryId: body.categoryId ?? null })
     ),
   }
 }

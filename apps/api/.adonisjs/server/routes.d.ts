@@ -114,6 +114,7 @@ export type ScannedRoutes = {
     'recurring.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'uploads.presign': { paramsTuple?: []; params?: {} }
     'receipts.scan': { paramsTuple?: []; params?: {} }
+    'receipts.matches': { paramsTuple?: []; params?: {} }
     'push.subscriptions.index': { paramsTuple?: []; params?: {} }
     'push.subscriptions.store': { paramsTuple?: []; params?: {} }
     'push.subscriptions.destroy': { paramsTuple?: []; params?: {} }
@@ -158,6 +159,7 @@ export type ScannedRoutes = {
     'rules.index': { paramsTuple?: []; params?: {} }
     'recurring.index': { paramsTuple?: []; params?: {} }
     'recurring.merchants': { paramsTuple?: []; params?: {} }
+    'receipts.matches': { paramsTuple?: []; params?: {} }
     'push.subscriptions.index': { paramsTuple?: []; params?: {} }
     'spa.fallback': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
@@ -199,6 +201,7 @@ export type ScannedRoutes = {
     'rules.index': { paramsTuple?: []; params?: {} }
     'recurring.index': { paramsTuple?: []; params?: {} }
     'recurring.merchants': { paramsTuple?: []; params?: {} }
+    'receipts.matches': { paramsTuple?: []; params?: {} }
     'push.subscriptions.index': { paramsTuple?: []; params?: {} }
     'spa.fallback': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }

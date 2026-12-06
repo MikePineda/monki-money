@@ -6,7 +6,10 @@ export type SplitLine = {
   amountCents: number
 }
 
-export type SplitProblem = 'tooFewLines' | 'zeroLine' | 'sumMismatch'
+/** Lines a split may have (the validators cap the request bodies with it too). */
+export const MAX_SPLIT_LINES = 50
+
+export type SplitProblem = 'tooFewLines' | 'tooManyLines' | 'zeroLine' | 'sumMismatch'
 
 export type SplitValidation =
   | { valid: true }
@@ -18,12 +21,15 @@ export type SplitValidation =
     }
 
 /**
- * Invariant of split transactions (Actual Budget model): at least two
- * lines, none of them zero, and their sum equals the parent amount
+ * Invariant of split transactions (Actual Budget model): two to
+ * {@link MAX_SPLIT_LINES} lines, none of them zero, and their sum equals the parent amount
  * exactly. The parent then has no category of its own.
  */
 export function validateSplits(parentAmountCents: number, lines: SplitLine[]): SplitValidation {
   if (lines.length < 2) return { valid: false, problem: 'tooFewLines', differenceCents: 0 }
+  if (lines.length > MAX_SPLIT_LINES) {
+    return { valid: false, problem: 'tooManyLines', differenceCents: 0 }
+  }
   if (lines.some((line) => line.amountCents === 0)) {
     return { valid: false, problem: 'zeroLine', differenceCents: 0 }
   }

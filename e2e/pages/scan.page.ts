@@ -36,6 +36,32 @@ export class ScanPage {
     await expect(this.photo).toBeVisible()
   }
 
+  /** "This is already in your month": the rows a receipt probably belongs to. */
+  get match() {
+    return this.page.getByTestId('scan.match')
+  }
+  get otherLine() {
+    return this.lines.filter({ hasText: 'Other on this receipt' })
+  }
+
+  /** Picks a photo and waits for the offer of rows already in the ledger. */
+  async uploadExpectingMatch(photo: { name: string; mimeType: string; buffer: Buffer }) {
+    await this.page.getByTestId('scan.capture.libraryInput').setInputFiles(photo)
+    await expect(this.match).toBeVisible({ timeout: 30_000 })
+  }
+
+  /** "Add breakdown": one PATCH of the existing row, then back. */
+  async applyBreakdown(id: number): Promise<void> {
+    await expect(this.saveButton).toBeEnabled()
+    const applied = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/v1/transactions/${id}`) &&
+        response.request().method() === 'PATCH'
+    )
+    await this.saveButton.click()
+    expect((await applied).status()).toBe(200)
+  }
+
   async goto(): Promise<void> {
     await this.page.goto('/scan')
     await expect(this.page.getByTestId('scan.capture.camera')).toBeVisible()
