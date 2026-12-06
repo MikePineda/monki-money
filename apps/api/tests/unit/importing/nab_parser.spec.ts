@@ -31,6 +31,7 @@ test.group('Importing / NAB parser', () => {
       nabMerchant: 'FreshCo Market (Northvale Village)',
       processedOn: '2026-09-21',
       isPending: false,
+      transferReference: null,
       raw: {
         date: '21 Sept 26',
         amount: '-163.40',
@@ -44,6 +45,15 @@ test.group('Importing / NAB parser', () => {
         processedOn: '21 Sept 26',
       },
     })
+  })
+
+  test('test_parser_reads_the_internal_transfer_reference_of_the_details', ({ assert }) => {
+    const [row] = parser.parse(
+      nabCsv([
+        '14 Feb 26,-200.00,123456789,,TRANSFER DEBIT,ONLINE A3000001002 Rainy day,7514.24,Internal transfers,,14 Feb 26',
+      ])
+    )
+    assert.equal(row.transferReference, 'A3000001002')
   })
 
   test('test_parser_decodes_html_entities_but_keeps_the_raw_details', ({ assert }) => {
