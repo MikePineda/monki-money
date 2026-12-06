@@ -507,8 +507,10 @@ export class ImportRowSheetComponent {
   })
 
   /**
-   * The accounts the linked holder is known in, when the importer could not
-   * tell which one (`transfer.candidateAccountIds`): one tap makes the row a
+   * The accounts the transfer may be with, when the importer could not tell
+   * which one (`transfer.candidateAccountIds`: the linked holder is known in
+   * several, or a rule a claim moved proposes its new account with the old
+   * one as the alternative): one tap makes the row a
    * transfer to (or from) it. Never the batch's own account, an archived or
    * an unknown one; the full list stays behind the Transfer row.
    */

@@ -49,7 +49,7 @@ rows only (partial unique index `WHERE resolution <> 'duplicate'`).
 
 ## Resolver chain
 
-`DuplicateStep -> ZeroAmountStep -> TransferStep -> MatchStep -> SuggestCategoryStep`
+`DuplicateStep -> ZeroAmountStep -> TransferStep -> MatchStep -> SuggestCategoryStep -> TransferProofStep`
 
 1. **Duplicate**: hash already stored for the account (by a row that is not
    itself a duplicate) -> `duplicate`. The row is stored settled
@@ -103,6 +103,11 @@ rows only (partial unique index `WHERE resolution <> 'duplicate'`).
 5. **Suggest category** for rows that will become new spending/income
    (rule -> NAB map -> LLM -> none; a trusted answer stops the chain, a later
    link replaces a tentative one when trusted or more confident).
+6. **Transfer proof** (`TransferProofStep`, last, so no detection signal can
+   bypass it): the invariant of "First upload of an account that was never
+   exported". A `transfer_leg` that claims no existing leg becomes
+   `needs_confirmation` with `transfer_rule_unproven` unless the invariant
+   lets it file alone.
 
 `needsReview` = flag for the resulting transaction (future date, category
 under review). `reasons` explains the outcome to the review screen.
@@ -303,10 +308,20 @@ the leg's proven side: the other leg's bank row in its own account
   the partner's private leg, only `isPrivate: true` shows: no account, date
   or memo.
 
-A parked leg qualifies only in an active account of the household at the
-same bank as the importing account. Institutions are free text, so they
+A parked leg the bank reference proves is offered from any active account
+of the household, whatever its institution says: the reference is the
+proof. A parked leg nothing proves is offered (to a person, below 80) only
+when it sits at the file's own bank. Institutions are free text, so they
 are compared trimmed, case-folded and with the importer's known names as
 one bank (`canonicalInstitution`: `NAB` and `National Australia Bank`).
+
+**The file's bank decides.** Staging a NAB file treats the importing
+account as a NAB account for every same-bank check (parked legs, the
+opposite leg at the same bank, the guess), whatever its institution text
+says (`importerBank`). An importing account with no institution takes the
+importer's bank name (`NAB`) when the file is staged. An account whose
+institution names another bank still imports, and the invariant below
+still protects it.
 
 Parked legs may be permanent: the household's other member has savings
 accounts the importing person can never export, and their legs stay filed
@@ -317,47 +332,97 @@ its bank never showed) instead of blaming movements before the export
 (`missingBefore`). Confirm stores it (`import_batches.parked_leg_count`, with
 `retargeted_rule_count`), so a reloaded result page tells the same story.
 
-A rule nobody typed that names another account of the same bank, with no
-movement there to prove the transfer, only proposes it on an account that
-is not an everyday one (any kind but `transaction`), and, for a learned
-rule, on an everyday account's first import (no opening balance yet: a
-"new account" may really be a savings one). The row is `needs_confirmation`
-with `transfer_rule_unproven` (the rule was learned on the other side's
-memo; filing it would create a phantom leg) unless the bank reference
-proves the other side. An everyday account already imported files as
-before, and the bank's default rules still file an everyday account's
-first import.
-
 ## First upload of an account that was never exported
 
 The household's savings accounts were known only as one NAB savings
 account, so the everyday import filed every internal transfer there. When
-the first export of another savings account arrives:
+another savings account's first export arrives, each of its transfer
+credits is either the bank copy of a leg already filed somewhere (claimed by
+the bank reference) or a transfer the ledger has never seen. Three reviews
+found the same bug through different doors: a row nothing proves files a
+new transfer by itself, its other leg lands in another account as a
+phantom, and the batch still reconciles. One rule closes every door.
+
+### The transfer proof invariant
+
+While staging a file for account X, a row that would become a transfer leg
+that CREATES a transfer (`transfer_leg` with no opposite leg and no match:
+no existing leg claimed) files without a person only when:
+
+- **(a)** X is an everyday account (`kind = 'transaction'`) that already
+  has a confirmed import batch (one that completed, or whose rows reached
+  the ledger), and the rule that names the other account, if any, was not
+  moved by a claim that no person has confirmed since. The bank's default
+  rules and the learned ones were written on the everyday memo: there they
+  mean what they say.
+- **(b)** The household has no confirmed import batch on any other account:
+  its very first account, where nothing can have been filed elsewhere.
+- **(c)** A rule a person typed in Settings (`origin = 'user'`) decides it.
+
+Every other such row is `needs_confirmation` with `transfer_rule_unproven`,
+whatever detected it: a learned rule, a bank default rule (`Linked Acc
+Trns` -> savings), a linked holder known in one account, the bank's
+`Internal transfers` category or a guess. The proposed account stays on the
+row, so the person confirms it in one tap or picks another; confirming the
+batch untouched is refused (`E_IMPORT_ROWS_UNDECIDED`). A reference-proven
+claim of an existing leg is never affected, nor is a row whose opposite leg
+is already in the ledger or in the same upload.
+
+"First import" always means "no confirmed import batch for this account",
+never the opening balance date: an account created in Settings with an
+opening balance is still a first import. The rule lives in one function at
+the end of the resolver chain (`TransferProofStep`,
+`app/domain/importing/resolver_steps.ts`), after every other step has
+spoken, so a future detection signal cannot bypass it.
+
+What asks, and why:
+
+| Row                                                                      | Result                                                       |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Any credit of a savings, wallet or cash account with no proof            | asks: the rule or holder was learned on the other side       |
+| An everyday account's first export (Settings or upload's "New everyday") | asks: it may really be a savings account                     |
+| An everyday account's later exports                                      | files as before (case a)                                     |
+| The household's very first account                                       | files as before (case b)                                     |
+| A rule a person typed                                                    | files (case c)                                               |
+| A credit whose bank reference equals a parked leg's proven side          | claims that leg (`auto_matched`, `transfer_filed_elsewhere`) |
+
+### A claim never makes a rule file by itself into the new account
+
+When a proven claim moves a learned rule to the claiming account
+(`retarget`, counted by `retargetedRuleCount`), the rule remembers the
+account it named before (`merchant_rules.retargeted_from_account_id`). Until
+a person confirms a row that rule proposed, every row it matches asks, on
+the everyday account too: the new account is proposed
+(`transfer.accountId`) with the old one as the alternative
+(`transfer.candidateAccountIds`). Both members may type the same memo, and
+the other member's next transfer must not land in the new account without
+a person. Confirming such a row with a decision (either account), or
+editing the rule in Settings, clears the marker; from then on the rule
+files alone as before.
+
+### Upload steps
 
 0. **Before the deploy**: no staged batch may exist in production (Imports
    list). Staging decides each row once (`resolveRows` runs at upload, not
    at confirm), so a batch staged by an earlier version keeps that version's
    decisions. Cancel any and upload again after the deploy.
-1. **Create the account with its kind.** In Settings, or in the upload's
-   "Which account is each number?" step, choose **New savings account** (the
-   step never assumes everyday). The institution may be `NAB` or `National
-Australia Bank`; the account must be active.
+1. **Create the account with its kind** (Settings, or the upload's "Which
+   account is each number?" step: choose **New savings account**). Any
+   institution text works: the file's bank decides, and an empty one becomes
+   `NAB`.
 2. **Everyday first.** Re-import the everyday export up to the same end
    date as the savings exports and confirm it. It must balance.
-3. **Then each savings export, one at a time.** On the review screen every
-   internal-transfer credit must be `auto_matched`, tagged "filed
-   elsewhere", with "Other side: <everyday account>, <date>: ONLINE <ref>…"
-   whose reference equals the row's own. Interest rows are new income.
-   Expect no `transfer_rule_unproven` rows unless they are dated after the
-   everyday export's end date. Open any row that asks and compare its other
-   side (and each alternative's). The staged balance must be balanced.
+3. **Then each savings export, one at a time.** Every internal-transfer
+   credit must be `auto_matched`, tagged "filed elsewhere", with "Other
+   side: <everyday account>, <date>: ONLINE <ref>…" whose reference equals
+   the row's own. Interest and gifts are new income. A credit nothing proves
+   (dated after the everyday export's end, or a transfer from somewhere the
+   ledger does not know) asks: pick its account or keep it as income. The
+   staged balance must be balanced once every row is decided.
 4. **Confirm.** The result must say balanced, with matched = the number of
-   transfer credits and transfers = 0; the ledger's transfer count is
-   unchanged and the old savings account loses exactly this account's legs.
-   When the result says a rule now files into this account, check it in
-   Settings → Rules.
+   transfer credits and transfers = the rows a person filed as transfers;
+   the old savings account loses exactly this account's legs.
 5. Repeat 3–4 for the next savings export.
 6. **Afterwards**: the old savings account holds only the legs of accounts
-   that were never exported, and its sum is unchanged apart from the claimed
-   legs. Every transfer rule names the right account; in particular, no
-   memo the other member also types now names one of the new accounts.
+   that were never exported. The next everyday import asks once for each
+   memo whose rule a claim moved.

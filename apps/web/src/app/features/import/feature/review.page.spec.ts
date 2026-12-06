@@ -551,7 +551,7 @@ describe('ImportReviewPage', () => {
     await openTriage([...rows(), anAmbiguousTransfer()], 8)
 
     expect(text(document, '[data-testid="import.triage.candidates"]')).toContain(
-      'This holder is linked to several of your accounts. Pick the one the money went to.'
+      'This transfer could go to more than one of your accounts. Pick the one the money went to.'
     )
     // Not the batch's own account, not an archived one; the full list stays below.
     expect(quickPicks().map((pick) => pick.textContent?.trim())).toEqual([

@@ -470,7 +470,8 @@ same; 0 while staged and whenever the balances agree.
 proven claims (bank reference on both sides) moved to this account, over
 every confirm of the batch (`import_batches.retargeted_rule_count`; 0 while
 staged). A rule whose memo also names a leg left in the old account is
-ambiguous and stays. `openingBalanceCents` is
+ambiguous and stays. A moved rule only proposes its new account until a
+person confirms one row it proposed (see `candidateAccountIds`). `openingBalanceCents` is
 set on the account's first import (derived from its oldest row).
 `classifying` is true while a classify run holds the batch (a claim older
 than 10 minutes belongs to a run that died and stops counting);
@@ -494,9 +495,12 @@ and for rows staged before 2026-12) } | null,
 suggestion: { source (rule|nab_map|llm|none), categoryId, confidence,
 needsReview, ruleId, payee } | null, transfer: { signal
 (rule|bank_category|linked_account_memo), accountId, legTransactionId, ruleId,
-candidateAccountIds? (only when the linked holder is known to move money to
-several accounts and no opposite leg says which: ascending ids, accountId null,
-resolution needs_confirmation, reason transfer_destination_unknown) }
+candidateAccountIds? (ascending ids, resolution needs_confirmation; absent
+otherwise: when the linked holder is known to move money to several accounts
+and no opposite leg says which, accountId null and reason
+transfer_destination_unknown; or when a rule a proven claim moved proposes
+its new account (accountId) with the old one as the alternative, reason
+transfer_rule_unproven, until a person confirms one row it proposed) }
 | null, suggestedPaidByUserId, decision, decidedAt, transactionId, confirmedAt,
 isMasked }`. A row linked to the partner's private transaction comes with
 `isMasked: true` and no bank text, merchant keys, NAB category/merchant,
