@@ -22,8 +22,9 @@ import { ToastOutletComponent } from '../../../layouts/toast-outlet/toast-outlet
 import { ImportUploadStore, type MappingChoice, type UploadProblem } from '../import-upload.store'
 import { provideImportScope } from '../import.scope'
 
-/** "New account" in the mapping select sheet. */
-const NEW_ACCOUNT = -1
+/** "New everyday account" and "New savings account" in the mapping select sheet. */
+const NEW_EVERYDAY = -1
+const NEW_SAVINGS = -2
 /** "Detect from the file" in the account select sheet. */
 const AUTO_DETECT = -1
 
@@ -36,7 +37,8 @@ const AUTO_DETECT = -1
  * t(import.upload.csv.E_CSV_MALFORMED, import.upload.csv.E_CSV_INVALID_VALUE)
  * t(import.upload.csv.E_CSV_EMPTY, import.upload.csv.where, import.upload.csv.whereLine)
  * t(import.upload.accountAuto, import.upload.accountTitle, import.mapping.choose)
- * t(import.mapping.newAccount, import.mapping.newAccountName, import.mapping.title)
+ * t(import.mapping.newEveryday, import.mapping.newSavings, import.mapping.title)
+ * t(import.mapping.newEverydayName, import.mapping.newSavingsName)
  * t(import.upload.size.kb, import.upload.size.mb, import.upload.progress, import.review.rows)
  */
 const CSV_CODES = [
@@ -361,9 +363,11 @@ export default class ImportUploadPage {
       const label =
         choice === null
           ? this.t('import.mapping.choose')
-          : choice === 'new'
-            ? this.t('import.mapping.newAccount')
-            : (this.store.directory.account(choice)?.name ?? '')
+          : choice === 'newEveryday'
+            ? this.t('import.mapping.newEveryday')
+            : choice === 'newSavings'
+              ? this.t('import.mapping.newSavings')
+              : (this.store.directory.account(choice)?.name ?? '')
       return { number, masked: maskAccountNumber(number), label }
     })
   })
@@ -442,23 +446,30 @@ export default class ImportUploadPage {
           : undefined,
         icon: 'landmark' as const,
       })),
-      { value: NEW_ACCOUNT, label: this.t('import.mapping.newAccount'), icon: 'plus' },
+      // The kind is asked, never assumed: a savings export filed as everyday misfiles.
+      { value: NEW_EVERYDAY, label: this.t('import.mapping.newEveryday'), icon: 'plus' },
+      { value: NEW_SAVINGS, label: this.t('import.mapping.newSavings'), icon: 'plus' },
     ]
     openSelectSheet(this.sheets, {
       title: this.t('import.mapping.title'),
       options,
-      selected: current === 'new' ? NEW_ACCOUNT : current,
+      selected:
+        current === 'newEveryday' ? NEW_EVERYDAY : current === 'newSavings' ? NEW_SAVINGS : current,
     }).subscribe((value) => {
       if (value !== undefined) {
-        const choice: MappingChoice = value === NEW_ACCOUNT ? 'new' : value
+        const choice: MappingChoice =
+          value === NEW_EVERYDAY ? 'newEveryday' : value === NEW_SAVINGS ? 'newSavings' : value
         this.store.choose(accountNumber, choice)
       }
     })
   }
 
   protected async applyMapping(): Promise<void> {
-    const next = await this.store.applyMapping((accountNumber) =>
-      this.t('import.mapping.newAccountName', { number: accountNumber.slice(-4) })
+    const next = await this.store.applyMapping((accountNumber, kind) =>
+      this.t(
+        kind === 'savings' ? 'import.mapping.newSavingsName' : 'import.mapping.newEverydayName',
+        { number: accountNumber.slice(-4) }
+      )
     )
     await this.go(next)
   }

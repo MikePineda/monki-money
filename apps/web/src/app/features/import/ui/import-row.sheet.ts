@@ -8,6 +8,8 @@ import {
   assignCategoryChanges,
   restoreChange,
   rowState,
+  type MatchAlternative,
+  type ProvenSide,
   type RowChange,
 } from '../../../domain/import-row'
 import { formatTransactionAmount } from '../../../domain/money'
@@ -48,6 +50,7 @@ function isIncoming(row: { amountCents: number }): boolean {
  * t(import.reason.possible_match, import.reason.transfer_destination_unknown)
  * t(import.reason.category_needs_review, import.reason.future_date, import.reason.zero_amount)
  * t(import.reason.duplicate_hash, import.reason.transfer_destination_guessed, import.triage.accept)
+ * t(import.reason.transfer_filed_elsewhere, import.reason.transfer_rule_unproven)
  * t(import.triage.acceptTransfer, import.triage.acceptTransferFrom, import.triage.transferFromTitle)
  * t(import.row.transferUnknown, import.row.transferFromUnknown)
  * t(import.triage.candidatesTo, import.triage.candidatesFrom)
@@ -128,8 +131,37 @@ const CATALOGUE_PROBE = 'triage.title'
                 'import.triage.link' | transloco
               }}</span>
               <span class="truncate text-caption text-ink-3">{{ matchText() }}</span>
+              @if (provenSideText(); as proven) {
+                <span
+                  class="truncate text-caption text-ink-3"
+                  data-testid="import.triage.linkProvenSide"
+                  >{{ proven }}</span
+                >
+              }
             </span>
           </button>
+          <!-- The other candidates (two equal transfers of a day), each with its own other side. -->
+          @for (option of alternativeOptions(); track option.transactionId) {
+            <button
+              type="button"
+              [class]="rowClass"
+              data-testid="import.triage.linkAlternative"
+              (click)="
+                decide({ resolution: 'auto_matched', matchTransactionId: option.transactionId })
+              "
+            >
+              <app-icon name="link" class="text-ink-2" />
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate text-body text-ink-1">{{
+                  'import.triage.linkOther' | transloco
+                }}</span>
+                <span class="truncate text-caption text-ink-3">{{ option.match }}</span>
+                @if (option.proven) {
+                  <span class="truncate text-caption text-ink-3">{{ option.proven }}</span>
+                }
+              </span>
+            </button>
+          }
         }
         @if (actions().has('category')) {
           <button
@@ -391,12 +423,29 @@ export class ImportRowSheetComponent {
     return this.t('import.triage.accept', { category: name })
   })
 
-  protected readonly matchText = computed(() => {
-    const match = this.row()?.match
-    if (!match?.transaction) {
+  protected readonly matchText = computed(() =>
+    this.candidateText(this.row()?.match?.transaction ?? null)
+  )
+
+  protected readonly provenSideText = computed(() => {
+    this.catalogue()
+    return this.sideText(this.row()?.match?.provenSide ?? null)
+  })
+
+  /** The other candidates a person may link instead, each with its own other side. */
+  protected readonly alternativeOptions = computed(() => {
+    this.catalogue()
+    return (this.row()?.match?.alternatives ?? []).map((alternative) => ({
+      transactionId: alternative.transactionId,
+      match: this.candidateText(alternative.transaction),
+      proven: this.sideText(alternative.provenSide),
+    }))
+  })
+
+  private candidateText(transaction: MatchAlternative['transaction']): string {
+    if (!transaction) {
       return ''
     }
-    const { transaction } = match
     const kind = transaction.amountCents < 0 ? 'expense' : 'income'
     return [
       transaction.payee ?? '',
@@ -405,7 +454,27 @@ export class ImportRowSheetComponent {
     ]
       .filter(Boolean)
       .join(' · ')
-  })
+  }
+
+  /**
+   * t(import.triage.linkProvenSide, import.triage.linkProvenSideNoMemo, import.triage.linkProvenSidePrivate):
+   * a transfer's other side; of a partner's private leg, only that it is private.
+   */
+  private sideText(side: ProvenSide | null): string {
+    if (!side) {
+      return ''
+    }
+    if (side.isPrivate || side.accountId === null || side.date === null) {
+      return this.t('import.triage.linkProvenSidePrivate')
+    }
+    const params = {
+      account: this.directory.account(side.accountId)?.name ?? '',
+      date: formatWeekdayDate(side.date, this.locale()),
+    }
+    return side.description
+      ? this.t('import.triage.linkProvenSide', { ...params, memo: side.description })
+      : this.t('import.triage.linkProvenSideNoMemo', params)
+  }
 
   protected readonly categoryText = computed(() => {
     this.catalogue()
@@ -438,8 +507,10 @@ export class ImportRowSheetComponent {
   })
 
   /**
-   * The accounts the linked holder is known in, when the importer could not
-   * tell which one (`transfer.candidateAccountIds`): one tap makes the row a
+   * The accounts the transfer may be with, when the importer could not tell
+   * which one (`transfer.candidateAccountIds`: the linked holder is known in
+   * several, or a rule a claim moved proposes its new account with the old
+   * one as the alternative): one tap makes the row a
    * transfer to (or from) it. Never the batch's own account, an archived or
    * an unknown one; the full list stays behind the Transfer row.
    */

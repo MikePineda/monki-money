@@ -15,6 +15,7 @@ import ClassifyImportRowsJob from '#jobs/classify_import_rows_job'
 import ImportDecisions from '#services/imports/import_decisions'
 import ImportConfirmer from '#services/imports/import_confirmer'
 import ImportBookkeeping from '#services/imports/import_bookkeeping'
+import ParkedLegs from '#services/imports/parked_legs'
 import EntitlementsService from '#services/entitlements/entitlements_service'
 import type {
   ConfirmInput,
@@ -39,7 +40,8 @@ export default class ImportService {
     protected decisions: ImportDecisions,
     protected confirmer: ImportConfirmer,
     protected bookkeeping: ImportBookkeeping,
-    protected entitlements: EntitlementsService
+    protected entitlements: EntitlementsService,
+    protected parked: ParkedLegs
   ) {}
 
   list(household: Household, filters: ImportListFilters) {
@@ -56,14 +58,21 @@ export default class ImportService {
   }
 
   /** Rows of a batch in file order, with the transaction they match preloaded. */
-  rows(batch: ImportBatch, filters: { resolution?: ImportResolution } = {}) {
-    return ImportRow.query()
+  async rows(batch: ImportBatch, filters: { resolution?: ImportResolution } = {}) {
+    const rows = await ImportRow.query()
       .where('household_id', batch.householdId)
       .where('import_batch_id', batch.id)
       .if(filters.resolution, (query) => query.where('resolution', filters.resolution!))
       .preload('matchTransaction')
       .preload('transaction')
       .orderBy('row_index')
+    await this.parked.attachProvenSides(batch.householdId, rows)
+    return rows
+  }
+
+  /** The proven side of each row's matched transfer leg (needs `matchTransaction` preloaded). */
+  withProvenSides<Rows extends readonly ImportRow[]>(household: Household, rows: Rows) {
+    return this.parked.attachProvenSides(household, rows).then(() => rows)
   }
 
   stage(household: Household, actor: User, input: StageInput) {

@@ -21,6 +21,7 @@ export default class ImportRowsController {
     const row = await this.imports.decide(ctx.household, user, params.id, params.rowId, decision)
     await row.load('matchTransaction')
     await row.load('transaction')
+    await this.imports.withProvenSides(ctx.household, [row])
 
     return ctx.serialize(
       ImportRowTransformer.transform(row, await privacyViewer(ctx.household, user))
@@ -36,7 +37,10 @@ export default class ImportRowsController {
     const { params, changes } = await ctx.request.validateUsing(decideRowsValidator)
     const user = ctx.auth.getUserOrFail()
 
-    const rows = await this.imports.decideMany(ctx.household, user, params.id, changes)
+    const rows = await this.imports.withProvenSides(
+      ctx.household,
+      await this.imports.decideMany(ctx.household, user, params.id, changes)
+    )
 
     return ctx.serialize(
       ImportRowTransformer.transform(rows, await privacyViewer(ctx.household, user))

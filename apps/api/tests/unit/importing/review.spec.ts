@@ -86,6 +86,8 @@ test.group('Importing / review', () => {
         balanced: true,
         openingBalanceCents: 138_000,
         missingBefore: null,
+        parkedLegCount: 0,
+        retargetedRuleCount: 0,
       }
     )
 
@@ -110,6 +112,33 @@ test.group('Importing / review', () => {
       }),
       { differenceCents: null, balanced: null, missingBefore: null },
       'an export without balances cannot be reconciled'
+    )
+  })
+
+  test('test_reconcile_blames_legs_filed_here_for_other_accounts_not_older_movements', ({
+    assert,
+  }) => {
+    const input = {
+      asOf: '2026-09-30',
+      dateFrom: '2026-01-20',
+      expectedBalanceCents: 700_000,
+      computedBalanceCents: 900_000,
+      openingBalanceCents: 500_000,
+    }
+
+    assert.include(reconcile({ ...input, parkedLegCount: 22 }), {
+      balanced: false,
+      missingBefore: null,
+      parkedLegCount: 22,
+    })
+    assert.include(reconcile({ ...input, parkedLegCount: 0 }), {
+      missingBefore: '2026-01-20',
+      parkedLegCount: 0,
+    })
+    assert.include(
+      reconcile({ ...input, computedBalanceCents: 700_000, parkedLegCount: 3 }),
+      { balanced: true, parkedLegCount: 0 },
+      'balanced: nothing to explain'
     )
   })
 })

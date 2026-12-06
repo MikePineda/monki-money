@@ -4,8 +4,9 @@ import type { CandidateTx, MatchResult } from '#domain/importing/types'
 /**
  * Matches a whole batch so no ledger transaction is claimed twice (two
  * identical phone bills against one manual entry). Each round every open
- * row proposes its best candidate; a contested candidate goes to the
- * highest score (then the earlier row) and the losers retry without it.
+ * row proposes its best candidate; a contested candidate goes to the row
+ * the bank reference proves, else the highest score (then the earlier row),
+ * and the losers retry without it.
  * Ends because every round claims at least one candidate or closes all rows.
  */
 export function assignMatches(
@@ -30,7 +31,12 @@ export function assignMatches(
 
     open = []
     for (const [transactionId, contenders] of proposals) {
-      contenders.sort((a, b) => (results[b].score ?? 0) - (results[a].score ?? 0) || a - b)
+      // The row the bank reference proves wins its leg, whatever the other scores.
+      const proven = (index: number) => Number(results[index].candidates[0]?.proven === true)
+      contenders.sort(
+        (a, b) =>
+          proven(b) - proven(a) || (results[b].score ?? 0) - (results[a].score ?? 0) || a - b
+      )
       claimed.add(transactionId)
       open.push(...contenders.slice(1))
     }

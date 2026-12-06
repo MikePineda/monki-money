@@ -1,8 +1,10 @@
 import type ImportRow from '#models/import_row'
+import type Transaction from '#models/transaction'
 import { isHiddenFrom, type PrivacyViewer } from '#domain/ledger/privacy'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 import { isoTimestamp } from '#domain/time/iso_timestamp'
 import { decodeHtmlEntities } from '#importers/html_entities'
+import type { ProvenSide } from '#services/imports/parked_legs'
 
 /**
  * One bank row under review: the bank's data, what the importer proposes
@@ -57,15 +59,14 @@ export default class ImportRowTransformer extends BaseTransformer<ImportRow> {
               transactionId: row.matchTransactionId,
               score: row.matchScore,
               upgradesPending: row.upgradesPending,
-              transaction: matched
-                ? {
-                    date: matched.date,
-                    amountCents: matched.amountCents,
-                    payee: isHiddenFrom(matched, this.viewer) ? null : matched.payee,
-                    source: matched.source,
-                    status: matched.status,
-                  }
-                : null,
+              transaction: matched ? this.matchedTransaction(matched) : null,
+              provenSide: provenSideOf(row.$extras['provenSide'], this.viewer),
+              // When a person chooses: the other candidates, each with its own other side.
+              alternatives: alternativesOf(row).map((alternative) => ({
+                transactionId: alternative.transaction.id,
+                transaction: this.matchedTransaction(alternative.transaction),
+                provenSide: provenSideOf(alternative.provenSide, this.viewer),
+              })),
             },
       suggestion:
         row.suggestionSource === null || masked
@@ -86,7 +87,8 @@ export default class ImportRowTransformer extends BaseTransformer<ImportRow> {
               accountId: row.suggestedTransferAccountId,
               legTransactionId: row.transferLegTransactionId,
               ruleId: row.transferRuleId,
-              // Only when the linked holder is known in several accounts (`accountId` null).
+              // When several accounts fit: the linked holder is known in several
+              // (`accountId` null), or a rule a claim moved (`accountId` proposed).
               ...candidatesOf(row),
             },
       suggestedPaidByUserId: row.suggestedPaidByUserId,
@@ -96,9 +98,42 @@ export default class ImportRowTransformer extends BaseTransformer<ImportRow> {
       confirmedAt: isoTimestamp(row.confirmedAt),
     }
   }
+
+  /** What the sheet shows of a candidate ledger row (the payee hidden when private to the partner). */
+  protected matchedTransaction(transaction: Transaction) {
+    return {
+      date: transaction.date,
+      amountCents: transaction.amountCents,
+      payee: isHiddenFrom(transaction, this.viewer) ? null : transaction.payee,
+      source: transaction.source,
+      status: transaction.status,
+      accountId: transaction.accountId,
+    }
+  }
 }
 
-/** The accounts a row's linked holder is known in, when there are several (else nothing). */
+/**
+ * A matched transfer leg's other side, as its own bank showed it (account,
+ * date, memo), so a person can tell which transfer a leg is. When that
+ * other leg is the partner's private transaction, nothing of it shows:
+ * only that it is private.
+ */
+function provenSideOf(side: ProvenSide | null | undefined, viewer: PrivacyViewer) {
+  if (!side) return null
+  if (isHiddenFrom(side, viewer)) {
+    return { accountId: null, date: null, description: null, isPrivate: true }
+  }
+  return { accountId: side.accountId, date: side.date, description: side.details, isPrivate: false }
+}
+
+/** `$extras.matchAlternatives` (`ParkedLegs.attachProvenSides`), empty when not loaded. */
+function alternativesOf(
+  row: ImportRow
+): Array<{ transaction: Transaction; provenSide: ProvenSide | null }> {
+  return row.$extras['matchAlternatives'] ?? []
+}
+
+/** The accounts a row's transfer may be with, when there are several (else nothing). */
 function candidatesOf(row: ImportRow): { candidateAccountIds?: number[] } {
   const ids = row.transferCandidateAccountIds ?? []
   return ids.length > 0 ? { candidateAccountIds: ids } : {}

@@ -30,6 +30,7 @@ import { provideImportScope } from '../import.scope'
  * Keys read from TypeScript:
  * t(import.result.created, import.result.matched, import.result.transfers, import.result.ignored)
  * t(import.result.balanced, import.result.missing, import.result.differs, import.result.unknown)
+ * t(import.result.parked, import.result.retargeted)
  */
 interface Tally {
   key: string
@@ -121,6 +122,9 @@ interface PayoutHint {
             [status]="reconciliationStatus()"
             [message]="reconciliationText()"
           />
+          @if (retargetedText(); as text) {
+            <p class="text-body text-ink-2" data-testid="import.result.retargeted">{{ text }}</p>
+          }
 
           @for (hint of payoutHints(); track hint.account.id) {
             <app-banner
@@ -238,11 +242,19 @@ export default class ImportResultPage {
       case 'balanced':
         return 'good'
       case 'missing':
+      case 'parked':
       case 'differs':
         return 'warning'
       default:
         return null
     }
+  })
+
+  /** Learned transfer rules this import moved to the account (a proven claim); empty when none. */
+  protected readonly retargetedText = computed(() => {
+    this.catalogue()
+    const count = this.outcome()?.result.reconciliation?.retargetedRuleCount ?? 0
+    return count > 0 ? this.t('import.result.retargeted', { count }) : ''
   })
 
   protected readonly reconciliationText = computed(() => {
@@ -260,6 +272,11 @@ export default class ImportResultPage {
         return this.t('import.result.missing', {
           amount: formatMoney(Math.abs(message.differenceCents), locale),
           date: day(message.before),
+        })
+      case 'parked':
+        return this.t('import.result.parked', {
+          amount: formatMoney(Math.abs(message.differenceCents), locale),
+          count: message.count,
         })
       case 'differs':
         return this.t('import.result.differs', {

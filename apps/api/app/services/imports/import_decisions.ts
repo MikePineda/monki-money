@@ -17,6 +17,7 @@ import { effectiveRow } from '#services/imports/effective_row'
 import type { ImportRowDecision } from '@monkimoney/shared'
 import LedgerReferences from '#services/ledger/ledger_references'
 import ImportBookkeeping from '#services/imports/import_bookkeeping'
+import ParkedLegs from '#services/imports/parked_legs'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 const DECISION_KEYS = [
@@ -41,7 +42,8 @@ const DECISION_KEYS = [
 export default class ImportDecisions {
   constructor(
     protected references: LedgerReferences,
-    protected bookkeeping: ImportBookkeeping
+    protected bookkeeping: ImportBookkeeping,
+    protected parked: ParkedLegs
   ) {}
 
   async decide(
@@ -244,9 +246,10 @@ export default class ImportDecisions {
 
   /**
    * A transaction a person picks as the bank copy: of the household (422
-   * `database.exists`), of the row's account, with the same amount, and not
-   * already the copy of a posted bank row (a pending one is fine: this row
-   * upgrades it).
+   * `database.exists`), of the row's account (or a leg filed under another
+   * account of the same bank that this row may claim, `ParkedLegs`), with
+   * the same amount, and not already the copy of a posted bank row (a
+   * pending one is fine: this row upgrades it).
    */
   protected async assertMatchable(
     household: Household,
@@ -259,7 +262,7 @@ export default class ImportDecisions {
       .where('id', transactionId)
       .first()
     if (!target) throw new FieldError('matchTransactionId', 'database.exists')
-    if (target.accountId !== row.accountId) {
+    if (target.accountId !== row.accountId && !(await this.isParked(row, target.id, trx))) {
       throw new FieldError('matchTransactionId', 'sameAccount')
     }
     if (target.amountCents !== row.amountCents) {
@@ -315,15 +318,31 @@ export default class ImportDecisions {
     return this.references.account(household, accountId, 'transferAccountId')
   }
 
-  /** The ledger row a match points at, in the row's account (422 when gone). */
+  /**
+   * The ledger row a match points at, in the row's account or a leg filed
+   * under another account that the row claims (422 when gone or no longer
+   * claimable).
+   */
   async matchTarget(row: ImportRow, transactionId: number, trx: TransactionClientContract) {
     const target = await Transaction.query({ client: trx })
       .where('household_id', row.householdId)
-      .where('account_id', row.accountId)
       .where('id', transactionId)
       .forUpdate()
       .first()
     if (!target) throw new FieldError('matchTransactionId', 'database.exists')
+    if (target.accountId !== row.accountId && !(await this.isParked(row, target.id, trx))) {
+      throw new FieldError('matchTransactionId', 'database.exists')
+    }
     return target
+  }
+
+  /** `transactionId` is a leg filed under another account that `row`'s account may claim. */
+  protected async isParked(row: ImportRow, transactionId: number, trx: TransactionClientContract) {
+    const leg = await this.parked
+      .query(row.householdId, row.accountId, trx)
+      .where('transactions.id', transactionId)
+      .select('transactions.id')
+      .first()
+    return leg !== null
   }
 }

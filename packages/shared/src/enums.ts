@@ -102,6 +102,15 @@ export type ImportDecision = (typeof IMPORT_DECISIONS)[number]
  * Postgres enum): hints for the review screen, one translation each.
  * `transfer_destination_guessed`: the other account of an internal
  * transfer is the only plausible one, not evidence; a person should check it.
+ * `transfer_filed_elsewhere`: the bank row is this account's side of a
+ * transfer the app had filed under another account of the same bank (a
+ * leg with no bank row of its own); confirming moves that leg here.
+ * `transfer_rule_unproven`: the row would create a new transfer, but nothing
+ * the bank shows proves it and the transfer proof invariant does not let it
+ * file alone (any account but an everyday one already imported, unless it is
+ * the household's first account or a person's own rule decides; or a rule a
+ * claim moved); the other account is only proposed and a person decides
+ * before any transfer exists.
  */
 export const IMPORT_ROW_REASONS = [
   'duplicate_hash',
@@ -110,6 +119,8 @@ export const IMPORT_ROW_REASONS = [
   'possible_match',
   'transfer_destination_unknown',
   'transfer_destination_guessed',
+  'transfer_filed_elsewhere',
+  'transfer_rule_unproven',
   'category_needs_review',
 ] as const
 export type ImportRowReason = (typeof IMPORT_ROW_REASONS)[number]

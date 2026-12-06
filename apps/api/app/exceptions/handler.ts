@@ -54,6 +54,31 @@ function foreignKeyConflictCode(error: Error) {
   return match ? match[1] : 'E_CONFLICT'
 }
 
+/** How a calendar date reads in each UI locale's messages. */
+const MESSAGE_DATE_LOCALES: Record<string, string> = { en: 'en-AU', es: 'es-MX' }
+
+/**
+ * The values a translated message reads: the details, with every
+ * `YYYY-MM-DD` date written as the locale writes it (`5 September 2026`,
+ * `5 de septiembre de 2026`). The body keeps the ISO date for clients.
+ */
+function messageValues(details: Record<string, unknown>, locale: string | undefined) {
+  const format = new Intl.DateTimeFormat(MESSAGE_DATE_LOCALES[locale ?? 'en'] ?? 'en-AU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+  return Object.fromEntries(
+    Object.entries(details).map(([key, value]) => [
+      key,
+      typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? format.format(new Date(`${value}T00:00:00Z`))
+        : value,
+    ])
+  )
+}
+
 /** Extra client fields a domain error carries (`details`, see app/exceptions/errors.ts). */
 function detailsOf(error: unknown): Record<string, unknown> {
   const details = (error as { details?: unknown } | null)?.details
@@ -95,8 +120,8 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 
   override async handle(error: unknown, ctx: HttpContext) {
     const i18n = 'i18n' in ctx ? (ctx.i18n as I18n | undefined) : undefined
-    const translate = (code: string, fallback: string) =>
-      i18n ? i18n.t(`errors.${code}`, {}, fallback) : fallback
+    const translate = (code: string, fallback: string, values: Record<string, unknown> = {}) =>
+      i18n ? i18n.t(`errors.${code}`, values, fallback) : fallback
 
     if (isUniqueViolation(error)) {
       error.status = 409
@@ -148,7 +173,11 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 
     if (!selfRendered && !isValidation && httpError.status >= 400 && httpError.status < 500) {
       const message = httpError.code
-        ? translate(httpError.code, httpError.message)
+        ? translate(
+            httpError.code,
+            httpError.message,
+            messageValues(detailsOf(error), i18n?.locale)
+          )
         : httpError.message
       return ctx.response
         .status(httpError.status)

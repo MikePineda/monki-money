@@ -1,3 +1,4 @@
+import { internalTransferReference } from '#importers/nab/transfer_reference'
 import { CsvError, parse as parseCsv } from 'csv-parse/sync'
 import { InvalidBankValueError } from '#domain/importing/errors'
 import { isPending, parseAmountToCents, parseNabDate } from '#domain/importing/normalize'
@@ -115,6 +116,7 @@ export class NabCsvParser implements BankCsvParser {
       throw new CsvInvalidValueError(undefined, line, NAB_HEADER_CELLS[2])
     }
     const pending = isPending(raw.processedOn)
+    const details = decodeHtmlEntities(raw.transactionDetails).trim()
 
     return {
       rowIndex,
@@ -124,12 +126,13 @@ export class NabCsvParser implements BankCsvParser {
       balanceCents: raw.balance.trim() === '' ? null : read(6, raw.balance, parseAmountToCents),
       transactionType: raw.transactionType.trim(),
       detailsRaw: raw.transactionDetails.trim(),
-      details: decodeHtmlEntities(raw.transactionDetails).trim(),
+      details,
       nabCategory: emptyToNull(raw.category),
       nabMerchant: emptyToNull(raw.merchantName),
       processedOn: pending ? null : read(9, raw.processedOn, parseNabDate),
       isPending: pending,
       raw,
+      transferReference: internalTransferReference(details),
     }
   }
 }

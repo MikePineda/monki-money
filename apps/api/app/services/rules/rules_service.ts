@@ -31,8 +31,9 @@ export interface RuleInput {
 }
 
 /**
- * The household's merchant rules (`/rules`). Rules typed or edited by a
- * person are `origin = 'user'`, except the bank defaults (`system`): they
+ * The household's merchant rules (`/rules`). Rules typed by a person, or
+ * whose pattern or transfer account a person rewrote, are `origin = 'user'`
+ * (a priority, payer or category edit keeps a learned rule learned), except the bank defaults (`system`): they
  * stay `system` when edited and keep their match type and pattern, because
  * SystemRulesSeeder recognises them by (match type, pattern) and would
  * insert the original again next to a changed one. A `merchant` pattern is
@@ -78,7 +79,18 @@ export default class RulesService {
     const rule = await findInHousehold(MerchantRule, household, ruleId)
     if (rule.origin === 'system') assertSystemPatternKept(rule, input)
     const values = await this.validated(household, rule, input)
-    rule.merge({ ...values, origin: rule.origin === 'system' ? 'system' : 'user' })
+    // Only a new pattern or a new account is the person's own answer: the
+    // rule becomes theirs (it files alone) and a claim's move is settled.
+    // Priority, payer, payee, category or a no-op save leave its trust alone.
+    const rewritten =
+      (input.pattern !== undefined && values.pattern !== rule.pattern) ||
+      (input.transferAccountId !== undefined && values.transferAccountId !== rule.transferAccountId)
+    rule.merge({
+      ...values,
+      ...(rewritten
+        ? { origin: rule.origin === 'system' ? 'system' : 'user', retargetedFromAccountId: null }
+        : {}),
+    })
     try {
       await rule.save()
     } catch (error) {

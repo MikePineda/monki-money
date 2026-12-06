@@ -288,7 +288,8 @@ test.group('Merchant rules', (group) => {
     await kmart.refresh()
     assert.equal(kmart.origin, 'system')
 
-    // A rule the importer learned becomes the person's once they edit it.
+    // A rule the importer learned stays learned on a priority edit; it
+    // becomes the person's once they rewrite its pattern (or its account).
     const learned = await MerchantRule.create({
       householdId: home.household.id,
       matchType: 'merchant',
@@ -296,9 +297,15 @@ test.group('Merchant rules', (group) => {
       categoryId: gym.id,
       origin: 'learned',
     })
-    const owned = await client
+    const reordered = await client
       .patch(`/api/v1/rules/${learned.id}`)
       .json({ priority: 3 })
+      .actingAs(home.owner)
+    reordered.assertStatus(200)
+    reordered.assertBodyContains({ data: { origin: 'learned' } })
+    const owned = await client
+      .patch(`/api/v1/rules/${learned.id}`)
+      .json({ pattern: 'fitbox gym north' })
       .actingAs(home.owner)
     owned.assertStatus(200)
     owned.assertBodyContains({ data: { origin: 'user' } })

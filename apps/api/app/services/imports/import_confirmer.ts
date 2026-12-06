@@ -25,10 +25,12 @@ import {
   linkedHolderKey,
 } from '#domain/importing/linked_accounts'
 import LinkedHolders from '#services/imports/linked_holders'
+import ParkedLegs from '#services/imports/parked_legs'
 import type { LinkedHolderAccount } from '#domain/importing/types'
 import ImportDecisions from '#services/imports/import_decisions'
 import ImportBookkeeping from '#services/imports/import_bookkeeping'
-import { ImportBatchClosed, ImportRowsUndecided } from '#exceptions/errors'
+import { ImportBatchClosed, ImportMatchUnavailable, ImportRowsUndecided } from '#exceptions/errors'
+import { internalTransferReference } from '#importers/nab/transfer_reference'
 import {
   type EffectiveRow,
   effectiveRow,
@@ -55,6 +57,13 @@ interface Tally {
   matched: number
   ignored: number
   transfers: number
+}
+
+/** A learned rule a proven claim may move: `pattern` from account `from` to `to`. */
+interface Retarget {
+  pattern: string
+  from: number
+  to: number
 }
 
 /**
@@ -86,7 +95,8 @@ export default class ImportConfirmer {
     protected learner: RuleLearner,
     protected bookkeeping: ImportBookkeeping,
     protected recurring: RecurringDetector,
-    protected holders: LinkedHolders
+    protected holders: LinkedHolders,
+    protected parked: ParkedLegs
   ) {}
 
   async confirm(
@@ -129,7 +139,9 @@ export default class ImportConfirmer {
 
       for (const decision of input.decisions ?? []) {
         const row = await this.decisions.rowOf(batch, decision.rowId, trx)
-        await this.decisions.apply(household, actor, batch, row, decision, trx)
+        await this.namingTheRow(row, trx, () =>
+          this.decisions.apply(household, actor, batch, row, decision, trx)
+        )
       }
 
       const account = await Account.query({ client: trx })
@@ -158,12 +170,16 @@ export default class ImportConfirmer {
 
       assertOneRowPerMatch(selected)
       const tally: Tally = { created: 0, matched: 0, ignored: 0, transfers: 0 }
+      const retargets: Retarget[] = []
       for (const entry of selected) {
-        if (entry.row.decidedAt !== null) {
-          await this.decisions.validate(household, entry.row, trx)
-        }
-        await this.apply(household, actor, account, entry, tally, viewer, trx)
+        await this.namingTheRow(entry.row, trx, async () => {
+          if (entry.row.decidedAt !== null) {
+            await this.decisions.validate(household, entry.row, trx)
+          }
+          await this.apply(household, actor, account, entry, tally, viewer, retargets, trx)
+        })
       }
+      const retargeted = await this.retarget(household, retargets, trx)
 
       await this.learn(household, actor, selected, trx)
 
@@ -180,6 +196,9 @@ export default class ImportConfirmer {
         client: trx,
       })
       if (remaining === 0) batch.merge({ status: 'completed', completedAt: DateTime.now() })
+      // Stored, so a reloaded result page tells the story this answer tells.
+      batch.parkedLegCount = await this.parked.countIn(household, account.id, batch.dateTo!, trx)
+      batch.retargetedRuleCount += retargeted
       await this.bookkeeping.refreshCounts(batch, trx)
 
       return {
@@ -193,6 +212,8 @@ export default class ImportConfirmer {
           expectedBalanceCents: batch.expectedBalanceCents,
           computedBalanceCents: batch.computedBalanceCents,
           openingBalanceCents: batch.openingBalanceCents,
+          parkedLegCount: batch.parkedLegCount,
+          retargetedRuleCount: batch.retargetedRuleCount,
         }),
       }
     })
@@ -227,6 +248,7 @@ export default class ImportConfirmer {
     entry: Applied,
     tally: Tally,
     viewer: PrivacyViewer,
+    retargets: Retarget[],
     trx: TransactionClientContract
   ) {
     switch (entry.action) {
@@ -237,7 +259,7 @@ export default class ImportConfirmer {
         return
       }
       case 'match': {
-        const matched = await this.match(entry, trx)
+        const matched = await this.match(household, account, entry, retargets, trx)
         await this.link(entry.row, matched.id)
         tally.matched++
         return
@@ -306,9 +328,24 @@ export default class ImportConfirmer {
    * mirrors the bank (pending while the bank row is). When the transaction
    * was matched before to a row that was still pending (an import, or a
    * hand entry), this posted copy upgrades it and that row is `superseded`.
+   * A transfer leg filed under another account of the same bank moves to
+   * this account first (`moveLeg`). A matched leg of a transfer whose other
+   * account was the importer's guess is no longer a guess: this bank shows
+   * where the money went, so the legs that guess flagged leave review. A
+   * flag set for another cause (a hold the bank dropped) stays.
    */
-  protected async match({ row, effective }: Applied, trx: TransactionClientContract) {
+  protected async match(
+    household: Household,
+    account: Account,
+    { row, effective }: Applied,
+    retargets: Retarget[],
+    trx: TransactionClientContract
+  ) {
     const target = await this.decisions.matchTarget(row, effective.matchTransactionId!, trx)
+    if (target.accountId !== row.accountId) {
+      await this.moveLeg(household, account, row, target, retargets, trx)
+    }
+    const guessed = target.transferId !== null && (await this.guessedTransfer(target, trx))
     const pendingRows = await ImportRow.query({ client: trx })
       .where('transaction_id', target.id)
       .where('account_id', row.accountId)
@@ -326,8 +363,18 @@ export default class ImportConfirmer {
         : (target.cardSuffix ?? row.cardSuffix),
       status: row.isPending ? 'pending' : 'cleared',
       ...(upgrade && target.paidByUserId === null ? { paidByUserId: effective.paidByUserId } : {}),
+      ...(guessed ? { needsReview: false } : {}),
     })
     await target.save()
+    if (guessed) {
+      // A pending leg may be flagged because the bank dropped its hold: that flag stays.
+      await Transaction.query({ client: trx })
+        .where('household_id', household.id)
+        .where('transfer_id', target.transferId!)
+        .whereNot('id', target.id)
+        .whereNot('status', 'pending')
+        .update({ needs_review: false, updated_at: new Date() })
+    }
 
     if (pendingRows.length > 0) {
       await ImportRow.query({ client: trx })
@@ -338,6 +385,158 @@ export default class ImportConfirmer {
         .update({ resolution: 'superseded', updated_at: new Date() })
     }
     return target
+  }
+
+  /**
+   * Moves a transfer leg the importer filed under another account of the
+   * same bank (`ParkedLegs`, checked by `matchTarget`) to `account`, whose
+   * bank row just claimed it: the leg (saved by the caller) and its side of
+   * the transfer change account, never a second transfer. When the bank
+   * proves the claim (the claiming row and the other side's bank row carry
+   * the same reference), what sent it to the old account learns the new
+   * one: a rule learned on the memo of the other side's bank row may name
+   * this account (`retargets`, decided once the batch is applied, see
+   * `retarget`), and that memo's linked holder, if any, counts this
+   * account among its own. A claim a person picked without that proof
+   * moves the leg and teaches nothing.
+   */
+  protected async moveLeg(
+    household: Household,
+    account: Account,
+    row: ImportRow,
+    leg: Transaction,
+    retargets: Retarget[],
+    trx: TransactionClientContract
+  ) {
+    const from = leg.accountId
+    const transfer = await Transfer.query({ client: trx })
+      .where('household_id', household.id)
+      .where('id', leg.transferId!)
+      .forUpdate()
+      .firstOrFail()
+    transfer.useTransaction(trx)
+    transfer.merge(
+      transfer.fromAccountId === from ? { fromAccountId: account.id } : { toAccountId: account.id }
+    )
+    await transfer.save()
+    leg.merge({ accountId: account.id, currencyCode: account.currencyCode })
+
+    const proven = await ImportRow.query({ client: trx })
+      .join('transactions', (join) =>
+        join
+          .on('transactions.id', '=', 'import_rows.transaction_id')
+          .andOn('transactions.account_id', '=', 'import_rows.account_id')
+      )
+      .where('transactions.transfer_id', transfer.id)
+      .whereNot('transactions.id', leg.id)
+      .whereNot('import_rows.resolution', 'superseded')
+      .where('import_rows.household_id', household.id)
+      .select('import_rows.*')
+      .first()
+    if (!proven) return
+    const reference = internalTransferReference(decodeHtmlEntities(row.descriptionRaw))
+    const provenReference = internalTransferReference(decodeHtmlEntities(proven.descriptionRaw))
+    if (reference === null || reference !== provenReference) return
+
+    retargets.push({ pattern: proven.merchantFullKey, from, to: account.id })
+    const details = {
+      details: decodeHtmlEntities(proven.descriptionRaw),
+      nabCategory: proven.nabCategory,
+    }
+    const holderKey = linkedHolderKey(
+      details,
+      await this.knownHolderKeys(household, [details], trx)
+    )
+    if (holderKey !== null) {
+      await this.holders.remember(household, [{ holderKey, accountId: account.id }], trx)
+    }
+  }
+
+  /**
+   * Moves each learned transfer rule a proven claim of the batch points at
+   * (`pattern`, naming `from`) to the claiming account, only when it is
+   * unambiguous: once the batch is applied, no transfer leg left in `from`
+   * has another side whose bank row carries the same merchant key. When
+   * one does, the memo names more than one account (both members type
+   * `Emergency`, say) and the rule stays. A moved rule remembers `from`
+   * (`retargeted_from_account_id`): until a person confirms a row it
+   * proposes, it never files a row by itself (`TransferProofStep`).
+   * Answers how many rules moved.
+   */
+  protected async retarget(
+    household: Household,
+    retargets: readonly Retarget[],
+    trx: TransactionClientContract
+  ): Promise<number> {
+    const unique = new Map(retargets.map((entry) => [`${entry.from}|${entry.pattern}`, entry]))
+    let moved = 0
+    for (const { pattern, from, to } of unique.values()) {
+      const shared = await Transaction.query({ client: trx })
+        .where('transactions.household_id', household.id)
+        .where('transactions.account_id', from)
+        .where('transactions.kind', 'transfer')
+        .whereExists((otherSide) => {
+          otherSide
+            .from('transactions as other_leg')
+            .join('import_rows as other_row', (join) =>
+              join
+                .on('other_row.transaction_id', '=', 'other_leg.id')
+                .andOn('other_row.account_id', '=', 'other_leg.account_id')
+            )
+            .where('other_leg.household_id', household.id)
+            .whereColumn('other_leg.transfer_id', 'transactions.transfer_id')
+            .whereColumn('other_leg.id', '<>', 'transactions.id')
+            .whereNot('other_row.resolution', 'superseded')
+            .where('other_row.merchant_full_key', pattern)
+        })
+        .select('transactions.id')
+        .first()
+      if (shared) continue
+      const rules = await MerchantRule.query({ client: trx })
+        .where('household_id', household.id)
+        .where('match_type', 'merchant')
+        .where('origin', 'learned')
+        .where('pattern', pattern)
+        .where('transfer_account_id', from)
+        .select('id')
+      if (rules.length === 0) continue
+      await MerchantRule.query({ client: trx })
+        .whereIn(
+          'id',
+          rules.map((rule) => rule.id)
+        )
+        // It only proposes `to` (with `from` as the alternative) until a person confirms a row.
+        .update({
+          transfer_account_id: to,
+          retargeted_from_account_id: from,
+          updated_at: new Date(),
+        })
+      moved += rules.length
+    }
+    return moved
+  }
+
+  /**
+   * The transfer of `leg` was filed by the importer's guess of the other
+   * account that nobody checked: the bank row that created it carries
+   * `transfer_destination_guessed` and was confirmed undecided.
+   */
+  protected async guessedTransfer(leg: Transaction, trx: TransactionClientContract) {
+    const creator = await ImportRow.query({ client: trx })
+      .where('household_id', leg.householdId)
+      .where('resolution', 'transfer_leg')
+      .whereNull('decided_at')
+      .whereRaw('reasons @> ?::jsonb', [JSON.stringify(['transfer_destination_guessed'])])
+      .whereIn(
+        'transaction_id',
+        Transaction.query({ client: trx })
+          .where('household_id', leg.householdId)
+          .where('transfer_id', leg.transferId!)
+          .select('id')
+      )
+      .select('id')
+      .first()
+    return creator !== null
   }
 
   /**
@@ -503,6 +702,7 @@ export default class ImportConfirmer {
     const decisions: Array<LearningDecision & { explicit: boolean }> = []
     const holders: LinkedHolderAccount[] = []
     const hits: number[] = []
+    const answers: Array<{ ruleId: number; accountId: number }> = []
     const detailsOf = (row: ImportRow) => ({
       details: decodeHtmlEntities(row.descriptionRaw),
       nabCategory: row.nabCategory,
@@ -516,6 +716,10 @@ export default class ImportConfirmer {
     for (const { row, effective, action } of applied) {
       const ruleId = action === 'transfer' ? row.transferRuleId : row.suggestionRuleId
       if (ruleId !== null) hits.push(ruleId)
+      // A person filed a row the rule proposed under an account: the answer to a claim's move.
+      if (row.transferRuleId !== null && effective.decided && action === 'transfer') {
+        answers.push({ ruleId: row.transferRuleId, accountId: effective.transferAccountId! })
+      }
       if (action !== 'create' && action !== 'transfer') continue
       if (!effective.decided && row.suggestionNeedsReview && action === 'create') continue
       if (action === 'transfer' && isGuessedTransfer(row, effective)) continue
@@ -549,9 +753,124 @@ export default class ImportConfirmer {
     }
 
     decisions.sort((a, b) => Number(a.explicit) - Number(b.explicit))
+    const moved = await this.movedRules(household, answers, trx)
     await this.learner.learnFromImport(household, actor, decisions, trx)
     await this.holders.remember(household, holders, trx)
     await this.learner.recordHits(hits, trx)
+    await this.settleMovedRules(moved, answers, trx)
+  }
+
+  /** The rules a claim moved (`retargeted_from_account_id`) among those `answers` name, as they were. */
+  protected async movedRules(
+    household: Household,
+    answers: ReadonlyArray<{ ruleId: number }>,
+    trx: TransactionClientContract
+  ) {
+    if (answers.length === 0) return []
+    return MerchantRule.query({ client: trx })
+      .where('household_id', household.id)
+      .whereIn(
+        'id',
+        answers.map((answer) => answer.ruleId)
+      )
+      .whereNotNull('retargeted_from_account_id')
+      .whereNotNull('transfer_account_id')
+  }
+
+  /**
+   * A rule a claim moved stops asking only when a person files one of its
+   * rows under one of the two accounts it offered: the new one keeps the
+   * move, the old one undoes it. Ignoring the row, filing it as spending,
+   * a third account, a bulk accept (it never sets an account on these rows)
+   * or a duplicate answer nothing, and the rule keeps asking. The last
+   * answer of the batch wins.
+   */
+  protected async settleMovedRules(
+    moved: readonly MerchantRule[],
+    answers: ReadonlyArray<{ ruleId: number; accountId: number }>,
+    trx: TransactionClientContract
+  ) {
+    for (const rule of moved) {
+      const answer = [...answers]
+        .reverse()
+        .find(
+          ({ ruleId, accountId }) =>
+            ruleId === rule.id &&
+            (accountId === rule.transferAccountId || accountId === rule.retargetedFromAccountId)
+        )
+      if (!answer) continue
+      await MerchantRule.query({ client: trx })
+        .where('household_id', rule.householdId)
+        .where('id', rule.id)
+        .update({
+          transfer_account_id: answer.accountId,
+          retargeted_from_account_id: null,
+          updated_at: new Date(),
+        })
+    }
+  }
+
+  /**
+   * Runs a step of the confirm for `row`. A match that is no longer there
+   * to take answers `E_IMPORT_MATCH_UNAVAILABLE` naming the row, instead of
+   * a bare field error for the whole batch: a deleted transaction
+   * (`database.exists`), or a leg another import already took (now in
+   * another account, linked to that account's bank row). A person's pick
+   * of the wrong account or amount keeps its own field error. The
+   * transaction rolls everything back.
+   */
+  protected async namingTheRow<Result>(
+    row: ImportRow,
+    trx: TransactionClientContract,
+    step: () => Promise<Result>
+  ) {
+    try {
+      return await step()
+    } catch (error) {
+      if (
+        error instanceof FieldError &&
+        error.field === 'matchTransactionId' &&
+        (error.rule === 'database.exists' ||
+          (TAKEN_MATCH_RULES.has(error.rule) && (await this.takenByAnotherImport(row, trx))))
+      ) {
+        throw new ImportMatchUnavailable({
+          rowId: row.id,
+          row: row.rowIndex + 1,
+          date: row.date,
+          amountCents: row.amountCents,
+        })
+      }
+      throw error
+    }
+  }
+
+  /**
+   * The row's match is the leg staging proposed (or a person picked before
+   * this confirm), and that leg now sits in another account linked to that
+   * account's bank row (another import): claimed there, no longer here. A
+   * new pick at confirm is the person's own, never "taken".
+   */
+  protected async takenByAnotherImport(row: ImportRow, trx: TransactionClientContract) {
+    const matchId = effectiveRow(row).matchTransactionId
+    const saved = (row.$original['decision'] as ImportRow['decision'])?.matchTransactionId
+    if (matchId === null || (matchId !== row.matchTransactionId && matchId !== saved)) return false
+    const taken = await Transaction.query({ client: trx })
+      .where('transactions.household_id', row.householdId)
+      .where('transactions.id', matchId)
+      .where('transactions.kind', 'transfer')
+      .whereNot('transactions.account_id', row.accountId)
+      .whereExists((bankRow) => {
+        bankRow
+          .from('import_rows')
+          .where('import_rows.household_id', row.householdId)
+          .whereColumn('import_rows.transaction_id', 'transactions.id')
+          .whereColumn('import_rows.account_id', 'transactions.account_id')
+          .whereNot('import_rows.import_batch_id', row.importBatchId)
+          .whereNot('import_rows.resolution', 'superseded')
+      })
+      .select('transactions.id')
+      .first()
+    return taken !== null
   }
 
   /** Linked holder keys the household knows, plus those NAB's own memo names in `rows`. */
@@ -607,3 +926,6 @@ function payeeOf(row: ImportRow, effective: EffectiveRow) {
   const payee = effective.payee ?? row.nabMerchant ?? row.descriptionNormalized
   return payee.trim().slice(0, 120) || null
 }
+
+/** Refusals of a pick that may mean another import took the leg (`takenByAnotherImport`). */
+const TAKEN_MATCH_RULES = new Set(['sameAccount', 'amountMismatch'])

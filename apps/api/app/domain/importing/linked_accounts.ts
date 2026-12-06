@@ -1,3 +1,4 @@
+import { canonicalInstitution } from '#domain/importing/institutions'
 import type { AccountKind } from '@monkimoney/shared'
 import { linkedAccountHolder, merchantFullKey } from '#domain/importing/normalize'
 import type {
@@ -145,10 +146,7 @@ export function sameInstitution(
   accountId: number
 ): boolean {
   const institutionOf = (id: number) =>
-    accounts
-      .find((account) => account.id === id)
-      ?.institution?.trim()
-      .toLowerCase() ?? ''
+    canonicalInstitution(accounts.find((account) => account.id === id)?.institution)
   const own = institutionOf(of)
   return own !== '' && institutionOf(accountId) === own
 }
@@ -167,8 +165,7 @@ export function onlyInternalTransferCounterpart(
   accountId: number,
   accounts: readonly HouseholdAccount[]
 ): HouseholdAccount | null {
-  const institutionOf = (account: HouseholdAccount) =>
-    account.institution?.trim().toLowerCase() ?? ''
+  const institutionOf = (account: HouseholdAccount) => canonicalInstitution(account.institution)
   const own = accounts.find((account) => account.id === accountId)
   const institution = own ? institutionOf(own) : ''
   if (!own || institution === '') return null

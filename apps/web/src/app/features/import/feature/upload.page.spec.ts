@@ -200,6 +200,36 @@ describe('ImportUploadPage', () => {
     expect(accounts.update).toHaveBeenCalledWith(2, { externalAccountNumber: '987654321' })
   })
 
+  it('test_a_new_account_asks_whether_it_is_everyday_or_savings', async () => {
+    const { root, settle, pick } = await open((mock) =>
+      mock.upload
+        .mockResolvedValueOnce({ kind: 'unknownAccounts', accountNumbers: ['987654321'] })
+        .mockResolvedValueOnce({ kind: 'staged', batches: [anImportBatch({ id: 11 })] })
+    )
+    await pick(csv())
+
+    root.querySelector<HTMLButtonElement>('[data-testid="import.mapping.choose.0"]')?.click()
+    await settle()
+    await vi.waitFor(() => expect(document.querySelector('[role="option"]')).not.toBeNull())
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+    const labels = options.map((item) => item.textContent?.trim() ?? '')
+    expect(labels.some((label) => label.includes('New everyday account'))).toBe(true)
+    expect(labels.some((label) => label.includes('New savings account'))).toBe(true)
+    expect(labels.some((label) => label === 'New account')).toBe(false)
+    options.find((item) => item.textContent?.includes('New savings account'))?.click()
+    await settle()
+    expect(text(root, '[data-testid="import.mapping"] li')).toContain('New savings account')
+    root.querySelector<HTMLButtonElement>('[data-testid="import.mapping.continue"]')?.click()
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/import/11'))
+    expect(accounts.create).toHaveBeenCalledWith({
+      name: 'NAB savings 4321',
+      kind: 'savings',
+      institution: 'NAB',
+      externalAccountNumber: '987654321',
+    })
+  })
+
   it('test_imports_waiting_for_review_are_offered_first', async () => {
     const { root } = await open((mock) =>
       mock.staged.mockResolvedValue([anImportBatch({ id: 5, counts: anImportBatch().counts })])

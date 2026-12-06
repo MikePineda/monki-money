@@ -52,6 +52,12 @@ export interface ParsedRow {
   isPending: boolean
   /** Original cells keyed by column (`import_rows.raw`). Never render it as HTML. */
   raw: Readonly<Record<string, string>>
+  /**
+   * The bank's reference of an internal transfer, shared by both of its
+   * sides (NAB: `ONLINE <letter><ten digits> ...`); null or absent when the
+   * details carry none. Read by the bank's parser.
+   */
+  transferReference?: string | null
 }
 
 /** A parsed row enriched for staging: one `import_rows` record. */
@@ -90,6 +96,25 @@ export interface CandidateTx {
   paidByUserId: number | null
   source: 'manual' | 'import' | 'receipt' | 'telegram'
   status: 'pending' | 'cleared'
+  /**
+   * One leg of a transfer (`kind = 'transfer'`), such as the savings leg
+   * created while importing the everyday account: it carries no payee, so
+   * the transfer itself stands for the bank text.
+   */
+  transferLeg?: boolean
+  /**
+   * A transfer leg the app filed under another account of the same bank,
+   * with no bank row of its own there, offered to this account (`accountId`
+   * is the importing one): matching it moves the leg here on confirm.
+   */
+  parkedInAccountId?: number
+  /**
+   * A transfer leg's other side, when a bank row of its own account proves
+   * it: the bank reference that row carries (null when it has none). Equal
+   * to the row's reference, it proves the leg is this row's transfer;
+   * different, it proves it is not.
+   */
+  provenReference?: string | null
 }
 
 /** Points a candidate earned, kept for the review screen. */
@@ -97,6 +122,8 @@ export interface ScoredCandidate {
   transactionId: number
   score: number
   points: { date: number; similarity: number; samePerson: number; unique: number }
+  /** The row and the leg's proven side carry the same bank reference: the match is proven. */
+  proven?: boolean
 }
 
 export interface MatchResult {
@@ -121,6 +148,13 @@ export interface MerchantRule {
   payeeOverride: string | null
   priority: number
   createdBy: 'user' | 'system'
+  /** `learned` from confirmed rows, a bank default (`system`) or typed (`user`); absent: unknown. */
+  origin?: 'user' | 'system' | 'learned'
+  /**
+   * The account the rule named before a proven claim moved it, while no
+   * person has confirmed a row it proposed since: the rule only proposes.
+   */
+  retargetedFromAccountId?: number | null
 }
 
 /** What a category suggester looks at (no account numbers, no balances). */
@@ -156,6 +190,14 @@ export interface TransferLeg {
   transactionId: number | null
   /** Staged row of another batch of the same upload, when the leg is being imported too. */
   externalHash: string | null
+  /**
+   * A ledger leg's own bank row, when its account's bank showed it (null or
+   * absent: typed by hand, a receipt, a leg created by another import): the
+   * reference it carries and whether the bank called it an internal
+   * transfer. `TransferProofStep` reads it to decide whether pairing with
+   * the leg is proven.
+   */
+  bankRow?: { reference: string | null; internalTransfer: boolean } | null
 }
 
 /** A household account as transfer detection sees it (the importing one included). */
@@ -166,6 +208,8 @@ export interface HouseholdAccount {
   isActive: boolean
   /** Null for a joint account. */
   ownerUserId: number | null
+  /** Set by the account's first confirmed import (null: never imported yet). */
+  openingBalanceDate: string | null
 }
 
 /**
@@ -209,6 +253,8 @@ export interface ResolvedRow {
   resolution: Resolution
   matchTransactionId: number | null
   matchScore: number | null
+  /** The other eligible candidates of a match a person confirms (best first). */
+  matchAlternativeIds?: number[]
   upgradesPendingTransaction: boolean
   transfer: TransferDetection | null
   suggestion: Suggestion | null
@@ -232,4 +278,10 @@ export interface ResolverContext {
   accounts: readonly HouseholdAccount[]
   /** Accounts each linked holder's transfers were confirmed to. */
   linkedHolders?: readonly LinkedHolderAccount[]
+  /**
+   * Accounts of the household with a confirmed import batch (the importing
+   * one included when it has one): the transfer proof invariant
+   * (`TransferProofStep`) reads it.
+   */
+  importedAccountIds: ReadonlySet<number>
 }

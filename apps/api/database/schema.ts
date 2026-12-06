@@ -224,7 +224,7 @@ export class HouseholdSchema extends BaseModel {
 }
 
 export class ImportBatchSchema extends BaseModel {
-  static $columns = ['accountId', 'classifyFinishedAt', 'classifyStartedAt', 'completedAt', 'computedBalanceCents', 'confirmationCount', 'createdAt', 'dateFrom', 'dateTo', 'duplicateCount', 'expectedBalanceCents', 'fileHash', 'fileName', 'filePath', 'householdId', 'id', 'ignoredCount', 'matchedCount', 'newCount', 'openingBalanceCents', 'rowCount', 'source', 'status', 'supersededCount', 'transferCount', 'updatedAt', 'uploadedByUserId'] as const
+  static $columns = ['accountId', 'classifyFinishedAt', 'classifyStartedAt', 'completedAt', 'computedBalanceCents', 'confirmationCount', 'createdAt', 'dateFrom', 'dateTo', 'duplicateCount', 'expectedBalanceCents', 'fileHash', 'fileName', 'filePath', 'householdId', 'id', 'ignoredCount', 'matchedCount', 'newCount', 'openingBalanceCents', 'parkedLegCount', 'retargetedRuleCount', 'rowCount', 'source', 'status', 'supersededCount', 'transferCount', 'updatedAt', 'uploadedByUserId'] as const
   $columns = ImportBatchSchema.$columns
   @column()
   declare accountId: number
@@ -267,6 +267,10 @@ export class ImportBatchSchema extends BaseModel {
   @column()
   declare openingBalanceCents: number | null
   @column()
+  declare parkedLegCount: number | null
+  @column()
+  declare retargetedRuleCount: number
+  @column()
   declare rowCount: number
   @column()
   declare source: ImportSource
@@ -283,7 +287,7 @@ export class ImportBatchSchema extends BaseModel {
 }
 
 export class ImportRowSchema extends BaseModel {
-  static $columns = ['accountId', 'amountCents', 'balanceCents', 'bankDate', 'cardSuffix', 'confirmedAt', 'createdAt', 'date', 'decidedAt', 'decidedByUserId', 'decision', 'descriptionNormalized', 'descriptionRaw', 'externalHash', 'householdId', 'id', 'importBatchId', 'isFutureDated', 'isPending', 'matchScore', 'matchTransactionId', 'merchantFullKey', 'merchantKey', 'nabCategory', 'nabMerchant', 'needsReview', 'occurrence', 'processedOn', 'proposedResolution', 'raw', 'reasons', 'resolution', 'rowIndex', 'suggestedCategoryId', 'suggestedPaidByUserId', 'suggestedPayee', 'suggestedTransferAccountId', 'suggestionConfidence', 'suggestionNeedsReview', 'suggestionRuleId', 'suggestionSource', 'transactionId', 'transactionType', 'transferCandidateAccountIds', 'transferLegHash', 'transferLegTransactionId', 'transferRuleId', 'transferSignal', 'updatedAt', 'upgradesPending'] as const
+  static $columns = ['accountId', 'amountCents', 'balanceCents', 'bankDate', 'cardSuffix', 'confirmedAt', 'createdAt', 'date', 'decidedAt', 'decidedByUserId', 'decision', 'descriptionNormalized', 'descriptionRaw', 'externalHash', 'householdId', 'id', 'importBatchId', 'isFutureDated', 'isPending', 'matchAlternativeIds', 'matchScore', 'matchTransactionId', 'merchantFullKey', 'merchantKey', 'nabCategory', 'nabMerchant', 'needsReview', 'occurrence', 'processedOn', 'proposedResolution', 'raw', 'reasons', 'resolution', 'rowIndex', 'suggestedCategoryId', 'suggestedPaidByUserId', 'suggestedPayee', 'suggestedTransferAccountId', 'suggestionConfidence', 'suggestionNeedsReview', 'suggestionRuleId', 'suggestionSource', 'transactionId', 'transactionType', 'transferCandidateAccountIds', 'transferLegHash', 'transferLegTransactionId', 'transferRuleId', 'transferSignal', 'updatedAt', 'upgradesPending'] as const
   $columns = ImportRowSchema.$columns
   @column()
   declare accountId: number
@@ -323,6 +327,8 @@ export class ImportRowSchema extends BaseModel {
   declare isFutureDated: boolean
   @column()
   declare isPending: boolean
+  @jsonColumn()
+  declare matchAlternativeIds: number[]
   @column()
   declare matchScore: number | null
   @column()
@@ -467,7 +473,7 @@ export class LlmUsageSchema extends BaseModel {
 }
 
 export class MerchantRuleSchema extends BaseModel {
-  static $columns = ['categoryId', 'createdAt', 'createdByUserId', 'hitCount', 'householdId', 'id', 'lastHitAt', 'matchType', 'origin', 'paidByUserId', 'pattern', 'payeeOverride', 'priority', 'transferAccountId', 'updatedAt'] as const
+  static $columns = ['categoryId', 'createdAt', 'createdByUserId', 'hitCount', 'householdId', 'id', 'lastHitAt', 'matchType', 'origin', 'paidByUserId', 'pattern', 'payeeOverride', 'priority', 'retargetedFromAccountId', 'transferAccountId', 'updatedAt'] as const
   $columns = MerchantRuleSchema.$columns
   @column()
   declare categoryId: number | null
@@ -495,6 +501,8 @@ export class MerchantRuleSchema extends BaseModel {
   declare payeeOverride: string | null
   @column()
   declare priority: number
+  @column()
+  declare retargetedFromAccountId: number | null
   @column()
   declare transferAccountId: number | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
