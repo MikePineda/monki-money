@@ -29,8 +29,7 @@ import { addTag } from './transaction-draft'
               [attr.aria-label]="'transactionForm.form.removeTag' | transloco: { tag }"
               (click)="remove(tag)"
             >
-              <span class="truncate">{{ tag }}</span
-              ><app-icon name="x" [size]="16" />
+              <span class="truncate">{{ tag }}</span><app-icon name="x" [size]="16" />
             </button>
           </li>
         }

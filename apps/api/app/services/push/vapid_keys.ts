@@ -1,4 +1,4 @@
-import webpush from 'web-push'
+import * as webpush from 'web-push'
 import type { Secret } from '@adonisjs/core/helpers'
 import encryption from '@adonisjs/core/services/encryption'
 import type AppSettings from '#services/settings/app_settings'

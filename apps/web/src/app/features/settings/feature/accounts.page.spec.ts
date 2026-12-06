@@ -123,6 +123,9 @@ describe('AccountsPage', () => {
 
     // Never "No accounts yet. Add account": the household may well have some.
     expect(text(root, '[data-testid="accounts.error"] h2')).toBe('Accounts did not load')
+    expect(
+      root.querySelector('[data-testid="accounts.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('sleeping')
     expect(root.querySelector('[data-testid="accounts.add"]')).toBeNull()
     expect(text(root, '[data-testid="accounts.page"]')).not.toContain('No accounts yet.')
 

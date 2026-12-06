@@ -28,6 +28,8 @@
     "feedback": "Toasts and banners",
     "progress": "Progress",
     "empty": "Empty state and skeleton",
+    "mascot": "Mascot",
+    "mascotHint": "Eme: every pose at sm, md and lg, in light and dark.",
     "tabBar": "Tab bar"
   },
   "type": {
@@ -139,6 +141,13 @@
     "title": "No transactions in October yet.",
     "body": "Add the first one or import your bank's CSV.",
     "action": "Add transaction"
+  },
+  "mascot": {
+    "light": "Light theme",
+    "dark": "Dark theme",
+    "replay": "Replay entrance",
+    "emptyTitle": "No transactions match “uber”.",
+    "emptyBody": "Try another word or clear the filters."
   },
   "tabs": {
     "label": "Main (demo)",

@@ -108,6 +108,7 @@ interface AccountRow {
         <app-empty-state
           data-testid="accounts.error"
           icon="wifi-off"
+          mascot="sleeping"
           [title]="'settings.accounts.error.title' | transloco"
           [body]="'settings.accounts.error.body' | transloco"
         >

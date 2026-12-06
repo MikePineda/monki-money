@@ -111,6 +111,7 @@ const OWNER_KEYS = ['owner.household', 'owner.you']
         <app-empty-state
           data-testid="goals.error"
           icon="wifi-off"
+          mascot="sleeping"
           [title]="'goals.error.title' | transloco"
           [body]="'goals.error.body' | transloco"
         >
@@ -130,6 +131,7 @@ const OWNER_KEYS = ['owner.household', 'owner.you']
           <app-empty-state
             data-testid="goals.empty"
             icon="piggy-bank"
+            mascot="searching"
             [title]="'goals.empty.' + store.filter() + '.title' | transloco"
             [body]="'goals.empty.' + store.filter() + '.body' | transloco"
           >

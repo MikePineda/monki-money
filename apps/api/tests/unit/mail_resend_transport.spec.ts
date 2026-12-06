@@ -40,8 +40,8 @@ async function fakeResend(calls: ResendCall[]): Promise<{ server: Server; baseUr
 
 /**
  * The production mailer is the Resend transport of @adonisjs/mail, which
- * builds the message with nodemailer (raised to a patched major through the
- * root `overrides`) before posting it. This sends a real app mail through it
+ * builds the message with nodemailer (10.2.1 or later since @adonisjs/mail
+ * 10.4.1) before posting it. This sends a real app mail through it
  * end to end, against a local fake of the API.
  */
 test.group('Mail: Resend transport', () => {

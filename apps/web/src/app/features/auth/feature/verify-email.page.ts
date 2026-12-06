@@ -78,6 +78,7 @@ type State = 'pending' | 'confirming' | 'confirmed' | 'invalid'
         <app-empty-state
           data-testid="verify.invalid"
           icon="circle-alert"
+          mascot="oops"
           [title]="'auth.verify.invalid.title' | transloco"
           [body]="'auth.verify.invalid.body' | transloco"
         />

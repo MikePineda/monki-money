@@ -222,6 +222,7 @@ function capitalize(text: string): string {
     } @else if (store.failed() && store.rows().length === 0) {
       <app-empty-state
         icon="wifi-off"
+        mascot="sleeping"
         data-testid="transactions.error"
         [title]="'transactions.error.title' | transloco"
         [body]="'transactions.error.body' | transloco"
@@ -251,6 +252,7 @@ function capitalize(text: string): string {
       } @else {
         <app-empty-state
           icon="receipt"
+          mascot="searching"
           data-testid="transactions.empty"
           [title]="'transactions.empty.title' | transloco: { month: monthName() }"
           [body]="'transactions.empty.body' | transloco"

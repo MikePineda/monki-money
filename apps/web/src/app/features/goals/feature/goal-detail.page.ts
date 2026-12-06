@@ -14,6 +14,8 @@ import type { GoalContribution } from '../../../core/api/api-types'
 import { HouseholdDirectory } from '../../../core/household/household-directory.store'
 import { MembersStore } from '../../../core/household/members.store'
 import { CLOCK } from '../../../core/platform/clock.token'
+import { hapticPulse } from '../../../core/platform/haptics'
+import { WINDOW } from '../../../core/platform/window.token'
 import { HOUSEHOLD_TIME_ZONE } from '../../../core/platform/time-zone.token'
 import { formatDay } from '../../../domain/dates'
 import {
@@ -45,6 +47,7 @@ import { ButtonComponent } from '../../../shared/ui/button/button.component'
 import { CardComponent } from '../../../shared/ui/card/card.component'
 import { openConfirmSheet } from '../../../shared/ui/confirm-sheet/confirm-sheet.component'
 import { EmptyStateComponent } from '../../../shared/ui/empty-state/empty-state.component'
+import { MascotComponent } from '../../../shared/ui/mascot/mascot.component'
 import { IconButtonComponent } from '../../../shared/ui/icon-button/icon-button.component'
 import { ProgressTrackComponent } from '../../../shared/ui/progress-track/progress-track.component'
 import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.component'
@@ -109,6 +112,7 @@ const YOU_KEY = 'owner.you'
     CardComponent,
     ChartFrameComponent,
     EmptyStateComponent,
+    MascotComponent,
     GoalContributionsComponent,
     GoalFormComponent,
     GoalStatComponent,
@@ -265,8 +269,8 @@ const YOU_KEY = 'owner.you'
 
               @if (atTarget()) {
                 <app-card data-testid="goal.atTarget" class="gap-3!">
-                  <h2 class="flex items-center gap-2 text-heading text-ink-1">
-                    <app-icon class="shrink-0" [name]="goodIcon" [class]="goodClass" />
+                  <app-mascot pose="celebrating" size="sm" [animate]="true" />
+                  <h2 class="text-heading text-ink-1">
                     {{ 'goals.detail.atTarget.title' | transloco }}
                   </h2>
                   <p class="text-body text-ink-2">
@@ -454,6 +458,7 @@ export default class GoalDetailPage {
   private readonly locale = inject(APP_LOCALE)
   private readonly timeZone = inject(HOUSEHOLD_TIME_ZONE)
   private readonly clock = inject(CLOCK)
+  private readonly window = inject(WINDOW)
 
   /** `/goals/:id`, bound by the router. */
   readonly id = input<string>()
@@ -577,6 +582,21 @@ export default class GoalDetailPage {
       if (id !== null) {
         untracked(() => this.store.open(id))
       }
+    })
+    // Reaching the target on this screen (a contribution, a lower target) is
+    // a celebrated moment: the haptic pulse, once. A goal opened already at
+    // its target shows Eme celebrating without it.
+    let seen: { id: number; atTarget: boolean } | null = null
+    effect(() => {
+      const id = this.detail()?.goal.id
+      if (id === undefined) {
+        return
+      }
+      const atTarget = this.atTarget()
+      if (seen?.id === id && !seen.atTarget && atTarget) {
+        hapticPulse(this.window)
+      }
+      seen = { id, atTarget }
     })
   }
 
