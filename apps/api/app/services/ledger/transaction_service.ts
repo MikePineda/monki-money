@@ -183,9 +183,18 @@ export default class TransactionService {
     transactionId: number,
     input: UpdateTransactionInput
   ) {
+    const splits = input.splits
+    if (splits !== undefined && input.categoryId !== undefined && input.categoryId !== null) {
+      throw new FieldError('categoryId', 'split')
+    }
+
     await db.transaction(async (trx) => {
       const transaction = await this.lockForWrite(household, actor, transactionId, trx)
-      if (transaction.payslipId !== null && touchesPayslipTotals(transaction, input)) {
+      if (
+        transaction.payslipId !== null &&
+        (splits !== undefined || touchesPayslipTotals(transaction, input))
+      ) {
+        // A payslip's lines are listed by category on the payslip: never split.
         throw new PayslipLineReadOnly()
       }
 
@@ -197,14 +206,27 @@ export default class TransactionService {
         if (transaction.isSplit) throw new FieldError('categoryId', 'split')
         await this.references.categories(household, [input.categoryId], 'categoryId')
       }
+      if (splits !== undefined) {
+        await this.references.categories(
+          household,
+          splits.map((line) => line.categoryId),
+          'splits'
+        )
+      }
       await this.references.payer(household, input.paidByUserId)
 
       const previousAmountCents = transaction.amountCents
       const kind: EntryKind = input.kind ?? (transaction.kind === 'income' ? 'income' : 'expense')
       const amountCents = signedAmount(kind, input.amountCents ?? previousAmountCents)
-      if (transaction.isSplit && Math.abs(amountCents) !== Math.abs(previousAmountCents)) {
+      if (
+        splits === undefined &&
+        transaction.isSplit &&
+        Math.abs(amountCents) !== Math.abs(previousAmountCents)
+      ) {
         throw new FieldError('amountCents', 'splitSum')
       }
+      // New lines are checked against the amount the row ends with (422 `splits`).
+      const lines = splits === undefined ? [] : this.splitLines(amountCents, splits)
 
       transaction.merge({
         ...definedOnly({
@@ -224,11 +246,22 @@ export default class TransactionService {
         amountCents,
         updatedByUserId: actor.id,
       })
-      // Categorizing is reviewing, unless the request says otherwise.
-      if (input.categoryId && input.needsReview === undefined) transaction.needsReview = false
+      // Categorizing (or splitting) is reviewing, unless the request says otherwise.
+      if ((input.categoryId || lines.length > 0) && input.needsReview === undefined) {
+        transaction.needsReview = false
+      }
+      if (lines.length > 0) {
+        transaction.merge({ isSplit: true, categoryId: null })
+      }
       await transaction.save()
 
-      if (transaction.isSplit) {
+      if (lines.length > 0) {
+        await TransactionSplit.query({ client: trx })
+          .where('transaction_id', transaction.id)
+          .delete()
+        await this.insertLines(household, transaction.id, lines, trx)
+        await this.syncLines(transaction, false, trx)
+      } else if (transaction.isSplit) {
         await this.syncLines(
           transaction,
           Math.sign(amountCents) !== Math.sign(previousAmountCents),

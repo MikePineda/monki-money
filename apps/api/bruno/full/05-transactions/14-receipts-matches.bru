@@ -1,0 +1,30 @@
+meta {
+  name: Match a receipt to the ledger
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/v1/receipts/matches?totalCents=4250&date={{today}}
+  body: none
+  auth: none
+}
+
+params:query {
+  totalCents: 4250
+  date: {{today}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data[0].id: eq {{expenseId}}
+}
+
+docs {
+  `receipts.matches`: `?totalCents=&date=` → `Transaction[]`, the expenses a
+  scanned receipt probably belongs to: exactly that total, dated within 3 days
+  of `date`, never a transfer leg, a payslip line, a split row or the
+  partner's private row; closest date first, at most 5. The scanner offers
+  them before saving a new row; applying the receipt is `transactions.update`
+  with `splits`.
+}

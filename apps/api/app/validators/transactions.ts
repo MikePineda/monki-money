@@ -92,6 +92,11 @@ export const updateTransactionValidator = vine.create({
   date: isoDate().optional(),
   amountCents: amount().optional(),
   categoryId: id().nullable().optional(),
+  /**
+   * New split lines (a scanned receipt applied to the row): replace any
+   * lines it had and must add up to its amount. Never with `categoryId`.
+   */
+  splits: vine.array(splitLine()).minLength(2).maxLength(50).optional(),
   payee: payee().optional(),
   description: description().optional(),
   paidByUserId: id().nullable().optional(),

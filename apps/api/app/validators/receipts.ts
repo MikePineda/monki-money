@@ -1,4 +1,5 @@
 import vine from '@vinejs/vine'
+import { amount, isoDate } from '#validators/rules'
 
 /**
  * `POST /receipts/scan`. Only the shape is checked here; whether the key
@@ -6,4 +7,10 @@ import vine from '@vinejs/vine'
  */
 export const scanReceiptValidator = vine.create({
   key: vine.string().trim().minLength(1).maxLength(200),
+})
+
+/** `GET /receipts/matches`: the receipt's total (cents, > 0) and date. */
+export const receiptMatchesValidator = vine.create({
+  totalCents: amount(),
+  date: isoDate(),
 })

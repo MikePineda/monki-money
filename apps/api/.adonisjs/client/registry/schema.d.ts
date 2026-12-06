@@ -1438,6 +1438,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/receipts_controller').default['scan']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'receipts.matches': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/receipts/matches'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/receipts').receiptMatchesValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/receipts_controller').default['matching']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/receipts_controller').default['matching']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/receipts_controller').default['matching']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'push.subscriptions.index': {
     methods: ["GET","HEAD"]
     pattern: '/api/v1/push/subscriptions'
