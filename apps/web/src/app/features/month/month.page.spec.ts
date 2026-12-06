@@ -398,6 +398,16 @@ describe('MonthPage', () => {
     expect(TestBed.inject(Router).url).toBe(`/month/${addMonths(NOW, -2)}`)
   })
 
+  it('test_the_strip_ends_at_the_current_month', async () => {
+    const { root } = await open('/month')
+
+    const months = [
+      ...root.querySelectorAll('[data-testid="month.picker"] button[data-month]'),
+    ].map((button) => button.getAttribute('data-month'))
+    expect(months.at(-1)).toBe(NOW)
+    expect(months.filter((month) => month !== null && month > NOW)).toEqual([])
+  })
+
   it('test_a_future_or_invalid_month_falls_back_to_the_current_one', async () => {
     const { loader } = await open(`/month/${addMonths(NOW, 3)}`)
 

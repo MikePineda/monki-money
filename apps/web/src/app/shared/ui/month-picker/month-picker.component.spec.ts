@@ -28,6 +28,21 @@ class Host {
   readonly selected = signal(ym('2026-01'))
 }
 
+/** The strip as the Month view uses it: no future months asked for. */
+@Component({
+  imports: [MonthPickerComponent],
+  template: `<app-month-picker
+    label="Month"
+    [current]="current"
+    [past]="2"
+    [(selected)]="selected"
+  />`,
+})
+class DefaultHost {
+  readonly current = ym('2026-01')
+  readonly selected = signal(ym('2026-01'))
+}
+
 /** The year grid sheet, rendered in the overlay outside the fixture. */
 function yearGrid(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-testid="monthPicker.yearGrid"]')
@@ -54,6 +69,17 @@ describe('MonthPickerComponent', () => {
     expect(await picker.getLabel()).toBe('Month')
     expect(await picker.getMonths()).toEqual(['Oct', 'Nov', 'Dec', 'Jan', 'Feb'])
     expect(await picker.getSelected()).toBe('Jan')
+  })
+
+  it('test_by_default_the_strip_ends_at_the_current_month', async () => {
+    TestBed.configureTestingModule({
+      imports: [i18nTesting()],
+      providers: [i18nTestingProviders(), { provide: APP_LOCALE, useValue: signal('en-AU') }],
+    })
+    const fixture = TestBed.createComponent(DefaultHost)
+    const picker = await TestbedHarnessEnvironment.loader(fixture).getHarness(MonthPickerHarness)
+
+    expect(await picker.getMonths()).toEqual(['Nov', 'Dec', 'Jan'])
   })
 
   it('test_future_months_cannot_be_selected', async () => {
