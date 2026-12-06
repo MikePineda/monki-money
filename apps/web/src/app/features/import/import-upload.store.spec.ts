@@ -119,19 +119,34 @@ describe('ImportUploadStore', () => {
     await store.pick(csv())
 
     store.choose('123456789', 1)
-    store.choose('987654321', 'new')
-    const next = await store.applyMapping((number) => `NAB ${number.slice(-4)}`)
+    store.choose('987654321', 'newSavings')
+    const next = await store.applyMapping((number, kind) => `NAB ${kind} ${number.slice(-4)}`)
 
     expect(accounts.update).toHaveBeenCalledWith(1, { externalAccountNumber: '123456789' })
     expect(accounts.create).toHaveBeenCalledWith({
-      name: 'NAB 4321',
-      kind: 'transaction',
+      name: 'NAB savings 4321',
+      kind: 'savings',
       institution: 'NAB',
       externalAccountNumber: '987654321',
     })
     expect(directory.load).toHaveBeenCalledWith(true)
     expect(api.upload).toHaveBeenCalledTimes(2)
     expect(next).toEqual({ next: 'review', batchId: 7 })
+  })
+
+  it('test_a_new_everyday_account_is_created_only_when_chosen_as_everyday', async () => {
+    const store = setup({ kind: 'unknownAccounts', accountNumbers: ['123456789'] })
+    await store.pick(csv())
+
+    store.choose('123456789', 'newEveryday')
+    await store.applyMapping((number, kind) => `NAB ${kind} ${number.slice(-4)}`)
+
+    expect(accounts.create).toHaveBeenCalledWith({
+      name: 'NAB transaction 6789',
+      kind: 'transaction',
+      institution: 'NAB',
+      externalAccountNumber: '123456789',
+    })
   })
 
   it('test_a_mapping_the_api_refuses_shows_its_message', async () => {

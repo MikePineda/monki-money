@@ -52,8 +52,10 @@
     "body": "Estos números de cuenta son nuevos aquí. Elige la cuenta a la que pertenece cada uno; se recordará para la próxima vez.",
     "number": "Cuenta {number}",
     "choose": "Elegir cuenta",
-    "newAccount": "Cuenta nueva",
-    "newAccountName": "Cuenta NAB {number}",
+    "newEveryday": "Cuenta de día a día nueva",
+    "newSavings": "Cuenta de ahorro nueva",
+    "newEverydayName": "NAB día a día {number}",
+    "newSavingsName": "NAB ahorro {number}",
     "continue": "Continuar importación"
   },
   "review": {

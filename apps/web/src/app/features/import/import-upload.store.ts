@@ -45,7 +45,24 @@ export type UploadStep =
   | { step: 'nothingNew' }
 
 /** An unknown account number goes to an existing account, or to a new one. */
-export type MappingChoice = number | 'new'
+export type MappingChoice = number | NewAccountChoice
+
+/**
+ * A new account for a bank number, with the kind a person said: never a
+ * silent everyday default (a savings export filed as everyday lets the
+ * everyday account's rules file its rows).
+ */
+export type NewAccountChoice = 'newEveryday' | 'newSavings'
+
+/** The account kind each "new account" choice creates. */
+export const NEW_ACCOUNT_KINDS = {
+  newEveryday: 'transaction',
+  newSavings: 'savings',
+} as const satisfies Record<NewAccountChoice, string>
+
+export function isNewAccountChoice(choice: MappingChoice | null): choice is NewAccountChoice {
+  return choice === 'newEveryday' || choice === 'newSavings'
+}
 
 /**
  * State of the upload screen `/import`. Picking a file checks it on the
@@ -135,10 +152,14 @@ export class ImportUploadStore {
 
   /**
    * Saves the mapping (the bank number on the chosen accounts, or new
-   * accounts named by `newAccountName`) and uploads the same file again.
+   * accounts of the chosen kind named by `newAccountName`) and uploads the
+   * same file again.
    */
   async applyMapping(
-    newAccountName: (accountNumber: string) => string
+    newAccountName: (
+      accountNumber: string,
+      kind: (typeof NEW_ACCOUNT_KINDS)[NewAccountChoice]
+    ) => string
   ): Promise<StagedNext | null> {
     if (!this.mappingComplete() || this.mappingBusy()) {
       return null
@@ -147,10 +168,11 @@ export class ImportUploadStore {
     this.problem.set(null)
     try {
       for (const [accountNumber, choice] of Object.entries(this.mapping())) {
-        if (choice === 'new') {
+        if (isNewAccountChoice(choice)) {
+          const kind = NEW_ACCOUNT_KINDS[choice]
           await this.accountsApi.create({
-            name: newAccountName(accountNumber),
-            kind: 'transaction',
+            name: newAccountName(accountNumber, kind),
+            kind,
             institution: 'NAB',
             externalAccountNumber: accountNumber,
           })

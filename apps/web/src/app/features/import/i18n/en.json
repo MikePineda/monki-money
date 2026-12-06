@@ -52,8 +52,10 @@
     "body": "These bank account numbers are new here. Choose the account each one belongs to; it is remembered for next time.",
     "number": "Account {number}",
     "choose": "Choose account",
-    "newAccount": "New account",
-    "newAccountName": "NAB account {number}",
+    "newEveryday": "New everyday account",
+    "newSavings": "New savings account",
+    "newEverydayName": "NAB everyday {number}",
+    "newSavingsName": "NAB savings {number}",
     "continue": "Continue import"
   },
   "review": {
