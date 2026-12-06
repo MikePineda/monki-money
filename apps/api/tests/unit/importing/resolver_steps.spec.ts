@@ -219,6 +219,7 @@ test.group('Importing / resolver', () => {
       amountCents: 75000,
       details: 'ONLINE A1000000001 Bills',
       descriptionNormalized: 'Bills',
+      transferReference: 'A1000000001',
     }
     const parked = candidate({
       id: 88,
@@ -228,6 +229,7 @@ test.group('Importing / resolver', () => {
       payee: null,
       transferLeg: true,
       parkedInAccountId: SAVINGS,
+      provenReference: 'A1000000001',
     })
 
     const [claimed] = await resolve([credit], context({ candidates: [parked] }))
@@ -235,9 +237,16 @@ test.group('Importing / resolver', () => {
     assert.equal(claimed.resolution, 'auto_matched')
     assert.equal(claimed.matchTransactionId, 88)
     assert.include(claimed.reasons, 'transfer_filed_elsewhere')
-    const [twin] = await resolve([credit], context({ candidates: [parked, { ...parked, id: 89 }] }))
+    // Nothing proves it: a person picks, with the reason.
+    const unproven = { ...parked, provenReference: null }
+    const [asked] = await resolve([credit], context({ candidates: [unproven] }))
+    assert.equal(asked.resolution, 'needs_confirmation')
+    assert.includeMembers(asked.reasons, ['possible_match', 'transfer_filed_elsewhere'])
+    const [twin] = await resolve(
+      [credit],
+      context({ candidates: [unproven, { ...unproven, id: 89 }] })
+    )
     assert.equal(twin.resolution, 'needs_confirmation')
-    assert.includeMembers(twin.reasons, ['possible_match', 'transfer_filed_elsewhere'])
   })
 
   test('test_manual_entry_is_auto_matched_and_gets_no_suggestion', async ({ assert }) => {
@@ -285,6 +294,63 @@ test.group('Importing / resolver', () => {
       matchTransactionId: 42,
       upgradesPendingTransaction: true,
     })
+  })
+
+  test('test_a_learned_rule_never_silently_files_a_savings_credit_as_a_transfer', async ({
+    assert,
+  }) => {
+    // `bills` was learned on the everyday account's memo and names savings
+    // account 2; savings account 5 shows a `Bills` credit whose everyday
+    // debit is not in the ledger yet.
+    const S2 = 5
+    const accounts = [
+      householdAccount({ id: EVERYDAY, kind: 'transaction' }),
+      householdAccount({ id: SAVINGS }),
+      householdAccount({ id: S2 }),
+    ]
+    const learned = merchantRule({
+      id: 9,
+      pattern: 'bills',
+      categoryId: null,
+      transferAccountId: SAVINGS,
+      createdBy: 'system',
+    })
+    const credit = stagedRow({
+      accountId: S2,
+      amountCents: 13750,
+      date: '2026-10-20',
+      bankDate: '2026-10-20',
+      details: 'ONLINE A3000002010 Bills',
+      descriptionNormalized: 'Bills',
+      merchantKey: 'bills',
+      merchantFullKey: 'bills',
+      nabCategory: 'Internal transfers',
+      nabMerchant: null,
+      cardSuffix: null,
+    })
+
+    const [asked] = await resolve([credit], context({ accounts, rules: [learned] }))
+
+    assert.equal(asked.resolution, 'needs_confirmation')
+    assert.equal(asked.transfer?.counterpartAccountId, SAVINGS, 'proposed, not decided')
+    assert.isTrue(asked.needsReview)
+    assert.include(asked.reasons, 'transfer_rule_unproven')
+    // The leg it names is there: the bank proves it, a transfer as before.
+    const leg = transferLeg({ accountId: SAVINGS, amountCents: -13750, date: '2026-10-20' })
+    const [proven] = await resolve(
+      [credit],
+      context({ accounts, rules: [learned], transferLegs: [leg] })
+    )
+    assert.equal(proven.resolution, 'transfer_leg')
+    // A rule a person typed, or the everyday side, keeps filing it.
+    const [typed] = await resolve(
+      [credit],
+      context({ accounts, rules: [{ ...learned, createdBy: 'user' }] })
+    )
+    assert.equal(typed.resolution, 'transfer_leg')
+    const debit = { ...credit, accountId: EVERYDAY, amountCents: -13750 }
+    const [everyday] = await resolve([debit], context({ accounts, rules: [learned] }))
+    assert.equal(everyday.resolution, 'transfer_leg')
   })
 
   test('test_rule_payer_overrides_the_card_payer', async ({ assert }) => {

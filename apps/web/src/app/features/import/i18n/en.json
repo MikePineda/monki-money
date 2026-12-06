@@ -192,6 +192,7 @@
     "transfer_destination_unknown": "It looks like a transfer, but the other account is unknown.",
     "transfer_destination_guessed": "The other account is a guess: it is the only one it could be. Check it.",
     "transfer_filed_elsewhere": "This transfer was filed under another account: confirming moves it to this one.",
+    "transfer_rule_unproven": "A rule learned from another account’s memo proposes the other account, but no movement there proves it yet. Check it.",
     "category_needs_review": "The category is a guess.",
     "future_date": "It is dated in the future.",
     "zero_amount": "Its amount is $0.00.",

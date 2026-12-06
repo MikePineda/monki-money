@@ -4,8 +4,14 @@ import {
   suggestionInputFor,
 } from '#domain/importing/suggesters/category_suggester'
 import { detectTransfer } from '#domain/importing/transfer_detector'
-import { knownLinkedHolderKeys } from '#domain/importing/linked_accounts'
-import type { ResolvedRow, ResolverContext, StagedRow, TransferLeg } from '#domain/importing/types'
+import { knownLinkedHolderKeys, sameInstitution } from '#domain/importing/linked_accounts'
+import type {
+  ResolvedRow,
+  ResolverContext,
+  StagedRow,
+  TransferDetection,
+  TransferLeg,
+} from '#domain/importing/types'
 
 /**
  * Chain of responsibility over plain objects that decides what each staged
@@ -83,7 +89,11 @@ export class ZeroAmountStep implements ResolverStep {
  * it (among the holder's known accounts, when it has several). Holders
  * NAB's own memo names anywhere in the batch count as known, so a memo
  * typed in capitals still ends at the holder. A guessed account (the only
- * possible one) is flagged for review and never auto-confirmed.
+ * possible one) is flagged for review and never auto-confirmed. On a
+ * savings account, a rule nobody typed that names another account of the
+ * same bank, with no movement there to prove it, only proposes that
+ * account (`transfer_rule_unproven`): it was learned on the other side's
+ * memo, and a phantom leg would land in the wrong account.
  * Each opposite leg is claimed by one row only.
  */
 export class TransferStep implements ResolverStep {
@@ -108,6 +118,15 @@ export class TransferStep implements ResolverStep {
       if (!transfer) return resolved
       if (transfer.oppositeLeg) claimed.add(transfer.oppositeLeg)
 
+      if (unprovenRuleOnSavings(resolved.row, transfer, context)) {
+        return {
+          ...resolved,
+          transfer,
+          resolution: 'needs_confirmation',
+          needsReview: true,
+          reasons: [...resolved.reasons, 'transfer_rule_unproven'],
+        }
+      }
       const known = transfer.counterpartAccountId !== null
       const reason = !known
         ? 'transfer_destination_unknown'
@@ -123,6 +142,27 @@ export class TransferStep implements ResolverStep {
       }
     })
   }
+}
+
+/**
+ * A learned (or bank default) rule proposed the other account of a row of
+ * a savings account, that account is at the same bank, and no movement
+ * there proves the transfer.
+ */
+function unprovenRuleOnSavings(
+  row: StagedRow,
+  transfer: TransferDetection,
+  context: ResolverContext
+): boolean {
+  if (transfer.signal !== 'rule' || transfer.oppositeLeg !== null) return false
+  if (transfer.counterpartAccountId === null) return false
+  const rule = context.rules.find((candidate) => candidate.id === transfer.ruleId)
+  if (!rule || rule.createdBy === 'user') return false
+  const own = context.accounts.find((account) => account.id === row.accountId)
+  return (
+    own?.kind === 'savings' &&
+    sameInstitution(context.accounts, row.accountId, transfer.counterpartAccountId)
+  )
 }
 
 /**

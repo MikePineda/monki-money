@@ -48,7 +48,7 @@ function isIncoming(row: { amountCents: number }): boolean {
  * t(import.reason.possible_match, import.reason.transfer_destination_unknown)
  * t(import.reason.category_needs_review, import.reason.future_date, import.reason.zero_amount)
  * t(import.reason.duplicate_hash, import.reason.transfer_destination_guessed, import.triage.accept)
- * t(import.reason.transfer_filed_elsewhere)
+ * t(import.reason.transfer_filed_elsewhere, import.reason.transfer_rule_unproven)
  * t(import.triage.acceptTransfer, import.triage.acceptTransferFrom, import.triage.transferFromTitle)
  * t(import.row.transferUnknown, import.row.transferFromUnknown)
  * t(import.triage.candidatesTo, import.triage.candidatesFrom)

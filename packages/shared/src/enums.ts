@@ -105,6 +105,9 @@ export type ImportDecision = (typeof IMPORT_DECISIONS)[number]
  * `transfer_filed_elsewhere`: the bank row is this account's side of a
  * transfer the app had filed under another account of the same bank (a
  * leg with no bank row of its own); confirming moves that leg here.
+ * `transfer_rule_unproven`: a rule learned on another account's memo names
+ * the other account of a savings row, but no movement there proves it; a
+ * person decides before any transfer exists.
  */
 export const IMPORT_ROW_REASONS = [
   'duplicate_hash',
@@ -114,6 +117,7 @@ export const IMPORT_ROW_REASONS = [
   'transfer_destination_unknown',
   'transfer_destination_guessed',
   'transfer_filed_elsewhere',
+  'transfer_rule_unproven',
   'category_needs_review',
 ] as const
 export type ImportRowReason = (typeof IMPORT_ROW_REASONS)[number]
