@@ -240,6 +240,8 @@ export interface ResolvedRow {
   resolution: Resolution
   matchTransactionId: number | null
   matchScore: number | null
+  /** The other eligible candidates of a match a person confirms (best first). */
+  matchAlternativeIds?: number[]
   upgradesPendingTransaction: boolean
   transfer: TransferDetection | null
   suggestion: Suggestion | null

@@ -287,7 +287,7 @@ export class ImportBatchSchema extends BaseModel {
 }
 
 export class ImportRowSchema extends BaseModel {
-  static $columns = ['accountId', 'amountCents', 'balanceCents', 'bankDate', 'cardSuffix', 'confirmedAt', 'createdAt', 'date', 'decidedAt', 'decidedByUserId', 'decision', 'descriptionNormalized', 'descriptionRaw', 'externalHash', 'householdId', 'id', 'importBatchId', 'isFutureDated', 'isPending', 'matchScore', 'matchTransactionId', 'merchantFullKey', 'merchantKey', 'nabCategory', 'nabMerchant', 'needsReview', 'occurrence', 'processedOn', 'proposedResolution', 'raw', 'reasons', 'resolution', 'rowIndex', 'suggestedCategoryId', 'suggestedPaidByUserId', 'suggestedPayee', 'suggestedTransferAccountId', 'suggestionConfidence', 'suggestionNeedsReview', 'suggestionRuleId', 'suggestionSource', 'transactionId', 'transactionType', 'transferCandidateAccountIds', 'transferLegHash', 'transferLegTransactionId', 'transferRuleId', 'transferSignal', 'updatedAt', 'upgradesPending'] as const
+  static $columns = ['accountId', 'amountCents', 'balanceCents', 'bankDate', 'cardSuffix', 'confirmedAt', 'createdAt', 'date', 'decidedAt', 'decidedByUserId', 'decision', 'descriptionNormalized', 'descriptionRaw', 'externalHash', 'householdId', 'id', 'importBatchId', 'isFutureDated', 'isPending', 'matchAlternativeIds', 'matchScore', 'matchTransactionId', 'merchantFullKey', 'merchantKey', 'nabCategory', 'nabMerchant', 'needsReview', 'occurrence', 'processedOn', 'proposedResolution', 'raw', 'reasons', 'resolution', 'rowIndex', 'suggestedCategoryId', 'suggestedPaidByUserId', 'suggestedPayee', 'suggestedTransferAccountId', 'suggestionConfidence', 'suggestionNeedsReview', 'suggestionRuleId', 'suggestionSource', 'transactionId', 'transactionType', 'transferCandidateAccountIds', 'transferLegHash', 'transferLegTransactionId', 'transferRuleId', 'transferSignal', 'updatedAt', 'upgradesPending'] as const
   $columns = ImportRowSchema.$columns
   @column()
   declare accountId: number
@@ -327,6 +327,8 @@ export class ImportRowSchema extends BaseModel {
   declare isFutureDated: boolean
   @column()
   declare isPending: boolean
+  @jsonColumn()
+  declare matchAlternativeIds: number[]
   @column()
   declare matchScore: number | null
   @column()

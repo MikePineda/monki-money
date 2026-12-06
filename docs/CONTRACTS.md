@@ -483,8 +483,12 @@ proposedResolution (the importer's resolution, which a decision never moves;
 null for a row staged before it was kept and decided since), needsReview, reasons[], match: { transactionId, score, upgradesPending,
 transaction: { date, amountCents, payee, source, status, accountId (where it
 is filed: another account's for a claimed leg) }, provenSide: { accountId,
-date, description (null when private to the partner) } | null (a transfer
-leg's other side as its own bank showed it) } | null,
+date, description, isPrivate } | null (a transfer leg's other side as its own
+bank showed it; when that leg is private to the partner, `isPrivate: true`and
+accountId, date and description are all null), alternatives: [{ transactionId,
+transaction, provenSide }] (the other eligible candidates of a match a person
+confirms, best first, at most 4, each with its own other side;`[]` otherwise
+and for rows staged before 2026-12) } | null,
 suggestion: { source (rule|nab_map|llm|none), categoryId, confidence,
 needsReview, ruleId, payee } | null, transfer: { signal
 (rule|bank_category|linked_account_memo), accountId, legTransactionId, ruleId,

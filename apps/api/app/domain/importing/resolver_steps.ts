@@ -1,4 +1,5 @@
 import { assignMatches } from '#domain/importing/match_assignment'
+import { matchRow } from '#domain/importing/matcher'
 import {
   type CategorySuggester,
   suggestionInputFor,
@@ -6,6 +7,7 @@ import {
 import { detectTransfer } from '#domain/importing/transfer_detector'
 import { knownLinkedHolderKeys, sameInstitution } from '#domain/importing/linked_accounts'
 import type {
+  MatchResult,
   ResolvedRow,
   ResolverContext,
   StagedRow,
@@ -30,6 +32,9 @@ export interface ResolverStep {
     context: ResolverContext
   ): Promise<ResolvedRow[]> | ResolvedRow[]
 }
+
+/** How many other candidates a match a person confirms keeps for the review sheet. */
+const MAX_MATCH_ALTERNATIVES = 4
 
 /** Starting point: a new row, flagged for review when dated in the future. */
 export function draftFor(row: StagedRow): ResolvedRow {
@@ -213,12 +218,26 @@ export class MatchStep implements ResolverStep {
         resolution: auto ? 'auto_matched' : 'needs_confirmation',
         matchTransactionId: result.transactionId,
         matchScore: result.score,
+        // A person chooses: the other candidates, each shown with its own other side.
+        matchAlternativeIds: auto ? [] : alternativesOf(resolved.row, result, context),
         upgradesPendingTransaction: result.upgradesPending,
         reasons: parked ? [...reasons, 'transfer_filed_elsewhere'] : reasons,
       }
     })
     return next
   }
+}
+
+/**
+ * Every other candidate eligible for `row` (best first), including those
+ * the batch gave to another row: two equal transfers on one day each
+ * propose one leg, and a person may swap them.
+ */
+function alternativesOf(row: StagedRow, result: MatchResult, context: ResolverContext): number[] {
+  return matchRow(row, context.candidates)
+    .candidates.map((candidate) => candidate.transactionId)
+    .filter((id) => id !== result.transactionId)
+    .slice(0, MAX_MATCH_ALTERNATIVES)
 }
 
 /**

@@ -553,6 +553,7 @@ test.group(
         accountId: home.everyday.id,
         date: SEPT_HOLIDAY.date,
         description: details(SEPT_HOLIDAY),
+        isPrivate: false,
       })
       assert.equal(
         await countOf(Transfer.query().where('household_id', home.household.id)),
@@ -714,6 +715,64 @@ test.group(
       }
       await parked.refresh()
       assert.equal(parked.accountId, home.savings.id, 'nothing applied')
+    })
+
+    test('test_each_candidate_shows_its_own_other_side_and_a_private_one_shows_nothing', async ({
+      client,
+      assert,
+    }) => {
+      const home = await production(client, assert)
+      const s2 = await newSavingsAccount(client, home.owner, 'Bills saver')
+      const twins = TRANSFERS.filter((transfer) => transfer.date === '2026-04-20')
+      const legs = await parkedLeg(home, twins[0])
+      assert.lengthOf(legs, 2)
+      const debitOf = (leg: Transaction) =>
+        Transaction.query()
+          .where('transfer_id', leg.transferId!)
+          .whereNot('id', leg.id)
+          .firstOrFail()
+      const debits = await Promise.all(legs.map(debitOf))
+      // The bank's copies without the reference: nothing tells the twins apart.
+      const { batch, rows } = await stageLines(client, home, s2, [
+        savingsLine('s2', '2026-04-20', 12_000, 'INTERNET TRANSFER Bills', 12_000),
+        savingsLine('s2', '2026-04-20', 12_000, 'INTERNET TRANSFER Bills', 24_000),
+      ])
+
+      for (const row of rows) {
+        assert.include(row, { resolution: 'needs_confirmation' })
+        const offered = [row.match, ...row.match.alternatives]
+        assert.sameMembers(
+          offered.map((option: any) => option.transactionId),
+          legs.map((leg) => leg.id)
+        )
+        for (const option of offered) {
+          const index = legs.findIndex((leg) => leg.id === option.transactionId)
+          assert.deepEqual(option.provenSide, {
+            accountId: home.everyday.id,
+            date: '2026-04-20',
+            description: debits[index].rawDescription,
+            isPrivate: false,
+          })
+          assert.include(option.transaction, { amountCents: 12_000, accountId: home.savings.id })
+        }
+      }
+
+      // The other member's private debit: its side shows that it is private, nothing else.
+      await Transaction.query()
+        .whereIn(
+          'id',
+          debits.map((debit) => debit.id)
+        )
+        .update({ is_private: true, paid_by_user_id: home.member.id })
+      const [again] = await showRows(client, home.owner, batch.id)
+      for (const option of [again.match, ...again.match.alternatives]) {
+        assert.deepEqual(option.provenSide, {
+          accountId: null,
+          date: null,
+          description: null,
+          isPrivate: true,
+        })
+      }
     })
 
     test('test_private_inactive_other_bank_and_payslip_legs_are_never_offered', async ({

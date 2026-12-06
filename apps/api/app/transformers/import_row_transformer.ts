@@ -1,4 +1,5 @@
 import type ImportRow from '#models/import_row'
+import type Transaction from '#models/transaction'
 import { isHiddenFrom, type PrivacyViewer } from '#domain/ledger/privacy'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 import { isoTimestamp } from '#domain/time/iso_timestamp'
@@ -58,17 +59,14 @@ export default class ImportRowTransformer extends BaseTransformer<ImportRow> {
               transactionId: row.matchTransactionId,
               score: row.matchScore,
               upgradesPending: row.upgradesPending,
-              transaction: matched
-                ? {
-                    date: matched.date,
-                    amountCents: matched.amountCents,
-                    payee: isHiddenFrom(matched, this.viewer) ? null : matched.payee,
-                    source: matched.source,
-                    status: matched.status,
-                    accountId: matched.accountId,
-                  }
-                : null,
-              provenSide: provenSideOf(row, this.viewer),
+              transaction: matched ? this.matchedTransaction(matched) : null,
+              provenSide: provenSideOf(row.$extras['provenSide'], this.viewer),
+              // When a person chooses: the other candidates, each with its own other side.
+              alternatives: alternativesOf(row).map((alternative) => ({
+                transactionId: alternative.transaction.id,
+                transaction: this.matchedTransaction(alternative.transaction),
+                provenSide: provenSideOf(alternative.provenSide, this.viewer),
+              })),
             },
       suggestion:
         row.suggestionSource === null || masked
@@ -99,21 +97,39 @@ export default class ImportRowTransformer extends BaseTransformer<ImportRow> {
       confirmedAt: isoTimestamp(row.confirmedAt),
     }
   }
+
+  /** What the sheet shows of a candidate ledger row (the payee hidden when private to the partner). */
+  protected matchedTransaction(transaction: Transaction) {
+    return {
+      date: transaction.date,
+      amountCents: transaction.amountCents,
+      payee: isHiddenFrom(transaction, this.viewer) ? null : transaction.payee,
+      source: transaction.source,
+      status: transaction.status,
+      accountId: transaction.accountId,
+    }
+  }
 }
 
 /**
  * A matched transfer leg's other side, as its own bank showed it (account,
- * date, memo), so a person can tell which transfer a leg is. Its bank text
- * is hidden when that leg is the partner's private transaction.
+ * date, memo), so a person can tell which transfer a leg is. When that
+ * other leg is the partner's private transaction, nothing of it shows:
+ * only that it is private.
  */
-function provenSideOf(row: ImportRow, viewer: PrivacyViewer) {
-  const side = row.$extras['provenSide'] as ProvenSide | null | undefined
+function provenSideOf(side: ProvenSide | null | undefined, viewer: PrivacyViewer) {
   if (!side) return null
-  return {
-    accountId: side.accountId,
-    date: side.date,
-    description: isHiddenFrom(side, viewer) ? null : side.details,
+  if (isHiddenFrom(side, viewer)) {
+    return { accountId: null, date: null, description: null, isPrivate: true }
   }
+  return { accountId: side.accountId, date: side.date, description: side.details, isPrivate: false }
+}
+
+/** `$extras.matchAlternatives` (`ParkedLegs.attachProvenSides`), empty when not loaded. */
+function alternativesOf(
+  row: ImportRow
+): Array<{ transaction: Transaction; provenSide: ProvenSide | null }> {
+  return row.$extras['matchAlternatives'] ?? []
 }
 
 /** The accounts a row's linked holder is known in, when there are several (else nothing). */

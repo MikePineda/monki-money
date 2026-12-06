@@ -207,16 +207,34 @@ export default class ParkedLegs {
   /**
    * Puts on each row matched to a transfer leg (`matchTransaction`
    * preloaded) the leg's proven side, as `$extras.provenSide`, so the
-   * review screen shows the other account, date and memo a person chooses by.
+   * review screen shows the other account, date and memo a person chooses
+   * by. The row's other candidates (`match_alternative_ids`) come as
+   * `$extras.matchAlternatives` (household-scoped, in the stored order),
+   * each with its own proven side.
    */
   async attachProvenSides(household: HouseholdRef, rows: readonly ImportRow[]): Promise<void> {
-    const legIds = rows.flatMap((row) =>
-      row.matchTransaction?.kind === 'transfer' ? [row.matchTransaction.id] : []
-    )
+    const alternativeIds = [...new Set(rows.flatMap((row) => row.matchAlternativeIds ?? []))]
+    const alternatives =
+      alternativeIds.length === 0
+        ? []
+        : await Transaction.query()
+            .where('household_id', householdIdOf(household))
+            .whereIn('id', alternativeIds)
+    const byId = new Map(alternatives.map((transaction) => [transaction.id, transaction]))
+    const legIds = [
+      ...rows.flatMap((row) =>
+        row.matchTransaction?.kind === 'transfer' ? [row.matchTransaction.id] : []
+      ),
+      ...alternatives.filter((leg) => leg.kind === 'transfer').map((leg) => leg.id),
+    ]
     const sides = await this.provenSides(household, legIds)
     for (const row of rows) {
       const leg = row.matchTransaction
       row.$extras['provenSide'] = leg ? (sides.get(leg.id) ?? null) : null
+      row.$extras['matchAlternatives'] = (row.matchAlternativeIds ?? []).flatMap((id) => {
+        const transaction = byId.get(id)
+        return transaction ? [{ transaction, provenSide: sides.get(id) ?? null }] : []
+      })
     }
   }
 }

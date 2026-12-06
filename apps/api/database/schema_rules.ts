@@ -119,6 +119,7 @@ export default {
         raw: json('Record<string, string>'),
         reasons: json('string[]'),
         transfer_candidate_account_ids: json('number[]'),
+        match_alternative_ids: json('number[]'),
         decision: {
           tsType: 'ImportRowDecision',
           imports: [

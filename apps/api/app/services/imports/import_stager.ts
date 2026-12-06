@@ -412,6 +412,7 @@ function rowValues(
       ? (existing.get(row.externalHash) ?? null)
       : resolved.matchTransactionId,
     match_score: resolved.matchScore,
+    match_alternative_ids: JSON.stringify(duplicate ? [] : (resolved.matchAlternativeIds ?? [])),
     upgrades_pending: resolved.upgradesPendingTransaction,
     suggested_category_id: suggestion?.categoryId ?? null,
     suggestion_source: suggestion?.source ?? null,
