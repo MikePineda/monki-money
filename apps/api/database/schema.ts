@@ -224,7 +224,7 @@ export class HouseholdSchema extends BaseModel {
 }
 
 export class ImportBatchSchema extends BaseModel {
-  static $columns = ['accountId', 'classifyFinishedAt', 'classifyStartedAt', 'completedAt', 'computedBalanceCents', 'confirmationCount', 'createdAt', 'dateFrom', 'dateTo', 'duplicateCount', 'expectedBalanceCents', 'fileHash', 'fileName', 'filePath', 'householdId', 'id', 'ignoredCount', 'matchedCount', 'newCount', 'openingBalanceCents', 'rowCount', 'source', 'status', 'supersededCount', 'transferCount', 'updatedAt', 'uploadedByUserId'] as const
+  static $columns = ['accountId', 'classifyFinishedAt', 'classifyStartedAt', 'completedAt', 'computedBalanceCents', 'confirmationCount', 'createdAt', 'dateFrom', 'dateTo', 'duplicateCount', 'expectedBalanceCents', 'fileHash', 'fileName', 'filePath', 'householdId', 'id', 'ignoredCount', 'matchedCount', 'newCount', 'openingBalanceCents', 'parkedLegCount', 'retargetedRuleCount', 'rowCount', 'source', 'status', 'supersededCount', 'transferCount', 'updatedAt', 'uploadedByUserId'] as const
   $columns = ImportBatchSchema.$columns
   @column()
   declare accountId: number
@@ -266,6 +266,10 @@ export class ImportBatchSchema extends BaseModel {
   declare newCount: number
   @column()
   declare openingBalanceCents: number | null
+  @column()
+  declare parkedLegCount: number | null
+  @column()
+  declare retargetedRuleCount: number
   @column()
   declare rowCount: number
   @column()

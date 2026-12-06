@@ -263,10 +263,18 @@ test.group('Imports: savings exports beside transfers that will never be exporte
       const done = await confirm(client, home.owner, batch.id)
 
       done.assertStatus(200)
+      // Only `Bills` had a rule (a person's), and only B's legs carry it.
+      const retargetedRuleCount = target === 'b' ? 1 : 0
       assert.deepInclude(done.body().data.reconciliation, {
         expectedBalanceCents: SAVINGS[target].balanceOn(SAVINGS_EXPORT.to),
         computedBalanceCents: SAVINGS[target].balanceOn(SAVINGS_EXPORT.to),
         balanced: true,
+        retargetedRuleCount,
+      })
+      const reloaded = await client.get(`/api/v1/imports/${batch.id}`).actingAs(home.owner)
+      assert.deepInclude(reloaded.body().data.reconciliation, {
+        balanced: true,
+        retargetedRuleCount,
       })
     }
 
@@ -395,4 +403,97 @@ test.group('Imports: savings exports beside transfers that will never be exporte
       }
       assert.isTrue(batch.reconciliation.balanced)
     })
+  test('test_a_proven_claim_keeps_a_rule_whose_memo_also_names_a_never_exported_account', async ({
+    client,
+    assert,
+  }) => {
+    // Both members type `Emergency`: two transfers to A, two to the other
+    // member's never-exported saver. A person filed all four under savings.
+    const shared = [
+      { date: '2026-02-12', cents: 10_000, ref: 'D0000000001', mine: true },
+      { date: '2026-03-12', cents: 10_500, ref: 'D0000000002', mine: true },
+      { date: '2026-02-14', cents: 6_000, ref: 'D0000000003', mine: false },
+      { date: '2026-03-14', cents: 6_500, ref: 'D0000000004', mine: false },
+    ]
+    const memo = (transfer: (typeof shared)[number]) => `ONLINE ${transfer.ref} Emergency`
+    const everyday = new BankHistory(EVERYDAY_NUMBER, 100_000, [
+      {
+        date: '2026-02-01',
+        amountCents: 450_000,
+        type: 'INTER-BANK CREDIT',
+        details: 'ACME PAYROLL Acme Widgets Pt CARDHOLDER TWO',
+        category: 'Income',
+      },
+      ...shared.map((transfer) => ({
+        date: transfer.date,
+        amountCents: -transfer.cents,
+        type: 'TRANSFER DEBIT',
+        details: memo(transfer),
+        category: 'Internal transfers',
+      })),
+    ])
+    const saverA = new BankHistory(
+      NUMBERS.a,
+      250_000,
+      shared
+        .filter((transfer) => transfer.mine)
+        .map((transfer) => ({
+          date: transfer.date,
+          amountCents: transfer.cents,
+          type: 'TRANSFER CREDIT',
+          details: memo(transfer),
+          category: 'Internal transfers',
+        }))
+    )
+    const home = await nabHousehold()
+    const first = await uploadCsv(client, home.owner, everyday.export('2026-02-01', '2026-03-31'))
+    first.assertStatus(201)
+    const firstBatch = first.body().data[0]
+    const firstRows = await showRows(client, home.owner, firstBatch.id)
+    const taught = await confirm(
+      client,
+      home.owner,
+      firstBatch.id,
+      firstRows
+        .filter((row) => row.description.endsWith('Emergency'))
+        .map((row) => ({
+          rowId: row.id,
+          resolution: 'transfer_leg',
+          transferAccountId: home.savings.id,
+        }))
+    )
+    taught.assertStatus(200)
+    const rule = await MerchantRule.query()
+      .where('household_id', home.household.id)
+      .where('match_type', 'merchant')
+      .where('pattern', 'emergency')
+      .firstOrFail()
+    assert.equal(rule.transferAccountId, home.savings.id)
+    const created = await client
+      .post('/api/v1/accounts')
+      .json({ name: 'Saver a', kind: 'savings', institution: 'NAB' })
+      .actingAs(home.owner)
+    created.assertStatus(201)
+
+    const upload = await uploadCsv(client, home.owner, saverA.export('2026-02-01', '2026-03-31'), {
+      accountId: created.body().data.id,
+    })
+    upload.assertStatus(201)
+    const batch = upload.body().data[0]
+    const rows = await showRows(client, home.owner, batch.id)
+    assert.isTrue(
+      rows.every((row) => row.resolution === 'auto_matched'),
+      'proven by reference'
+    )
+    const done = await confirm(client, home.owner, batch.id)
+
+    done.assertStatus(200)
+    assert.include(done.body().data.reconciliation, { balanced: true, retargetedRuleCount: 0 })
+    await rule.refresh()
+    assert.equal(
+      rule.transferAccountId,
+      home.savings.id,
+      "savings still holds the other member's Emergency legs: the rule stays"
+    )
+  })
 })

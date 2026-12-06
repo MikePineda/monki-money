@@ -451,16 +451,24 @@ How the pipeline decides each row: [import-pipeline.md](import-pipeline.md).
 (nab_csv), fileName, archived, dateFrom, dateTo, counts: { rows, new,
 autoMatched, needsConfirmation, duplicate, transferLeg, ignored, superseded },
 reconciliation: { asOf, expectedBalanceCents, computedBalanceCents,
-differenceCents, balanced, openingBalanceCents, missingBefore, parkedLegCount },
+differenceCents, balanced, openingBalanceCents, missingBefore, parkedLegCount,
+retargetedRuleCount },
 classifying, classifiedAt, uploadedByUserId, createdAt, completedAt }`.
 `counts.rows` is every row of the file for the account, duplicates included
 (listed as `duplicate` rows since 2026-10-16; older batches only count them).
 `reconciliation`: the bank's balance on the newest row vs opening + ledger up
 to `asOf` (projected while staged, measured on confirm); `balanced: false`
 means movements before `missingBefore` are missing, unless `parkedLegCount`
-(> 0 only on confirm's answer) counts transfer legs filed under the account
-that its bank never showed (they belong to another account of the bank; then
-`missingBefore` is null); `openingBalanceCents` is
+counts transfer legs filed under the account that its bank never showed
+(they belong to another account of the bank; then `missingBefore` is null).
+`parkedLegCount` is measured by the last confirm and stored on the batch
+(`import_batches.parked_leg_count`), so `GET` of a confirmed batch answers the
+same; 0 while staged and whenever the balances agree.
+`retargetedRuleCount` counts the learned transfer rules that the batch's
+proven claims (bank reference on both sides) moved to this account, over
+every confirm of the batch (`import_batches.retargeted_rule_count`; 0 while
+staged). A rule whose memo also names a leg left in the old account is
+ambiguous and stays. `openingBalanceCents` is
 set on the account's first import (derived from its oldest row).
 `classifying` is true while a classify run holds the batch (a claim older
 than 10 minutes belongs to a run that died and stops counting);

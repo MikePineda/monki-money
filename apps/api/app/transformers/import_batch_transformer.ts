@@ -7,7 +7,8 @@ import { isoTimestamp } from '#domain/time/iso_timestamp'
  * An import batch: one account's rows of one upload. `counts` are by row
  * resolution (`rows` = every row of the file for the account, duplicates
  * included); `reconciliation` compares the bank's balance on the newest row
- * with the ledger's (projected while staged, measured once confirmed).
+ * with the ledger's (projected while staged, measured once confirmed),
+ * with the parked legs and retargeted rules the last confirm stored.
  * `classifying` is true while a classify run holds the batch;
  * `classifiedAt` says when the last one ended.
  */
@@ -39,6 +40,8 @@ export default class ImportBatchTransformer extends BaseTransformer<ImportBatch>
         expectedBalanceCents: batch.expectedBalanceCents,
         computedBalanceCents: batch.computedBalanceCents,
         openingBalanceCents: batch.openingBalanceCents,
+        parkedLegCount: batch.parkedLegCount ?? 0,
+        retargetedRuleCount: batch.retargetedRuleCount,
       }),
       classifying: batch.isClassifying,
       classifiedAt: isoTimestamp(batch.classifyFinishedAt),

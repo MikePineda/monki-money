@@ -77,9 +77,14 @@ export interface ReconciliationInput {
    * export never showed (they belong to another account of the bank).
    */
   parkedLegCount?: number
+  /** Learned transfer rules the confirm's proven claims moved to this account. */
+  retargetedRuleCount?: number
 }
 
-export interface Reconciliation extends Omit<ReconciliationInput, 'dateFrom' | 'parkedLegCount'> {
+export interface Reconciliation extends Omit<
+  ReconciliationInput,
+  'dateFrom' | 'parkedLegCount' | 'retargetedRuleCount'
+> {
   /** expected - computed; null when either side is unknown. */
   differenceCents: number | null
   balanced: boolean | null
@@ -90,6 +95,8 @@ export interface Reconciliation extends Omit<ReconciliationInput, 'dateFrom' | '
   missingBefore: string | null
   /** When the balances differ: legs filed here that this bank never showed (else 0). */
   parkedLegCount: number
+  /** Learned transfer rules now naming this account (0 while staged). */
+  retargetedRuleCount: number
 }
 
 /** Bank balance vs ledger balance at the export's last date. */
@@ -109,5 +116,6 @@ export function reconcile(input: ReconciliationInput): Reconciliation {
     openingBalanceCents: input.openingBalanceCents,
     missingBefore: balanced === false && parkedLegCount === 0 ? input.dateFrom : null,
     parkedLegCount,
+    retargetedRuleCount: input.retargetedRuleCount ?? 0,
   }
 }

@@ -423,6 +423,15 @@ test.group(
         missingBefore: null,
         parkedLegCount: others.length,
       })
+      // A reloaded result page reads what the confirm stored.
+      const reloaded = await client.get(`/api/v1/imports/${batch.id}`).actingAs(home.owner)
+      reloaded.assertStatus(200)
+      assert.deepInclude(reloaded.body().data.reconciliation, {
+        balanced: false,
+        missingBefore: null,
+        parkedLegCount: others.length,
+        retargetedRuleCount: 0,
+      })
       for (const transfer of others) {
         const [leg] = await parkedLeg(home, transfer)
         assert.equal(leg.accountId, home.savings.id, 'the other legs stay where they are')

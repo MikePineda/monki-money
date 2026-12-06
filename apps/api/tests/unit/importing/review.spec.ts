@@ -87,6 +87,7 @@ test.group('Importing / review', () => {
         openingBalanceCents: 138_000,
         missingBefore: null,
         parkedLegCount: 0,
+        retargetedRuleCount: 0,
       }
     )
 
