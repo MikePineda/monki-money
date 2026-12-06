@@ -791,11 +791,13 @@ export default class ImportConfirmer {
     trx: TransactionClientContract
   ) {
     for (const rule of moved) {
-      const answer = answers.findLast(
-        ({ ruleId, accountId }) =>
-          ruleId === rule.id &&
-          (accountId === rule.transferAccountId || accountId === rule.retargetedFromAccountId)
-      )
+      const answer = [...answers]
+        .reverse()
+        .find(
+          ({ ruleId, accountId }) =>
+            ruleId === rule.id &&
+            (accountId === rule.transferAccountId || accountId === rule.retargetedFromAccountId)
+        )
       if (!answer) continue
       await MerchantRule.query({ client: trx })
         .where('household_id', rule.householdId)
