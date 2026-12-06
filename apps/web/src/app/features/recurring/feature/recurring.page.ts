@@ -21,6 +21,7 @@ import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.componen
 import { RecurringStore } from '../recurring.store'
 import { provideRecurringScope } from '../recurring.scope'
 import { RecurringSheetComponent, type RecurringSheetData } from '../ui/recurring.sheet'
+import { loadFailureIcon } from '../../../core/api/load-failure'
 
 /**
  * Keys read from TypeScript:
@@ -124,10 +125,14 @@ interface RecurringView {
       </div>
     } @else if (store.failed()) {
       <app-empty-state
-        icon="wifi-off"
+        [icon]="failureIcon(store.failure())"
         data-testid="recurring.error"
         [title]="'recurring.error.title' | transloco"
-        [body]="'recurring.error.body' | transloco"
+        [body]="
+          store.failure() === 'offline'
+            ? ('recurring.error.body' | transloco)
+            : ('errors.server' | transloco)
+        "
       >
         <button
           appButton
@@ -239,6 +244,7 @@ interface RecurringView {
 })
 export default class RecurringPage {
   protected readonly store = inject(RecurringStore)
+  protected readonly failureIcon = loadFailureIcon
   private readonly sheets = inject(BottomSheetService)
   private readonly transloco = inject(TranslocoService)
   private readonly injector = inject(Injector)

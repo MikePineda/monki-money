@@ -225,8 +225,8 @@ const CATALOGUE_PROBE = 'review.title'
           }
           @case ('error') {
             <app-empty-state
-              icon="wifi-off"
               data-testid="import.review.error"
+              [icon]="store.loadFailure()?.key === 'errors.offline' ? 'wifi-off' : 'triangle-alert'"
               [title]="'import.review.error.title' | transloco"
               [body]="store.loadFailure()?.key ?? 'errors.server' | transloco"
             >

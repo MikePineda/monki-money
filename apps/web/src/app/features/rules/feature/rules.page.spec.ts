@@ -158,6 +158,18 @@ describe('RulesPage', () => {
     await vi.waitFor(() => expect(api.apply).toHaveBeenCalledWith(4))
   })
 
+  it('test_a_server_error_says_it_is_on_our_side_not_the_connection', async () => {
+    const { root } = await open([], vi.fn().mockRejectedValue(httpError(500)))
+
+    await vi.waitFor(() => expect(root.querySelector('[data-testid="rules.error"]')).not.toBeNull())
+    expect(text(root, '[data-testid="rules.error"] p')).toBe(
+      'Something went wrong on our side. Try again in a moment.'
+    )
+    expect(
+      root.querySelector('[data-testid="rules.error"] [data-icon="triangle-alert"]')
+    ).not.toBeNull()
+  })
+
   it('test_a_list_that_did_not_load_offers_to_try_again_not_a_new_rule', async () => {
     const list = vi
       .fn()

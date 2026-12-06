@@ -2,6 +2,7 @@ import { Injectable, computed, inject, resource, signal } from '@angular/core'
 import type { MerchantRule } from '../../core/api/api-types'
 import { failureMessage } from '../../core/api/error-messages'
 import { toApiError } from '../../core/api/http-errors'
+import { loadFailureOf, type LoadFailure } from '../../core/api/load-failure'
 import { HouseholdDirectory } from '../../core/household/household-directory.store'
 import { MonthStore } from '../../core/month/month.store'
 import { ToastStore } from '../../core/ui/toast.store'
@@ -36,6 +37,8 @@ export class RulesStore {
   })
   readonly firstLoad = computed(() => !this.list.hasValue() && this.list.isLoading())
   readonly failed = computed(() => this.list.status() === 'error')
+  /** Why the list did not load; read it while `failed()`. */
+  readonly failure = computed<LoadFailure>(() => loadFailureOf(this.list.error()))
 
   constructor() {
     void this.directory.load().catch(() => undefined)

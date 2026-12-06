@@ -9,6 +9,7 @@ import {
   aMe,
   aSessionStub,
   anAccount,
+  httpError,
   sessionStubOf,
 } from '../../../../testing/session-fixtures'
 import type { Me } from '../../../core/auth/auth.api'
@@ -112,6 +113,21 @@ describe('AccountsPage', () => {
 
   afterEach(() => TestBed.inject(BottomSheetService).closeAll())
 
+  it('test_a_server_error_says_it_is_on_our_side_not_the_connection', async () => {
+    const list = vi.fn().mockRejectedValue(httpError(500))
+
+    const { root } = await open([], aSessionStub(), list)
+
+    expect(text(root, '[data-testid="accounts.error"] h2')).toBe('Accounts did not load')
+    expect(text(root, '[data-testid="accounts.error"] p')).toBe(
+      'Something went wrong on our side. Try again in a moment.'
+    )
+    expect(
+      root.querySelector('[data-testid="accounts.error"] [data-icon="triangle-alert"]')
+    ).not.toBeNull()
+    expect(root.querySelector('[data-testid="accounts.retry"]')).not.toBeNull()
+  })
+
   it('test_a_list_that_did_not_load_offers_to_try_again_not_to_add_an_account', async () => {
     const everyday = anAccount({ id: 1, name: 'Everyday' })
     const list = vi
@@ -123,6 +139,12 @@ describe('AccountsPage', () => {
 
     // Never "No accounts yet. Add account": the household may well have some.
     expect(text(root, '[data-testid="accounts.error"] h2')).toBe('Accounts did not load')
+    expect(text(root, '[data-testid="accounts.error"] p')).toBe(
+      'Check your connection and try again.'
+    )
+    expect(
+      root.querySelector('[data-testid="accounts.error"] [data-icon="wifi-off"]')
+    ).not.toBeNull()
     expect(root.querySelector('[data-testid="accounts.add"]')).toBeNull()
     expect(text(root, '[data-testid="accounts.page"]')).not.toContain('No accounts yet.')
 

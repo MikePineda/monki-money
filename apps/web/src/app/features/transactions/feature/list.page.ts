@@ -53,6 +53,7 @@ import {
 import { TransactionRowComponent, type RowSelection } from '../ui/transaction-row.component'
 import { BulkTagsSheetComponent, type BulkTagChanges, type BulkTagsData } from './bulk-tags.sheet'
 import { rowView, type RowContext, type TransactionRowView } from '../ui/transaction-row.view'
+import { loadFailureIcon } from '../../../core/api/load-failure'
 
 /** Search waits this long after the last keystroke. */
 const SEARCH_DEBOUNCE_MS = 300
@@ -221,10 +222,14 @@ function capitalize(text: string): string {
       </div>
     } @else if (store.failed() && store.rows().length === 0) {
       <app-empty-state
-        icon="wifi-off"
+        [icon]="failureIcon(store.failure())"
         data-testid="transactions.error"
         [title]="'transactions.error.title' | transloco"
-        [body]="'transactions.error.body' | transloco"
+        [body]="
+          store.failure() === 'offline'
+            ? ('transactions.error.body' | transloco)
+            : ('errors.server' | transloco)
+        "
       >
         <button
           appButton
@@ -344,6 +349,7 @@ function capitalize(text: string): string {
 })
 export default class TransactionsPage {
   protected readonly store = inject(TransactionsStore)
+  protected readonly failureIcon = loadFailureIcon
   private readonly tags = inject(TagsStore)
   private readonly router = inject(Router)
   private readonly route = inject(ActivatedRoute)

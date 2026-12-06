@@ -15,6 +15,7 @@ import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.componen
 import { RulesStore } from '../rules.store'
 import { provideRulesScope } from '../rules.scope'
 import { RuleSheetComponent, type RuleSheetData } from './rule.sheet'
+import { loadFailureIcon } from '../../../core/api/load-failure'
 
 type RuleAction = 'edit' | 'apply' | 'delete'
 
@@ -105,10 +106,14 @@ const CATALOGUE_PROBE = 'title'
       </div>
     } @else if (store.failed()) {
       <app-empty-state
-        icon="wifi-off"
+        [icon]="failureIcon(store.failure())"
         data-testid="rules.error"
         [title]="'rules.error.title' | transloco"
-        [body]="'rules.error.body' | transloco"
+        [body]="
+          store.failure() === 'offline'
+            ? ('rules.error.body' | transloco)
+            : ('errors.server' | transloco)
+        "
       >
         <button
           appButton
@@ -174,6 +179,7 @@ const CATALOGUE_PROBE = 'title'
 })
 export default class RulesPage {
   protected readonly store = inject(RulesStore)
+  protected readonly failureIcon = loadFailureIcon
   private readonly sheets = inject(BottomSheetService)
   private readonly transloco = inject(TranslocoService)
   private readonly injector = inject(Injector)

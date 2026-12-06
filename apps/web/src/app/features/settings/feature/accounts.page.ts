@@ -4,6 +4,7 @@ import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/trans
 import type { Account, AccountCard } from '../../../core/api/api-types'
 import { failureMessage } from '../../../core/api/error-messages'
 import { hasStatus, toApiError } from '../../../core/api/http-errors'
+import { loadFailureIcon, loadFailureOf, type LoadFailure } from '../../../core/api/load-failure'
 import { canAddAccount } from '../../../core/auth/entitlements'
 import { SessionStore } from '../../../core/auth/session.store'
 import { AccountsApi } from '../../../core/household/accounts.api'
@@ -103,13 +104,17 @@ interface AccountRow {
       @if (loading()) {
         <app-skeleton height="56px" />
         <app-skeleton height="56px" />
-      } @else if (failed()) {
+      } @else if (failure(); as failure) {
         <!-- Not the empty state: an "Add account" here would invite duplicates. -->
         <app-empty-state
           data-testid="accounts.error"
-          icon="wifi-off"
+          [icon]="failureIcon(failure)"
           [title]="'settings.accounts.error.title' | transloco"
-          [body]="'settings.accounts.error.body' | transloco"
+          [body]="
+            failure === 'offline'
+              ? ('settings.accounts.error.body' | transloco)
+              : ('errors.server' | transloco)
+          "
         >
           <button
             appButton
@@ -244,8 +249,9 @@ export default class AccountsPage implements OnInit {
 
   protected readonly accounts = signal<Account[]>([])
   protected readonly loading = signal(true)
-  /** The list did not load. */
-  protected readonly failed = signal(false)
+  /** Why the list did not load (no connection, or the server); null when it did. */
+  protected readonly failure = signal<LoadFailure | null>(null)
+  protected readonly failureIcon = loadFailureIcon
   protected readonly busy = signal(false)
 
   private readonly youId = computed(() => this.session.user()?.id ?? 0)
@@ -294,11 +300,11 @@ export default class AccountsPage implements OnInit {
   /** Reads the list; a failure shows the error state with "Try again" (never the empty one). */
   protected async load(): Promise<void> {
     this.loading.set(true)
-    this.failed.set(false)
+    this.failure.set(null)
     try {
       this.accounts.set(await this.accountsApi.list())
-    } catch {
-      this.failed.set(true)
+    } catch (error) {
+      this.failure.set(loadFailureOf(error))
     } finally {
       this.loading.set(false)
     }

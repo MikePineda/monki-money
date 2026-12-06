@@ -24,6 +24,7 @@ import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.componen
 import { CategoriesPageStore } from '../categories.store'
 import { CategoryRowComponent } from '../ui/category-row.component'
 import { IconPickerSheetComponent, type IconPickerData } from '../ui/icon-picker.sheet'
+import { loadFailureIcon } from '../../../core/api/load-failure'
 
 /**
  * Keys read from TypeScript:
@@ -100,9 +101,13 @@ const KEYS = {
       </div>
     } @else if (store.failed() && store.active().length === 0) {
       <app-empty-state
-        icon="wifi-off"
+        [icon]="failureIcon(store.failure())"
         [title]="'categories.error.title' | transloco"
-        [body]="'categories.error.body' | transloco"
+        [body]="
+          store.failure() === 'offline'
+            ? ('categories.error.body' | transloco)
+            : ('errors.server' | transloco)
+        "
       >
         <button
           appButton
@@ -266,6 +271,7 @@ const KEYS = {
 })
 export default class CategoriesPage implements OnInit {
   protected readonly store = inject(CategoriesPageStore)
+  protected readonly failureIcon = loadFailureIcon
   private readonly sheets = inject(BottomSheetService)
   private readonly transloco = inject(TranslocoService)
   private readonly toasts = inject(ToastStore)

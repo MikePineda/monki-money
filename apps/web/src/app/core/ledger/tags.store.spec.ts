@@ -74,6 +74,7 @@ describe('TagsStore', () => {
 
     await store.load()
     expect(store.status()).toBe('error')
+    expect(store.error()).toBeInstanceOf(Error)
     expect(store.names()).toEqual([])
 
     await store.load()

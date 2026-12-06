@@ -104,8 +104,8 @@ const CATALOGUE_PROBE = 'result.title'
           />
         } @else if (failure(); as message) {
           <app-empty-state
-            icon="wifi-off"
             data-testid="import.result.error"
+            [icon]="message.key === 'errors.offline' ? 'wifi-off' : 'triangle-alert'"
             [title]="'import.result.error' | transloco"
             [body]="message.key | transloco: message.params ?? {}"
           >

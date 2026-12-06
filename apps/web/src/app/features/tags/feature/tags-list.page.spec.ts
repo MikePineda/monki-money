@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing'
 import { Router, provideRouter } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
+import { httpError, networkError } from '../../../../testing/session-fixtures'
 import { aTagSummary } from '../../../../testing/tag-fixtures'
 import { TagsApi, type TagSummary } from '../../../core/ledger/tags.api'
 import { TagsStore, type TagsStatus } from '../../../core/ledger/tags.store'
@@ -17,6 +18,7 @@ describe('TagsListPage', () => {
   let store: {
     tags: ReturnType<typeof signal<TagSummary[]>>
     status: ReturnType<typeof signal<TagsStatus>>
+    error: ReturnType<typeof signal<unknown>>
     load: ReturnType<typeof vi.fn>
     refresh: ReturnType<typeof vi.fn>
   }
@@ -32,6 +34,7 @@ describe('TagsListPage', () => {
     store = {
       tags: signal(tags),
       status: signal(status),
+      error: signal<unknown>(status === 'error' ? networkError() : null),
       load: vi.fn(async () => undefined),
       refresh: vi.fn(async () => undefined),
     }
@@ -110,8 +113,23 @@ describe('TagsListPage', () => {
     expect(empty?.querySelector('a')?.getAttribute('href')).toBe('/transactions')
   })
 
+  it('test_a_server_error_says_it_is_on_our_side_not_the_connection', async () => {
+    const { root, harness } = await open([], 'error')
+
+    store.error.set(httpError(500))
+    await harness.fixture.whenStable()
+
+    expect(root.querySelector('[data-testid="tags.error"] p')?.textContent?.trim()).toBe(
+      'Something went wrong on our side. Try again in a moment.'
+    )
+    expect(
+      root.querySelector('[data-testid="tags.error"] [data-icon="triangle-alert"]')
+    ).not.toBeNull()
+  })
+
   it('test_a_failed_load_offers_to_try_again', async () => {
     const { root, harness } = await open([], 'error')
+    expect(root.querySelector('[data-testid="tags.error"] [data-icon="wifi-off"]')).not.toBeNull()
 
     ;(root.querySelector('[data-testid="tags.error"] button') as HTMLElement).click()
     await harness.fixture.whenStable()

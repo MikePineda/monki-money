@@ -9,6 +9,7 @@ import {
   type ImportsApiMock,
 } from '../../../../testing/import-testing'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
+import { httpError, networkError } from '../../../../testing/session-fixtures'
 import { ImportResults } from '../data-access/import-results'
 import ImportResultPage from './result.page'
 
@@ -98,6 +99,27 @@ describe('ImportResultPage', () => {
     expect(text(root, '[data-testid="import.result.reconciliation"]')).toBe(
       '$642.75 away from the bank’s balance. Movements before 1 Sept 2026 are missing: ' +
         'import an older export to fill the gap.'
+    )
+  })
+
+  it('test_a_result_that_did_not_load_tells_a_server_error_from_no_connection', async () => {
+    const server = await open(() => api.batch.mockRejectedValue(httpError(500)))
+    await vi.waitFor(() =>
+      expect(server.root.querySelector('[data-testid="import.result.error"]')).not.toBeNull()
+    )
+    expect(text(server.root, '[data-testid="import.result.error"] p')).toBe(
+      'Something went wrong on our side. Try again in a moment.'
+    )
+    expect(
+      server.root.querySelector('[data-testid="import.result.error"] [data-icon="triangle-alert"]')
+    ).not.toBeNull()
+
+    TestBed.resetTestingModule()
+    const offline = await open(() => api.batch.mockRejectedValue(networkError()))
+    await vi.waitFor(() =>
+      expect(
+        offline.root.querySelector('[data-testid="import.result.error"] [data-icon="wifi-off"]')
+      ).not.toBeNull()
     )
   })
 

@@ -8,7 +8,7 @@ import {
   anOpenEndedProjection,
 } from '../../../../testing/goal-fixtures'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
-import { aSessionStub, networkError } from '../../../../testing/session-fixtures'
+import { aSessionStub, httpError, networkError } from '../../../../testing/session-fixtures'
 import type { GoalWithProjection } from '../../../core/api/api-types'
 import { SessionStore } from '../../../core/auth/session.store'
 import { CLOCK } from '../../../core/platform/clock.token'
@@ -30,7 +30,8 @@ describe('GoalsListPage', () => {
     options: {
       goals?: GoalWithProjection[]
       reached?: GoalWithProjection[]
-      failFirst?: boolean
+      /** The first read fails: no network, or a 500 with `'server'`. */
+      failFirst?: boolean | 'server'
     } = {}
   ) {
     const active = options.goals ?? [
@@ -54,7 +55,9 @@ describe('GoalsListPage', () => {
       reorder: vi.fn(async () => undefined),
     }
     if (options.failFirst) {
-      api.listWithProjections.mockRejectedValueOnce(networkError())
+      api.listWithProjections.mockRejectedValueOnce(
+        options.failFirst === 'server' ? httpError(500) : networkError()
+      )
     }
     TestBed.configureTestingModule({
       imports: [i18nTesting()],
@@ -177,9 +180,22 @@ describe('GoalsListPage', () => {
     expect(api.reorder).toHaveBeenCalledWith([2, 1, 3])
   })
 
+  it('test_a_server_error_says_it_is_on_our_side_not_the_connection', async () => {
+    const { root } = await open({ failFirst: 'server' })
+
+    expect(text(root, '[data-testid="goals.error"] p')).toBe(
+      'Something went wrong on our side. Try again in a moment.'
+    )
+    expect(
+      root.querySelector('[data-testid="goals.error"] [data-icon="triangle-alert"]')
+    ).not.toBeNull()
+  })
+
   it('test_a_failed_load_offers_to_try_again', async () => {
     const { harness, root } = await open({ failFirst: true })
     expect(text(root, '[data-testid="goals.error"] h2')).toBe('Goals did not load')
+    expect(text(root, '[data-testid="goals.error"] p')).toBe('Check your connection and try again.')
+    expect(root.querySelector('[data-testid="goals.error"] [data-icon="wifi-off"]')).not.toBeNull()
 
     root.querySelector<HTMLButtonElement>('[data-testid="goals.error"] button')?.click()
     await settle(harness, root)
