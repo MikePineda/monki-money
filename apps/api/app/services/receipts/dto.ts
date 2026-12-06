@@ -19,4 +19,6 @@ export interface ScannedReceipt extends ReceiptExtraction {
 export interface ReceiptMatchesInput {
   totalCents: number
   date: string
+  /** The receipt's ISO 4217 currency: only rows in it are offered. Absent = any. */
+  currencyCode?: string
 }

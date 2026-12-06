@@ -27,7 +27,7 @@ export default class ReceiptsController {
   }
 
   /**
-   * GET /receipts/matches?totalCents=&date=: the expenses already in the
+   * GET /receipts/matches?totalCents=&date=&currencyCode=: the expenses already in the
    * ledger this receipt probably belongs to (closest date first, at most 5).
    */
   async matching(ctx: HttpContext) {

@@ -103,4 +103,61 @@ test.group('Receipts: matches', () => {
     response.assertStatus(422)
     response.assertBodyContains({ errors: [{ field: 'totalCents' }, { field: 'date' }] })
   })
+
+  test('test_matches_leave_out_pending_holds', async ({ client, assert }) => {
+    const { owner, household, accounts } = await createHousehold({ accounts: [{}] })
+    const base = {
+      householdId: household.id,
+      accountId: accounts[0].id,
+      amountCents: -5_000,
+      date: '2026-10-03',
+    }
+    // A hold can be replaced by a posted row with another amount: never a target.
+    await TransactionFactory.merge(base).apply('imported').apply('pending').create()
+    const posted = await TransactionFactory.merge(base).apply('imported').create()
+
+    const response = await client
+      .get('/api/v1/receipts/matches')
+      .qs({ totalCents: 5_000, date: '2026-10-03' })
+      .actingAs(owner)
+
+    response.assertStatus(200)
+    assert.deepEqual(
+      response.body().data.map((row: any) => row.id),
+      [posted.id]
+    )
+  })
+
+  test('test_matches_only_offer_rows_in_the_receipts_currency', async ({ client, assert }) => {
+    const { owner, household, accounts } = await createHousehold({ accounts: [{}, {}] })
+    await accounts[1].merge({ currencyCode: 'USD' }).save()
+    const base = { householdId: household.id, amountCents: -5_000, date: '2026-10-03' }
+    const aud = await TransactionFactory.merge({ ...base, accountId: accounts[0].id }).create()
+    const usd = await TransactionFactory.merge({
+      ...base,
+      accountId: accounts[1].id,
+      currencyCode: 'USD',
+    }).create()
+    const find = (currencyCode: string) =>
+      client
+        .get('/api/v1/receipts/matches')
+        .qs({ totalCents: 5_000, date: '2026-10-03', currencyCode })
+        .actingAs(owner)
+
+    const inUsd = await find('USD')
+    const inAud = await find('AUD')
+
+    inUsd.assertStatus(200)
+    assert.deepEqual(
+      inUsd.body().data.map((row: any) => row.id),
+      [usd.id]
+    )
+    assert.deepEqual(
+      inAud.body().data.map((row: any) => row.id),
+      [aud.id]
+    )
+    const invalid = await find('dollars')
+    invalid.assertStatus(422)
+    invalid.assertBodyContains({ errors: [{ field: 'currencyCode' }] })
+  })
 })
