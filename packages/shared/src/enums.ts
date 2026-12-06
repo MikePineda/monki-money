@@ -105,9 +105,12 @@ export type ImportDecision = (typeof IMPORT_DECISIONS)[number]
  * `transfer_filed_elsewhere`: the bank row is this account's side of a
  * transfer the app had filed under another account of the same bank (a
  * leg with no bank row of its own); confirming moves that leg here.
- * `transfer_rule_unproven`: a rule learned on another account's memo names
- * the other account of a savings row, but no movement there proves it; a
- * person decides before any transfer exists.
+ * `transfer_rule_unproven`: the row would create a new transfer, but nothing
+ * the bank shows proves it and the transfer proof invariant does not let it
+ * file alone (any account but an everyday one already imported, unless it is
+ * the household's first account or a person's own rule decides; or a rule a
+ * claim moved); the other account is only proposed and a person decides
+ * before any transfer exists.
  */
 export const IMPORT_ROW_REASONS = [
   'duplicate_hash',

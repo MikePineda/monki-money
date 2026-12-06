@@ -458,7 +458,10 @@ export default class ImportConfirmer {
    * unambiguous: once the batch is applied, no transfer leg left in `from`
    * has another side whose bank row carries the same merchant key. When
    * one does, the memo names more than one account (both members type
-   * `Emergency`, say) and the rule stays. Answers how many rules moved.
+   * `Emergency`, say) and the rule stays. A moved rule remembers `from`
+   * (`retargeted_from_account_id`): until a person confirms a row it
+   * proposes, it never files a row by itself (`TransferProofStep`).
+   * Answers how many rules moved.
    */
   protected async retarget(
     household: Household,
@@ -502,7 +505,12 @@ export default class ImportConfirmer {
           'id',
           rules.map((rule) => rule.id)
         )
-        .update({ transfer_account_id: to, updated_at: new Date() })
+        // It only proposes `to` (with `from` as the alternative) until a person confirms a row.
+        .update({
+          transfer_account_id: to,
+          retargeted_from_account_id: from,
+          updated_at: new Date(),
+        })
       moved += rules.length
     }
     return moved
@@ -694,6 +702,7 @@ export default class ImportConfirmer {
     const decisions: Array<LearningDecision & { explicit: boolean }> = []
     const holders: LinkedHolderAccount[] = []
     const hits: number[] = []
+    const confirmedRules: number[] = []
     const detailsOf = (row: ImportRow) => ({
       details: decodeHtmlEntities(row.descriptionRaw),
       nabCategory: row.nabCategory,
@@ -707,6 +716,8 @@ export default class ImportConfirmer {
     for (const { row, effective, action } of applied) {
       const ruleId = action === 'transfer' ? row.transferRuleId : row.suggestionRuleId
       if (ruleId !== null) hits.push(ruleId)
+      // A person settled a row the rule proposed: a rule a claim moved files alone again.
+      if (row.transferRuleId !== null && effective.decided) confirmedRules.push(row.transferRuleId)
       if (action !== 'create' && action !== 'transfer') continue
       if (!effective.decided && row.suggestionNeedsReview && action === 'create') continue
       if (action === 'transfer' && isGuessedTransfer(row, effective)) continue
@@ -743,6 +754,13 @@ export default class ImportConfirmer {
     await this.learner.learnFromImport(household, actor, decisions, trx)
     await this.holders.remember(household, holders, trx)
     await this.learner.recordHits(hits, trx)
+    if (confirmedRules.length > 0) {
+      await MerchantRule.query({ client: trx })
+        .where('household_id', household.id)
+        .whereIn('id', confirmedRules)
+        .whereNotNull('retargeted_from_account_id')
+        .update({ retargeted_from_account_id: null, updated_at: new Date() })
+    }
   }
 
   /**

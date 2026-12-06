@@ -78,7 +78,12 @@ export default class RulesService {
     const rule = await findInHousehold(MerchantRule, household, ruleId)
     if (rule.origin === 'system') assertSystemPatternKept(rule, input)
     const values = await this.validated(household, rule, input)
-    rule.merge({ ...values, origin: rule.origin === 'system' ? 'system' : 'user' })
+    // A person wrote the rule's answer: a claim's move no longer needs confirming.
+    rule.merge({
+      ...values,
+      origin: rule.origin === 'system' ? 'system' : 'user',
+      retargetedFromAccountId: null,
+    })
     try {
       await rule.save()
     } catch (error) {

@@ -782,7 +782,7 @@ test.group(
       }
     })
 
-    test('test_private_inactive_other_bank_and_payslip_legs_are_never_offered', async ({
+    test('test_private_inactive_and_payslip_legs_are_never_offered_a_proven_other_bank_one_is', async ({
       client,
       assert,
     }) => {
@@ -833,7 +833,10 @@ test.group(
 
       const offered = new Set(rows.map((row) => row.match?.transactionId))
       for (const [index, leg] of legs.entries()) {
-        assert.isFalse(offered.has(leg.id), ['private', 'inactive', 'other bank', 'payslip'][index])
+        const label = ['private', 'inactive', 'other bank', 'payslip'][index]
+        // The bank reference proves the claim: its institution text does not matter.
+        if (label === 'other bank') assert.isTrue(offered.has(leg.id), label)
+        else assert.isFalse(offered.has(leg.id), label)
       }
       // The other S3 legs are claimed as before.
       const rest = TRANSFERS.filter((t) => t.to === 's3' && inFirstExport(t)).slice(4)
@@ -1091,9 +1094,12 @@ test.group(
       const row = (target: Target) =>
         rows.find((candidate) => candidate.description.endsWith(MEMOS[target]))
 
-      // A memo a person taught follows the account the bank proved.
-      assert.include(row('s2'), { resolution: 'transfer_leg' })
+      // A memo a person taught follows the account the bank proved, but a
+      // rule a claim moved only proposes it until a person confirms one row.
+      assert.include(row('s2'), { resolution: 'needs_confirmation' })
+      assert.include(row('s2').reasons, 'transfer_rule_unproven')
       assert.equal(row('s2').transfer.accountId, s2)
+      assert.sameMembers(row('s2').transfer.candidateAccountIds, [s2, home.savings.id])
       // Any other internal transfer: the app cannot tell which account, it asks.
       for (const target of ['s1', 's3'] as const) {
         assert.include(row(target), { resolution: 'needs_confirmation' }, target)
@@ -1103,6 +1109,7 @@ test.group(
 
       // The person files the holiday transfer under the first savings account by mistake.
       const done = await confirm(client, home.owner, batch.id, [
+        { rowId: row('s2').id, resolution: 'transfer_leg', transferAccountId: s2 },
         { rowId: row('s1').id, resolution: 'transfer_leg', transferAccountId: home.savings.id },
         { rowId: row('s3').id, resolution: 'transfer_leg', transferAccountId: home.savings.id },
       ])

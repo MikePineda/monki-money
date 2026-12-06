@@ -18,6 +18,7 @@ import type { StageInput } from '#services/imports/dto'
 import ImportArchive from '#services/imports/import_archive'
 import { openingBalanceCents } from '#domain/importing/balance_chain'
 import { groupByAccountNumber } from '#domain/importing/account_grouping'
+import { importerBank } from '#domain/importing/institutions'
 import ImportBookkeeping from '#services/imports/import_bookkeeping'
 import LedgerReferences from '#services/ledger/ledger_references'
 import { stagingSuggester } from '#services/imports/suggester_chains'
@@ -77,7 +78,8 @@ export default class ImportStager {
       .first())
     if (firstImport) await this.systemRules.seed(household.id)
 
-    const plans = await this.resolve(household, actor, groups, accounts)
+    const bank = importerBank(parsed.source)
+    const plans = await this.resolve(household, actor, groups, accounts, bank)
     const fileHash = createHash('sha256').update(input.buffer).digest('hex')
 
     const batchIds = await db.transaction(async (trx) => {
@@ -94,6 +96,13 @@ export default class ImportStager {
         const [[number, account]] = [...accounts.entries()]
         account.useTransaction(trx)
         account.externalAccountNumber = number
+        await account.save()
+      }
+      // The file's bank names an account that names none.
+      for (const account of accounts.values()) {
+        if ((account.institution ?? '').trim() !== '') continue
+        account.useTransaction(trx)
+        account.institution = bank
         await account.save()
       }
       return ids
@@ -170,20 +179,31 @@ export default class ImportStager {
     if (open) throw new ImportBatchOpen({ batchId: open.id, accountId: open.accountId })
   }
 
-  /** Stages every account first: a row of one may be the other leg of another's transfer. */
+  /**
+   * Stages every account first: a row of one may be the other leg of
+   * another's transfer. The file's `bank` is the importing accounts'
+   * institution for every same-bank check, whatever their free text says.
+   */
   protected async resolve(
     household: Household,
     actor: User,
     groups: Map<string, ParsedRow[]>,
-    accounts: Map<string, Account>
+    accounts: Map<string, Account>,
+    bank: string
   ): Promise<AccountPlan[]> {
     const today = todayIn(this.clock.now(), household.timezone)
-    const [rules, categoryIdBySlug, householdAccounts, linkedHolders] = await Promise.all([
-      this.loader.rules(household),
-      this.loader.categoryIdBySlug(household),
-      this.loader.accounts(household),
-      this.loader.linkedHolders(household),
-    ])
+    const [rules, categoryIdBySlug, loadedAccounts, linkedHolders, importedAccountIds] =
+      await Promise.all([
+        this.loader.rules(household),
+        this.loader.categoryIdBySlug(household),
+        this.loader.accounts(household),
+        this.loader.linkedHolders(household),
+        this.loader.importedAccountIds(household),
+      ])
+    const importing = new Set([...accounts.values()].map((account) => account.id))
+    const householdAccounts = loadedAccounts.map((account) =>
+      importing.has(account.id) ? { ...account, institution: bank } : account
+    )
     const suggester = stagingSuggester(rules, categoryIdBySlug)
 
     const plans: AccountPlan[] = []
@@ -216,6 +236,8 @@ export default class ImportStager {
         rules,
         accounts: householdAccounts,
         linkedHolders,
+        importedAccountIds,
+        bank,
         otherStaged,
         actorId: actor.id,
       })

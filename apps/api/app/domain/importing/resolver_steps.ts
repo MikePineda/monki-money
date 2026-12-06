@@ -5,9 +5,10 @@ import {
   suggestionInputFor,
 } from '#domain/importing/suggesters/category_suggester'
 import { detectTransfer } from '#domain/importing/transfer_detector'
-import { knownLinkedHolderKeys, sameInstitution } from '#domain/importing/linked_accounts'
+import { knownLinkedHolderKeys } from '#domain/importing/linked_accounts'
 import type {
   MatchResult,
+  MerchantRule,
   ResolvedRow,
   ResolverContext,
   StagedRow,
@@ -20,6 +21,7 @@ import type {
  * row of a batch is before the user reviews it:
  *
  *   DuplicateStep -> ZeroAmountStep -> TransferStep -> MatchStep -> SuggestCategoryStep
+ *     -> TransferProofStep
  *
  * Steps work on the whole batch (matches and transfer legs are claimed once
  * per batch; the LLM link classifies in bulk) and skip settled rows. No
@@ -94,12 +96,9 @@ export class ZeroAmountStep implements ResolverStep {
  * it (among the holder's known accounts, when it has several). Holders
  * NAB's own memo names anywhere in the batch count as known, so a memo
  * typed in capitals still ends at the holder. A guessed account (the only
- * possible one) is flagged for review and never auto-confirmed. On an
- * account that is not an everyday one, or that is imported for the first
- * time, a rule nobody typed that names another account of the same bank,
- * with no movement there to prove it, only proposes that account
- * (`transfer_rule_unproven`): it was learned on the other side's memo, and
- * a phantom leg would land in the wrong account.
+ * possible one) is flagged for review and never auto-confirmed. Whether a
+ * row that creates a transfer may do so without a person is decided once,
+ * after every step: `TransferProofStep`.
  * Each opposite leg is claimed by one row only.
  */
 export class TransferStep implements ResolverStep {
@@ -124,15 +123,6 @@ export class TransferStep implements ResolverStep {
       if (!transfer) return resolved
       if (transfer.oppositeLeg) claimed.add(transfer.oppositeLeg)
 
-      if (unprovenRuleOffEveryday(resolved.row, transfer, context)) {
-        return {
-          ...resolved,
-          transfer,
-          resolution: 'needs_confirmation',
-          needsReview: true,
-          reasons: [...resolved.reasons, 'transfer_rule_unproven'],
-        }
-      }
       const known = transfer.counterpartAccountId !== null
       const reason = !known
         ? 'transfer_destination_unknown'
@@ -148,36 +138,6 @@ export class TransferStep implements ResolverStep {
       }
     })
   }
-}
-
-/**
- * A rule nobody typed proposed the other account of a row, that account is
- * at the same bank, and no movement there proves the transfer, while the
- * row's own account is not where such rules are learned:
- *
- * - any account that is not an everyday one (savings, wallet...): a
- *   learned or bank default rule was written for the everyday side's memo;
- * - an everyday account's first import (no opening balance yet): a learned
- *   rule was learned on another account's memo, and a "new account" may
- *   really be a savings one. The bank's default rules are written for the
- *   everyday memo, so they still file it.
- *
- * An everyday account already imported files as before.
- */
-function unprovenRuleOffEveryday(
-  row: StagedRow,
-  transfer: TransferDetection,
-  context: ResolverContext
-): boolean {
-  if (transfer.signal !== 'rule' || transfer.oppositeLeg !== null) return false
-  if (transfer.counterpartAccountId === null) return false
-  const rule = context.rules.find((candidate) => candidate.id === transfer.ruleId)
-  if (!rule || rule.createdBy === 'user') return false
-  const own = context.accounts.find((account) => account.id === row.accountId)
-  if (!own) return false
-  const unproven =
-    own.kind !== 'transaction' || (own.openingBalanceDate === null && rule.origin === 'learned')
-  return unproven && sameInstitution(context.accounts, row.accountId, transfer.counterpartAccountId)
 }
 
 /**
@@ -206,15 +166,9 @@ export class MatchStep implements ResolverStep {
       const parked =
         context.candidates.find((candidate) => candidate.id === result.transactionId)
           ?.parkedInAccountId !== undefined
-      // A rule's unproven account no longer matters once the match is settled.
-      const settledRule = auto && resolved.reasons.includes('transfer_rule_unproven')
-      const kept = settledRule
-        ? resolved.reasons.filter((reason) => reason !== 'transfer_rule_unproven')
-        : resolved.reasons
-      const reasons = auto ? kept : [...kept, 'possible_match' as const]
+      const reasons = auto ? resolved.reasons : [...resolved.reasons, 'possible_match' as const]
       next[rowIndex] = {
         ...resolved,
-        ...(settledRule ? { needsReview: resolved.row.isFutureDated } : {}),
         resolution: auto ? 'auto_matched' : 'needs_confirmation',
         matchTransactionId: result.transactionId,
         matchScore: result.score,
@@ -276,6 +230,82 @@ export class SuggestCategoryStep implements ResolverStep {
   }
 }
 
+/**
+ * The transfer proof invariant, the last word on every row (after every
+ * step has spoken, so no detection signal can bypass it): a row that would
+ * CREATE a transfer (`transfer_leg` with no existing leg claimed: no
+ * opposite leg, no match) files without a person only when
+ *
+ * - (a) the row's account is an everyday one (`transaction`) already
+ *   imported (a confirmed import batch), where the bank's defaults and
+ *   learned rules were written, and the rule that names the other account,
+ *   if any, was not moved by a claim since a person last confirmed it
+ *   (`retargetedFromAccountId`);
+ * - (b) the household has no confirmed import batch on any other account:
+ *   nothing can have been filed elsewhere yet (its very first account);
+ * - (c) a rule a person typed (`origin = 'user'`) decides it.
+ *
+ * Any other such row is `needs_confirmation` with `transfer_rule_unproven`,
+ * whatever detected it (learned or system rule, linked holder, the bank's
+ * category, a guess): the proposed account is kept, and a phantom leg
+ * never lands in another account without a person. A rule a claim moved
+ * proposes its new account with the old one as the alternative
+ * (`candidateAccountIds`), on every account.
+ */
+export class TransferProofStep implements ResolverStep {
+  run(rows: readonly ResolvedRow[], context: ResolverContext): ResolvedRow[] {
+    return rows.map((resolved) => {
+      if (!createsTransfer(resolved)) return resolved
+      const transfer = resolved.transfer!
+      const rule =
+        transfer.signal === 'rule'
+          ? (context.rules.find((candidate) => candidate.id === transfer.ruleId) ?? null)
+          : null
+      const movedFrom = rule?.retargetedFromAccountId ?? null
+      if (movedFrom !== null && rule?.createdBy !== 'user') {
+        return asked(resolved, {
+          ...transfer,
+          candidateAccountIds: [...new Set([transfer.counterpartAccountId!, movedFrom])]
+            .filter((id) => id !== resolved.row.accountId)
+            .sort((a, b) => a - b),
+        })
+      }
+      return filesAlone(resolved.row, rule, context) ? resolved : asked(resolved, transfer)
+    })
+  }
+}
+
+/** `transfer_leg` that claims no existing leg: confirming it creates a transfer. */
+function createsTransfer(resolved: ResolvedRow): boolean {
+  return (
+    resolved.resolution === 'transfer_leg' &&
+    resolved.transfer !== null &&
+    resolved.transfer.oppositeLeg === null &&
+    resolved.matchTransactionId === null
+  )
+}
+
+/** Cases (a), (b) and (c) of `TransferProofStep`. */
+function filesAlone(row: StagedRow, rule: MerchantRule | null, context: ResolverContext): boolean {
+  if (rule?.createdBy === 'user') return true
+  const importedElsewhere = [...context.importedAccountIds].some((id) => id !== row.accountId)
+  if (!importedElsewhere) return true
+  const own = context.accounts.find((account) => account.id === row.accountId)
+  return own?.kind === 'transaction' && context.importedAccountIds.has(row.accountId)
+}
+
+function asked(resolved: ResolvedRow, transfer: TransferDetection): ResolvedRow {
+  return {
+    ...resolved,
+    transfer,
+    resolution: 'needs_confirmation',
+    needsReview: true,
+    reasons: resolved.reasons.includes('transfer_rule_unproven')
+      ? resolved.reasons
+      : [...resolved.reasons, 'transfer_rule_unproven'],
+  }
+}
+
 /** The standard chain; the suggester decides which suggestion links run (LLM only when classifying). */
 export function defaultResolverSteps(suggester: CategorySuggester): ResolverStep[] {
   return [
@@ -284,6 +314,7 @@ export function defaultResolverSteps(suggester: CategorySuggester): ResolverStep
     new TransferStep(),
     new MatchStep(),
     new SuggestCategoryStep(suggester),
+    new TransferProofStep(),
   ]
 }
 

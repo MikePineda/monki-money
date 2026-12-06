@@ -496,4 +496,250 @@ test.group('Imports: savings exports beside transfers that will never be exporte
       "savings still holds the other member's Emergency legs: the rule stays"
     )
   })
+  test('test_a_rule_a_claim_moved_asks_until_a_person_confirms_one_row', async ({
+    client,
+    assert,
+  }) => {
+    // Both members type `Emergency`; A's export claims the importing
+    // member's two legs, and savings holds no other `Emergency` leg yet, so
+    // the rule moves to A. The other member's later transfer with the same
+    // memo must ask: nothing lands in A without a person.
+    const mine = [
+      { date: '2026-02-12', cents: 10_000, ref: 'D0000000001' },
+      { date: '2026-03-12', cents: 10_500, ref: 'D0000000002' },
+    ]
+    const memo = (ref: string) => `ONLINE ${ref} Emergency`
+    const debit = (date: string, cents: number, ref: string): Movement => ({
+      date,
+      amountCents: -cents,
+      type: 'TRANSFER DEBIT',
+      details: memo(ref),
+      category: 'Internal transfers',
+    })
+    const partners = debit('2026-04-14', 6_000, 'D0000000003')
+    const later = debit('2026-05-14', 6_500, 'D0000000004')
+    const everyday = new BankHistory(EVERYDAY_NUMBER, 100_000, [
+      {
+        date: '2026-02-01',
+        amountCents: 450_000,
+        type: 'INTER-BANK CREDIT',
+        details: 'ACME PAYROLL Acme Widgets Pt CARDHOLDER TWO',
+        category: 'Income',
+      },
+      ...mine.map((transfer) => debit(transfer.date, transfer.cents, transfer.ref)),
+      partners,
+      later,
+    ])
+    const saverA = new BankHistory(
+      NUMBERS.a,
+      250_000,
+      mine.map((transfer) => ({
+        date: transfer.date,
+        amountCents: transfer.cents,
+        type: 'TRANSFER CREDIT',
+        details: memo(transfer.ref),
+        category: 'Internal transfers',
+      }))
+    )
+    const home = await nabHousehold()
+    const first = await uploadCsv(client, home.owner, everyday.export('2026-02-01', '2026-03-31'))
+    first.assertStatus(201)
+    const firstBatch = first.body().data[0]
+    const firstRows = await showRows(client, home.owner, firstBatch.id)
+    const taught = await confirm(
+      client,
+      home.owner,
+      firstBatch.id,
+      firstRows
+        .filter((row) => row.description.endsWith('Emergency'))
+        .map((row) => ({
+          rowId: row.id,
+          resolution: 'transfer_leg',
+          transferAccountId: home.savings.id,
+        }))
+    )
+    taught.assertStatus(200)
+    const created = await client
+      .post('/api/v1/accounts')
+      .json({ name: 'Saver a', kind: 'savings', institution: 'NAB' })
+      .actingAs(home.owner)
+    created.assertStatus(201)
+    const saverId: number = created.body().data.id
+    const claim = await uploadCsv(client, home.owner, saverA.export('2026-02-01', '2026-03-31'), {
+      accountId: saverId,
+    })
+    claim.assertStatus(201)
+    const claimed = await confirm(client, home.owner, claim.body().data[0].id)
+    claimed.assertStatus(200)
+    assert.equal(claimed.body().data.reconciliation.retargetedRuleCount, 1)
+    const rule = await MerchantRule.query()
+      .where('household_id', home.household.id)
+      .where('match_type', 'merchant')
+      .where('pattern', 'emergency')
+      .firstOrFail()
+    assert.equal(rule.transferAccountId, saverId, 'the rule follows the proven account')
+    const transfersBefore = await countOf(Transfer.query().where('household_id', home.household.id))
+    const saverBefore = await ledgerSum(saverId)
+
+    const next = await uploadCsv(client, home.owner, everyday.export('2026-04-01', '2026-04-30'))
+
+    next.assertStatus(201)
+    const nextBatch = next.body().data[0]
+    const nextRows = await showRows(client, home.owner, nextBatch.id)
+    const asked = nextRows.find((row) => row.description === partners.details)
+    assert.include(asked, { resolution: 'needs_confirmation', needsReview: true })
+    assert.include(asked.reasons, 'transfer_rule_unproven')
+    assert.equal(asked.transfer.accountId, saverId, 'proposes the new account')
+    assert.deepEqual(
+      asked.transfer.candidateAccountIds,
+      [home.savings.id, saverId].sort((a, b) => a - b),
+      'with the old one as the alternative'
+    )
+    const blocked = await confirm(client, home.owner, nextBatch.id)
+    blocked.assertStatus(422)
+    blocked.assertBodyContains({ code: 'E_IMPORT_ROWS_UNDECIDED' })
+    assert.equal(await ledgerSum(saverId), saverBefore, 'nothing lands in A without a person')
+    assert.equal(
+      await countOf(Transfer.query().where('household_id', home.household.id)),
+      transfersBefore
+    )
+
+    // A person files it under savings: from then on the rule files alone.
+    const decided = await confirm(client, home.owner, nextBatch.id, [
+      { rowId: asked.id, resolution: 'transfer_leg', transferAccountId: home.savings.id },
+    ])
+    decided.assertStatus(200)
+    assert.equal(await ledgerSum(saverId), saverBefore)
+    const following = await uploadCsv(
+      client,
+      home.owner,
+      everyday.export('2026-05-01', '2026-05-31')
+    )
+    following.assertStatus(201)
+    const followingRows = await showRows(client, home.owner, following.body().data[0].id)
+    const alone = followingRows.find((row) => row.description === later.details)
+    assert.include(alone, { resolution: 'transfer_leg', needsReview: false })
+    assert.equal(alone.transfer.accountId, home.savings.id)
+  })
+
+  test('test_the_owners_two_savers_claim_their_legs_end_to_end', async ({ client, assert }) => {
+    // Each saver belongs to one member; besides the transfers each export
+    // shows interest, a PayID gift and a fee.
+    const home = await production(client, assert)
+    const transfersBefore = await countOf(Transfer.query().where('household_id', home.household.id))
+    const untouched = await Promise.all(
+      NEVER_EXPORTED.map(async (transfer) => {
+        const leg = await legOf(home.household.id, transfer)
+        return leg.serialize()
+      })
+    )
+    const owners = { a: home.owner.id, b: home.member.id }
+    const extras = (target: 'a' | 'b'): Movement[] => [
+      {
+        date: '2026-08-08',
+        amountCents: target === 'a' ? 2_500 : 4_000,
+        type: 'TRANSFER CREDIT',
+        details: `PAYID FROM AUNTIE ${target === 'a' ? 'QUILL' : 'ROOK'} Birthday gift`,
+        category: 'Transfers in',
+      },
+      {
+        date: '2026-08-20',
+        amountCents: -500,
+        type: 'ACCOUNT FEE',
+        details: 'MONTHLY ACCOUNT FEE',
+        category: 'Fees',
+      },
+    ]
+
+    for (const target of ['a', 'b'] as const) {
+      const history = new BankHistory(NUMBERS[target], SAVINGS[target].openingCents, [
+        ...SAVINGS[target].movements,
+        ...extras(target),
+      ])
+      const created = await client
+        .post('/api/v1/accounts')
+        .json({
+          name: `Saver ${target}`,
+          kind: 'savings',
+          institution: 'NAB',
+          ownerUserId: owners[target],
+        })
+        .actingAs(home.owner)
+      created.assertStatus(201)
+      const accountId: number = created.body().data.id
+      const legsBefore = await countOf(
+        Transaction.query().where('account_id', home.savings.id).where('kind', 'transfer')
+      )
+      const upload = await uploadCsv(
+        client,
+        home.owner,
+        history.export(SAVINGS_EXPORT.from, SAVINGS_EXPORT.to),
+        { accountId }
+      )
+      upload.assertStatus(201)
+      const batch = upload.body().data[0]
+      const rows = await showRows(client, home.owner, batch.id)
+      assert.lengthOf(
+        rows.filter((row) => row.resolution === 'needs_confirmation'),
+        0,
+        `${target}: zero asks`
+      )
+      assert.lengthOf(
+        rows.filter((row) => row.resolution === 'transfer_leg'),
+        0,
+        `${target}: no new transfer proposed`
+      )
+
+      const done = await confirm(client, home.owner, batch.id)
+
+      done.assertStatus(200)
+      assert.include(done.body().data, { matched: 6, transfers: 0 }, target)
+      assert.isTrue(done.body().data.reconciliation.balanced, `${target}: bank = ledger`)
+      assert.equal(
+        await countOf(
+          Transaction.query().where('account_id', home.savings.id).where('kind', 'transfer')
+        ),
+        legsBefore - 6,
+        `${target}: exactly 6 legs leave the old account`
+      )
+      const account = await Account.findOrFail(accountId)
+      assert.equal(
+        account.openingBalanceCents + (await ledgerSum(accountId)),
+        history.balanceOn(SAVINGS_EXPORT.to),
+        `${target}: ledger == bank, to the cent`
+      )
+      const income = await Transaction.query()
+        .where('account_id', accountId)
+        .where('kind', 'income')
+      assert.sameMembers(
+        income.map((row) => row.amountCents),
+        [
+          ...history.movements
+            .filter((movement) => movement.type === 'INTEREST PAID')
+            .map((movement) => movement.amountCents),
+          extras(target)[0].amountCents,
+        ],
+        `${target}: interest and the gift are income`
+      )
+    }
+
+    for (const [index, transfer] of NEVER_EXPORTED.entries()) {
+      const leg = await legOf(home.household.id, transfer)
+      assert.deepEqual(leg.serialize(), untouched[index], reference(transfer))
+    }
+    assert.equal(
+      await countOf(Transfer.query().where('household_id', home.household.id)),
+      transfersBefore
+    )
+    const rules = await MerchantRule.query()
+      .where('household_id', home.household.id)
+      .whereIn('pattern', ['bills', 'Linked Acc Trns'])
+    const byPattern = new Map(rules.map((rule) => [rule.pattern, rule.transferAccountId]))
+    const saverB = await Account.query()
+      .where('household_id', home.household.id)
+      .where('external_account_number', NUMBERS.b)
+      .firstOrFail()
+    assert.equal(byPattern.get('bills'), saverB.id)
+    assert.equal(byPattern.get('Linked Acc Trns'), home.savings.id)
+  })
 })

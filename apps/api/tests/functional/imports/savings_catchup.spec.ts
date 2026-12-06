@@ -380,13 +380,26 @@ async function catchUpSavings(
   upload.assertStatus(201)
   const batch = upload.body().data[0]
   const { rows } = await showRows(client, home.owner, batch.id)
-  const done = await confirm(client, home.owner, batch.id, acceptMatches(rows))
+  // A transfer nothing in the ledger proves yet (dated after the everyday
+  // account's last import) only proposes its other account: a person confirms it.
+  const asked = rows.filter(
+    (row) =>
+      row.resolution === 'needs_confirmation' && row.match === null && row.transfer?.accountId
+  )
+  const done = await confirm(client, home.owner, batch.id, [
+    ...acceptMatches(rows),
+    ...asked.map((row) => ({
+      rowId: row.id,
+      resolution: 'transfer_leg',
+      transferAccountId: row.transfer.accountId,
+    })),
+  ])
   done.assertStatus(200)
   assert.deepInclude(done.body().data.reconciliation, {
     expectedBalanceCents: savings.balanceOn(range.to),
     balanced: true,
   })
-  return { batch, rows }
+  return { batch, rows, asked }
 }
 
 /** Both accounts end where the bank says, with one transfer per movement. */
@@ -643,7 +656,10 @@ test.group('Imports: catching up the everyday re-export and the first savings ex
       const home = await production(client, assert)
       const savings = savingsHistory(text)
 
-      await catchUpSavings(client, assert, home, savings)
+      const { asked } = await catchUpSavings(client, assert, home, savings)
+      for (const row of asked) {
+        assert.include(row.reasons, 'transfer_rule_unproven', 'a savings row never files alone')
+      }
       await catchUpEveryday(client, assert, home)
 
       await assertCaughtUp(assert, home, savings)

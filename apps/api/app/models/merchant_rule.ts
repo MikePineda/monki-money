@@ -36,6 +36,7 @@ export default class MerchantRule extends compose(MerchantRuleSchema, HouseholdS
       priority: this.priority,
       createdBy: this.origin === 'user' ? 'user' : 'system',
       origin: this.origin,
+      retargetedFromAccountId: this.retargetedFromAccountId,
     }
   }
 }

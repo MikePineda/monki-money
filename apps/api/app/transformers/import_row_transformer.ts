@@ -87,7 +87,8 @@ export default class ImportRowTransformer extends BaseTransformer<ImportRow> {
               accountId: row.suggestedTransferAccountId,
               legTransactionId: row.transferLegTransactionId,
               ruleId: row.transferRuleId,
-              // Only when the linked holder is known in several accounts (`accountId` null).
+              // When several accounts fit: the linked holder is known in several
+              // (`accountId` null), or a rule a claim moved (`accountId` proposed).
               ...candidatesOf(row),
             },
       suggestedPaidByUserId: row.suggestedPaidByUserId,
@@ -132,7 +133,7 @@ function alternativesOf(
   return row.$extras['matchAlternatives'] ?? []
 }
 
-/** The accounts a row's linked holder is known in, when there are several (else nothing). */
+/** The accounts a row's transfer may be with, when there are several (else nothing). */
 function candidatesOf(row: ImportRow): { candidateAccountIds?: number[] } {
   const ids = row.transferCandidateAccountIds ?? []
   return ids.length > 0 ? { candidateAccountIds: ids } : {}

@@ -1,8 +1,22 @@
+import type { ImportSource } from '@monkimoney/shared'
+
 /**
  * How people type NAB in an account's institution (Settings takes free
  * text), trimmed and case-folded: the NAB importer's known names.
  */
 export const NAB_INSTITUTION_NAMES = ['nab', 'national australia bank'] as const
+
+/** The bank each importer reads, as an account's institution names it. */
+const IMPORTER_BANKS: Record<ImportSource, string> = { nab_csv: 'NAB' }
+
+/**
+ * The bank a file comes from (its importer): staging that file decides
+ * every same-bank question for the importing account by it, never by the
+ * account's free-text institution.
+ */
+export function importerBank(source: ImportSource): string {
+  return IMPORTER_BANKS[source]
+}
 
 /** The importers' known names of each bank: any of a group names the same bank. */
 const KNOWN_BANKS: ReadonlyArray<readonly string[]> = [NAB_INSTITUTION_NAMES]

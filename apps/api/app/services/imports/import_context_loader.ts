@@ -2,9 +2,11 @@ import { inject } from '@adonisjs/core'
 import Account from '#models/account'
 import Category from '#models/category'
 import ImportRow from '#models/import_row'
+import ImportBatch from '#models/import_batch'
 import Transaction from '#models/transaction'
 import MerchantRule from '#models/merchant_rule'
 import { addDays } from '#domain/importing/iso_days'
+import { canonicalInstitution } from '#domain/importing/institutions'
 import type { PayerContext } from '#domain/importing/paid_by'
 import { TRANSFER_LEG_WINDOW_DAYS } from '#domain/importing/transfer_detector'
 import { DAYS_AFTER_POSTING, DAYS_BEFORE_PURCHASE } from '#domain/importing/matcher'
@@ -60,6 +62,26 @@ export default class ImportContextLoader {
       ownerUserId: account.ownerUserId,
       openingBalanceDate: account.openingBalanceDate,
     }))
+  }
+
+  /**
+   * Accounts with a confirmed import: a batch that completed, or one whose
+   * rows already reached the ledger (an unattended partial confirm).
+   */
+  async importedAccountIds(household: HouseholdRef): Promise<Set<number>> {
+    const batches = await ImportBatch.query()
+      .withScopes((scopes) => scopes.forHousehold(household))
+      .where((confirmed) =>
+        confirmed.where('status', 'completed').orWhereExists((applied) => {
+          applied
+            .from('import_rows')
+            .whereColumn('import_rows.import_batch_id', 'import_batches.id')
+            .where('import_rows.household_id', householdIdOf(household))
+            .whereNotNull('import_rows.transaction_id')
+        })
+      )
+      .distinct('account_id')
+    return new Set(batches.map((batch) => batch.accountId))
   }
 
   /** The accounts each linked holder's internal transfers were confirmed to. */
@@ -130,6 +152,9 @@ export default class ImportContextLoader {
       rules: readonly RuleValue[]
       accounts: readonly HouseholdAccount[]
       linkedHolders: readonly LinkedHolderAccount[]
+      importedAccountIds: ReadonlySet<number>
+      /** The file's bank (its importer): a leg parked at another bank needs the reference's proof. */
+      bank: string
       otherStaged: readonly StagedRow[]
       /** The person uploading: only their own private rows may be a transfer leg. */
       actorId: number
@@ -143,6 +168,7 @@ export default class ImportContextLoader {
         rules: options.rules,
         accounts: options.accounts,
         linkedHolders: options.linkedHolders,
+        importedAccountIds: options.importedAccountIds,
       }
     }
     const dates = rows.map((row) => row.date).sort()
@@ -188,17 +214,28 @@ export default class ImportContextLoader {
       candidate.transferLeg
         ? { ...candidate, provenReference: proven.get(candidate.id)?.reference ?? null }
         : candidate
+    // A parked leg the bank reference proves is offered wherever it sits; one
+    // nothing proves is offered to a person only at the file's own bank.
+    const references = new Set(rows.flatMap((row) => row.transferReference ?? []))
+    const bank = canonicalInstitution(options.bank)
+    const offered = parkedLegs.filter((leg) => {
+      const reference = proven.get(leg.id)?.reference ?? null
+      if (reference !== null && references.has(reference)) return true
+      const parkedIn = options.accounts.find((account) => account.id === leg.accountId)
+      return canonicalInstitution(parkedIn?.institution) === bank
+    })
 
     return {
       existingHashes: options.existingHashes,
       candidates: [
         ...candidates.map(toCandidateTx),
-        ...parkedLegs.map((leg) => parkedCandidate(leg, accountId)),
+        ...offered.map((leg) => parkedCandidate(leg, accountId)),
       ].map(withProof),
       transferLegs: [...ledgerLegs, ...stagedLegs],
       rules: options.rules,
       accounts: options.accounts,
       linkedHolders: options.linkedHolders,
+      importedAccountIds: options.importedAccountIds,
     }
   }
 

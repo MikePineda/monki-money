@@ -473,7 +473,7 @@ export class LlmUsageSchema extends BaseModel {
 }
 
 export class MerchantRuleSchema extends BaseModel {
-  static $columns = ['categoryId', 'createdAt', 'createdByUserId', 'hitCount', 'householdId', 'id', 'lastHitAt', 'matchType', 'origin', 'paidByUserId', 'pattern', 'payeeOverride', 'priority', 'transferAccountId', 'updatedAt'] as const
+  static $columns = ['categoryId', 'createdAt', 'createdByUserId', 'hitCount', 'householdId', 'id', 'lastHitAt', 'matchType', 'origin', 'paidByUserId', 'pattern', 'payeeOverride', 'priority', 'retargetedFromAccountId', 'transferAccountId', 'updatedAt'] as const
   $columns = MerchantRuleSchema.$columns
   @column()
   declare categoryId: number | null
@@ -501,6 +501,8 @@ export class MerchantRuleSchema extends BaseModel {
   declare payeeOverride: string | null
   @column()
   declare priority: number
+  @column()
+  declare retargetedFromAccountId: number | null
   @column()
   declare transferAccountId: number | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })

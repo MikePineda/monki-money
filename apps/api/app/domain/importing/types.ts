@@ -150,6 +150,11 @@ export interface MerchantRule {
   createdBy: 'user' | 'system'
   /** `learned` from confirmed rows, a bank default (`system`) or typed (`user`); absent: unknown. */
   origin?: 'user' | 'system' | 'learned'
+  /**
+   * The account the rule named before a proven claim moved it, while no
+   * person has confirmed a row it proposed since: the rule only proposes.
+   */
+  retargetedFromAccountId?: number | null
 }
 
 /** What a category suggester looks at (no account numbers, no balances). */
@@ -265,4 +270,10 @@ export interface ResolverContext {
   accounts: readonly HouseholdAccount[]
   /** Accounts each linked holder's transfers were confirmed to. */
   linkedHolders?: readonly LinkedHolderAccount[]
+  /**
+   * Accounts of the household with a confirmed import batch (the importing
+   * one included when it has one): the transfer proof invariant
+   * (`TransferProofStep`) reads it.
+   */
+  importedAccountIds: ReadonlySet<number>
 }

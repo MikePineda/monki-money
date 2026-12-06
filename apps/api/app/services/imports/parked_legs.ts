@@ -3,7 +3,6 @@ import Transaction from '#models/transaction'
 import type ImportRow from '#models/import_row'
 import { decodeHtmlEntities } from '#importers/html_entities'
 import { internalTransferReference } from '#importers/nab/transfer_reference'
-import { canonicalInstitutionSql } from '#domain/importing/institutions'
 import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scoped'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
@@ -26,14 +25,16 @@ export interface ProvenSide {
 }
 
 /**
- * Transfer legs the importer filed under the wrong account of a bank. When
+ * Transfer legs the importer filed under the wrong account. When
  * the household had one NAB savings account, the everyday import sent every
  * internal transfer there; the other savings accounts' exports later show
  * where each one really landed. A leg is claimable by `accountId` when:
  *
  * - it is one leg of a transfer, created by an import (`source = import`),
- *   not private, in another active account of the same institution (any
- *   spelling the importer knows: `NAB`, `National Australia Bank`);
+ *   not private, in another active account of the household (no
+ *   institution filter here: the import context offers it wherever it
+ *   sits when the bank reference proves it, and otherwise only at the
+ *   file's own bank, to a person);
  * - no bank row of its own account is linked to it (that bank never showed
  *   it: once S1's export matched a leg, S2 can never claim it);
  * - its other leg is in a third account and does have a bank row there (the
@@ -59,21 +60,12 @@ export default class ParkedLegs {
           .whereColumn('payslips.transfer_id', 'transactions.transfer_id')
           .where('payslips.household_id', householdIdOf(household))
       })
-      .whereExists((sameBank) => {
-        const parkedIn = canonicalInstitutionSql('parked_in.institution')
-        const importing = canonicalInstitutionSql('importing.institution')
-        sameBank
+      .whereExists((active) => {
+        active
           .from('accounts as parked_in')
           .whereColumn('parked_in.id', 'transactions.account_id')
           .where('parked_in.household_id', householdIdOf(household))
           .where('parked_in.is_active', true)
-          .whereRaw(
-            `${parkedIn.sql} = (
-               SELECT ${importing.sql} FROM accounts AS importing
-                WHERE importing.id = ? AND importing.household_id = ?
-                  AND trim(coalesce(importing.institution, '')) <> '')`,
-            [...parkedIn.bindings, ...importing.bindings, accountId, householdIdOf(household)]
-          )
       })
       .whereNotExists((ownBankRow) => {
         ownBankRow
