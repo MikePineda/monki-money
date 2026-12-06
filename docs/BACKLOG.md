@@ -52,3 +52,7 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-11-01 Goals: the "goal reached" push shares the `summaryReady` switch; a `goalReached` setting in `/me/notifications` (and its toggle in Settings) would let a person keep one and drop the other.
 - 2026-11-01 Household export: `goal_contributions` is not in the JSON/CSV export yet (one more table in `export_tables.ts`, with its `tenant_isolation` and `export.spec` rows).
 - 2026-11-07 CI: `ci.yml` says MinIO serves `tests/integration/s3_storage.spec.ts`, which does not exist, and Japa fakes the drive; the MinIO step of the `ci` job looks removable (confirm with a CI run before dropping it).
+- 2026-12-06 Eme (web): place the mascot on the moments listed in `DESIGN.md` (sign-in and sign-up, onboarding, empty Month and ledger, goals, bank import, offline and error states, "Writing your summary", the install card, the push icon), once per screen, through `shared/ui/mascot`.
+- 2026-12-06 Voice pass: rewrite both catalogues (es-MX and en-AU) and the push notification copy in Eme's voice (direct, dry, brief, kind; fact first, then the next step).
+- 2026-12-06 Eme's two celebrated moments: goal reached and import done show the `celebrating` pose plus the haptic pulse (today neither has a moment of its own).
+- 2026-12-06 Regenerate the published Claude Design system and the Stitch design system (and the mocks that show a listed moment) from the amended `DESIGN.md` with the Eme section.
