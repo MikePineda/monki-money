@@ -667,6 +667,13 @@ test.group(
         amountCents: 9_331,
       })
       assert.include(refused.body().message, '1')
+      // The date reads as the locale writes it, never raw ISO.
+      assert.include(refused.body().message, '5 September 2026')
+      assert.notInclude(refused.body().message, SEPT_HOLIDAY.date)
+      await home.owner.merge({ locale: 'es' }).save()
+      const enEspanol = await confirm(client, home.owner, third.batch.id, acceptMatches(third.rows))
+      enEspanol.assertStatus(422)
+      assert.include(enEspanol.body().message, '5 de septiembre de 2026')
       await parked.refresh()
       assert.equal(parked.accountId, s2, 'claimed once')
       assert.equal(await countOf(Transaction.query().where('account_id', s3)), 0)

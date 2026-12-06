@@ -787,7 +787,7 @@ export default class ImportConfirmer {
    */
   protected async takenByAnotherImport(row: ImportRow, trx: TransactionClientContract) {
     const matchId = effectiveRow(row).matchTransactionId
-    const saved = (row.$original.decision as ImportRow['decision'])?.matchTransactionId
+    const saved = (row.$original['decision'] as ImportRow['decision'])?.matchTransactionId
     if (matchId === null || (matchId !== row.matchTransactionId && matchId !== saved)) return false
     const taken = await Transaction.query({ client: trx })
       .where('transactions.household_id', row.householdId)
