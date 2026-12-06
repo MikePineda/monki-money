@@ -20,7 +20,12 @@ import LedgerReferences from '#services/ledger/ledger_references'
 import { privacyViewer } from '#services/ledger/privacy_viewer'
 import TransactionListing from '#services/ledger/transaction_listing'
 import { touchesPayslipTotals } from '#domain/payslips/line_edits'
-import { PayslipLineReadOnly, PrivateTransaction, TransferLegReadOnly } from '#exceptions/errors'
+import {
+  AlreadySplit,
+  PayslipLineReadOnly,
+  PrivateTransaction,
+  TransferLegReadOnly,
+} from '#exceptions/errors'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scoped'
 import type {
@@ -187,16 +192,18 @@ export default class TransactionService {
     if (splits !== undefined && input.categoryId !== undefined && input.categoryId !== null) {
       throw new FieldError('categoryId', 'split')
     }
+    // A receipt applied to the row splits the bank's amount, never changes it.
+    if (splits !== undefined && (input.amountCents !== undefined || input.kind !== undefined)) {
+      throw new FieldError('splits', 'moneyFields')
+    }
 
     await db.transaction(async (trx) => {
       const transaction = await this.lockForWrite(household, actor, transactionId, trx)
-      if (
-        transaction.payslipId !== null &&
-        (splits !== undefined || touchesPayslipTotals(transaction, input))
-      ) {
-        // A payslip's lines are listed by category on the payslip: never split.
+      if (transaction.payslipId !== null && touchesPayslipTotals(transaction, input)) {
         throw new PayslipLineReadOnly()
       }
+      // Changing existing lines is `PUT .../splits`: never overwrite them here.
+      if (splits !== undefined && transaction.isSplit) throw new AlreadySplit()
 
       const account =
         input.accountId !== undefined && input.accountId !== transaction.accountId
@@ -206,27 +213,14 @@ export default class TransactionService {
         if (transaction.isSplit) throw new FieldError('categoryId', 'split')
         await this.references.categories(household, [input.categoryId], 'categoryId')
       }
-      if (splits !== undefined) {
-        await this.references.categories(
-          household,
-          splits.map((line) => line.categoryId),
-          'splits'
-        )
-      }
       await this.references.payer(household, input.paidByUserId)
 
       const previousAmountCents = transaction.amountCents
       const kind: EntryKind = input.kind ?? (transaction.kind === 'income' ? 'income' : 'expense')
       const amountCents = signedAmount(kind, input.amountCents ?? previousAmountCents)
-      if (
-        splits === undefined &&
-        transaction.isSplit &&
-        Math.abs(amountCents) !== Math.abs(previousAmountCents)
-      ) {
+      if (transaction.isSplit && Math.abs(amountCents) !== Math.abs(previousAmountCents)) {
         throw new FieldError('amountCents', 'splitSum')
       }
-      // New lines are checked against the amount the row ends with (422 `splits`).
-      const lines = splits === undefined ? [] : this.splitLines(amountCents, splits)
 
       transaction.merge({
         ...definedOnly({
@@ -246,21 +240,14 @@ export default class TransactionService {
         amountCents,
         updatedByUserId: actor.id,
       })
-      // Categorizing (or splitting) is reviewing, unless the request says otherwise.
-      if ((input.categoryId || lines.length > 0) && input.needsReview === undefined) {
+      // Categorizing is reviewing, unless the request says otherwise.
+      if (input.categoryId && input.needsReview === undefined) {
         transaction.needsReview = false
-      }
-      if (lines.length > 0) {
-        transaction.merge({ isSplit: true, categoryId: null })
       }
       await transaction.save()
 
-      if (lines.length > 0) {
-        await TransactionSplit.query({ client: trx })
-          .where('transaction_id', transaction.id)
-          .delete()
-        await this.insertLines(household, transaction.id, lines, trx)
-        await this.syncLines(transaction, false, trx)
+      if (splits !== undefined) {
+        await this.writeSplit(household, actor, transaction, splits, trx, input.needsReview)
       } else if (transaction.isSplit) {
         await this.syncLines(
           transaction,
@@ -312,22 +299,15 @@ export default class TransactionService {
     await db.transaction(async (trx) => {
       const transaction = await this.lockForWrite(household, actor, transactionId, trx)
       await this.references.categories(household, [input.categoryId], 'categoryId')
-      await this.references.categories(
-        household,
-        input.splits.map((line) => line.categoryId),
-        'splits'
-      )
-      const lines = this.splitLines(transaction.amountCents, input.splits)
-
-      await TransactionSplit.query({ client: trx }).where('transaction_id', transaction.id).delete()
-      transaction.merge(
-        lines.length > 0
-          ? { isSplit: true, categoryId: null, needsReview: false, updatedByUserId: actor.id }
-          : { isSplit: false, categoryId: input.categoryId ?? null, updatedByUserId: actor.id }
-      )
-      await transaction.save()
-      await this.insertLines(household, transaction.id, lines, trx)
-      if (lines.length > 0) await this.syncLines(transaction, false, trx)
+      await this.writeSplit(household, actor, transaction, input.splits, trx)
+      if (input.splits.length === 0) {
+        transaction.merge({
+          isSplit: false,
+          categoryId: input.categoryId ?? null,
+          updatedByUserId: actor.id,
+        })
+        await transaction.save()
+      }
     })
 
     return this.find(household, transactionId)
@@ -436,6 +416,50 @@ export default class TransactionService {
   /** The account this person used last, else the first active one. */
   protected async defaultAccountId(household: Household, actor: User) {
     return (await lastAccountUsed(household, actor)) ?? firstActiveAccount(household)
+  }
+
+  /**
+   * The one set of rules for writing split lines, shared by `PATCH` (a
+   * receipt applied to the row) and `PUT .../splits`, on a row already
+   * through {@link lockForWrite} (404 another household, 409 a transfer
+   * leg, 403 the partner's private row): a payslip line is never split
+   * (409 `E_PAYSLIP_LINE`), the lines' categories are the household's and
+   * the lines are 2 to 50 that add up to the row's amount (422 `splits`).
+   * Replaces the lines the row had (none = no longer split; the caller
+   * sets the category). Splitting is reviewing unless `needsReview` says
+   * otherwise, except on a pending hold: its flag can mean the bank
+   * dropped the hold, which a split does not answer.
+   */
+  protected async writeSplit(
+    household: HouseholdRef,
+    actor: User,
+    transaction: Transaction,
+    splits: SplitLineInput[],
+    trx: TransactionClientContract,
+    needsReview?: boolean
+  ) {
+    // A payslip's lines are listed by category on the payslip: never split.
+    if (splits.length > 0 && transaction.payslipId !== null) throw new PayslipLineReadOnly()
+    await this.references.categories(
+      household,
+      splits.map((line) => line.categoryId),
+      'splits'
+    )
+    const lines = this.splitLines(transaction.amountCents, splits)
+
+    await TransactionSplit.query({ client: trx }).where('transaction_id', transaction.id).delete()
+    if (lines.length === 0) return
+
+    const reviewed = needsReview ?? (transaction.status === 'pending' ? undefined : false)
+    transaction.merge({
+      isSplit: true,
+      categoryId: null,
+      updatedByUserId: actor.id,
+      ...(reviewed === undefined ? {} : { needsReview: reviewed }),
+    })
+    await transaction.save()
+    await this.insertLines(household, transaction.id, lines, trx)
+    await this.syncLines(transaction, false, trx)
   }
 
   /** Signed split lines checked against the parent amount (422 on `splits`). */

@@ -112,6 +112,14 @@ export const PayslipLineReadOnly = domainError(
 )
 
 /**
+ * `PATCH /transactions/:id` with `splits` only splits a row that is not
+ * split yet (a scanned receipt applied to it); changing existing lines is
+ * `PUT /transactions/:id/splits`, so a partner's lines are never replaced
+ * by a receipt offered before they split the row.
+ */
+export const AlreadySplit = domainError('E_ALREADY_SPLIT', 409, 'This movement is already split')
+
+/**
  * A domain error that carries extra fields for the client (rendered next
  * to `message` and `code`, e.g. the account numbers to map). Only plain,
  * non-sensitive values go in `details`.

@@ -21,7 +21,7 @@ async function importedRow(householdId: number, accountId: number, categoryId: n
     date: '2026-10-03',
     categoryId,
     payee: null,
-    status: 'pending',
+    status: 'cleared',
   })
     .apply('imported')
     .create()
@@ -101,7 +101,7 @@ test.group('Receipts: apply to an existing transaction', () => {
     assert.equal(transaction.date, before.date)
     assert.equal(transaction.bankDate, before.bankDate)
     assert.equal(transaction.amountCents, -5_000)
-    assert.equal(transaction.status, 'pending')
+    assert.equal(transaction.status, 'cleared')
     assert.equal(transaction.rawDescription, before.rawDescription)
     assert.equal(transaction.paidByUserId, before.paidByUserId)
     await row.refresh()
@@ -299,5 +299,104 @@ test.group('Receipts: apply to an existing transaction', () => {
     assert.equal(amountOf(after, groceries.id), 3_200)
     assert.equal(amountOf(after, alcohol.id), 1_800)
     assert.equal(after.expenseCents, before.expenseCents)
+  })
+
+  test('test_receipt_splits_never_come_with_money_fields', async ({ client, assert }) => {
+    const { owner, household, accounts } = await createHousehold({
+      taxonomy: true,
+      accounts: [{}],
+    })
+    const groceries = await categoryBySlug(household.id, 'groceries')
+    const { transaction } = await importedRow(household.id, accounts[0].id, groceries.id)
+    const lines = [
+      { categoryId: groceries.id, amountCents: 9_000 },
+      { categoryId: groceries.id, amountCents: 900 },
+    ]
+
+    for (const money of [{ amountCents: 9_900 }, { kind: 'income' }, { amountCents: 5_000 }]) {
+      const response = await client
+        .patch(`/api/v1/transactions/${transaction.id}`)
+        .json({ ...money, splits: lines })
+        .actingAs(owner)
+
+      response.assertStatus(422)
+      response.assertBodyContains({ errors: [{ field: 'splits', rule: 'moneyFields' }] })
+    }
+    await transaction.refresh()
+    assert.equal(transaction.amountCents, -5_000)
+    assert.equal(transaction.kind, 'expense')
+    assert.isFalse(transaction.isSplit)
+  })
+
+  test('test_receipt_splits_never_replace_an_existing_split', async ({ client, assert }) => {
+    const { owner, household, accounts } = await createHousehold({
+      taxonomy: true,
+      accounts: [{}],
+      locale: 'es',
+    })
+    const groceries = await categoryBySlug(household.id, 'groceries')
+    const alcohol = await categoryBySlug(household.id, 'alcohol')
+    const { transaction } = await importedRow(household.id, accounts[0].id, groceries.id)
+    const split = await client
+      .put(`/api/v1/transactions/${transaction.id}/splits`)
+      .json({
+        splits: [
+          { categoryId: groceries.id, amountCents: 4_000 },
+          { categoryId: alcohol.id, amountCents: 1_000 },
+        ],
+      })
+      .actingAs(owner)
+    split.assertStatus(200)
+
+    const response = await client
+      .patch(`/api/v1/transactions/${transaction.id}`)
+      .json({
+        splits: [
+          { categoryId: alcohol.id, amountCents: 2_500 },
+          { categoryId: alcohol.id, amountCents: 2_500 },
+        ],
+      })
+      .actingAs(owner)
+
+    response.assertStatus(409)
+    response.assertBody({
+      code: 'E_ALREADY_SPLIT',
+      message: 'Este movimiento ya está dividido. Cambia sus líneas desde el movimiento',
+    })
+    const lines = await TransactionSplit.query()
+      .where('transaction_id', transaction.id)
+      .orderBy('sort_order')
+    assert.deepEqual(
+      lines.map((line) => [line.categoryId, line.amountCents]),
+      [
+        [groceries.id, -4_000],
+        [alcohol.id, -1_000],
+      ]
+    )
+  })
+
+  test('test_receipt_on_a_flagged_pending_hold_keeps_the_flag', async ({ client }) => {
+    const { owner, household, accounts } = await createHousehold({
+      taxonomy: true,
+      accounts: [{}],
+    })
+    const groceries = await categoryBySlug(household.id, 'groceries')
+    const { transaction } = await importedRow(household.id, accounts[0].id, groceries.id)
+    // The import flags a hold its bank dropped (stale): a receipt does not answer that.
+    transaction.merge({ status: 'pending', needsReview: true })
+    await transaction.save()
+
+    const response = await client
+      .patch(`/api/v1/transactions/${transaction.id}`)
+      .json({
+        splits: [
+          { categoryId: groceries.id, amountCents: 2_500 },
+          { categoryId: groceries.id, amountCents: 2_500 },
+        ],
+      })
+      .actingAs(owner)
+
+    response.assertStatus(200)
+    response.assertBodyContains({ data: { isSplit: true, needsReview: true } })
   })
 })
