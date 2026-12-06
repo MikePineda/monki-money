@@ -23,6 +23,7 @@ export function aTransaction(overrides: Partial<Transaction> = {}): Transaction 
     isSplit: false,
     splits: [],
     transferId: null,
+    payslipId: null,
     paidByUserId: 1,
     status: 'cleared',
     source: 'manual',

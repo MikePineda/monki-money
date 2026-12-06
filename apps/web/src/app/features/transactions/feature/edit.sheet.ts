@@ -8,6 +8,7 @@ import { toApiError } from '../../../core/api/http-errors'
 import { TagsStore } from '../../../core/ledger/tags.store'
 import { ToastStore } from '../../../core/ui/toast.store'
 import { formatWeekdayDate } from '../../../domain/dates'
+import { receiptTargetProblem } from '../../../domain/receipt-onto'
 import { AmountDisplayComponent } from '../../../shared/ui/amount-display/amount-display.component'
 import { APP_LOCALE } from '../../../shared/ui/app-locale.token'
 import { BannerComponent } from '../../../shared/ui/banner/banner.component'
@@ -75,7 +76,10 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
  * - a partner's private transaction is read-only ("Private");
  * - a payslip's row says so, links to its account's payslips and keeps
  *   its amount, kind, account and date (the payslip owns them) and its
- *   existence (no delete: the payslip is deleted as a whole).
+ *   existence (no delete: the payslip is deleted as a whole);
+ * - an expense that is not split, a transfer leg or a payslip line offers
+ *   "Scan receipt": the scanner opens for it (`/scan?transaction=<id>`)
+ *   and adds the receipt's lines to it as its split.
  * Field errors from a 422 stay under their fields; the list updates
  * optimistically behind the sheet.
  */
@@ -127,6 +131,20 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
               [splitCount]="row()?.isSplit ? (row()?.splits?.length ?? 0) : 0"
               (splitRequested)="openSplit()"
             />
+            @if (canTakeReceipt()) {
+              <button
+                appButton
+                type="button"
+                variant="secondary"
+                icon="receipt"
+                class="mx-4"
+                data-testid="transactions.edit.scanReceipt"
+                [disabled]="saving()"
+                (click)="scanReceipt()"
+              >
+                {{ 'transactions.edit.scanReceipt' | transloco }}
+              </button>
+            }
             @if (!row()?.payslipId) {
               <button
                 appButton
@@ -348,6 +366,12 @@ export class EditSheetComponent implements OnInit {
     return valid && Object.keys(draftToPatch(row, draft)).length > 0
   })
 
+  /** "Scan receipt": an unsplit expense of the household (never a transfer, payslip line or private row). */
+  protected readonly canTakeReceipt = computed(() => {
+    const row = this.row()
+    return row !== null && this.mode() === 'entry' && receiptTargetProblem(row) === null
+  })
+
   protected readonly canSaveTransfer = computed(
     () => !this.saving() && transferDraftValid(this.transferDraft())
   )
@@ -409,6 +433,16 @@ export class EditSheetComponent implements OnInit {
           this.toasts.show({ messageKey: 'transactions.toast.splitSaved', status: 'good' })
         }
       })
+  }
+
+  /** The scanner, bound to this row: the receipt's lines become its split. */
+  protected scanReceipt(): void {
+    const row = this.row()
+    if (!row) {
+      return
+    }
+    this.dialogRef.close()
+    void this.router.navigate(['/scan'], { queryParams: { transaction: row.id } })
   }
 
   /** The payslips of the row's account, where the payslip itself can be deleted and recorded again. */

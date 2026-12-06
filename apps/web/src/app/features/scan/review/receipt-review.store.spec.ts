@@ -11,6 +11,7 @@ import {
   type OutboxMock,
   type ReceiptsApiMock,
 } from '../../../../testing/scan-testing'
+import { aTransaction } from '../../../../testing/ledger-fixtures'
 import { httpError, networkError, validationError } from '../../../../testing/session-fixtures'
 import { ReceiptReviewStore } from './receipt-review.store'
 
@@ -391,6 +392,146 @@ describe('ReceiptReviewStore', () => {
 
       expect(store.foreignCurrency()).toBe('EUR')
       expect(store.currencyPending()).toBe(true)
+    })
+  })
+
+  describe('onto a transaction already in the ledger', () => {
+    /** The bank's row of the same purchase: one line, its own category, no payee. */
+    const bankRow = (overrides: Parameters<typeof aTransaction>[0] = {}) =>
+      aTransaction({
+        id: 77,
+        date: '2026-09-15',
+        amountCents: -2345,
+        source: 'import',
+        status: 'pending',
+        categoryId: 11,
+        payee: null,
+        rawDescription: 'V0001 SUPERMARKET 123456',
+        ...overrides,
+      })
+
+    it('test_receipt_lines_become_the_splits_of_an_imported_transaction', async () => {
+      const store = setup()
+      await store.start(aReceipt(), bankRow())
+
+      expect(store.canSave()).toBe(true)
+      await expect(store.save('Other on this receipt')).resolves.toBe(true)
+
+      expect(api.apply).toHaveBeenCalledWith(77, {
+        payee: 'Corner Grocer',
+        splits: [
+          { categoryId: 20, amountCents: 390, memo: 'Bananas 1kg' },
+          { categoryId: 20, amountCents: 1655, memo: 'Coffee beans 500g' },
+          { categoryId: 20, amountCents: 300, memo: 'Sourdough loaf' },
+        ],
+      })
+      // Never a second transaction, never the row's money fields.
+      expect(api.save).not.toHaveBeenCalled()
+      expect(outbox.enqueue).not.toHaveBeenCalled()
+      const body = api.apply.mock.calls[0]?.[1] as Record<string, unknown>
+      for (const field of ['amountCents', 'accountId', 'date', 'status', 'paidByUserId']) {
+        expect(body).not.toHaveProperty(field)
+      }
+      expect(months.invalidate).toHaveBeenCalledWith('2026-10')
+      expect(toasts.show).toHaveBeenCalledWith({ messageKey: 'scan.toast.applied' })
+    })
+
+    it('test_the_difference_to_the_bank_amount_goes_on_an_other_line_after_a_warning', async () => {
+      const store = setup()
+      await store.start(aReceipt(), bankRow({ amountCents: -2500 }))
+
+      expect(store.totalPending()).toBe(true)
+      expect(store.canSave()).toBe(false)
+      store.continueWithOtherTotal()
+
+      expect(store.otherCents()).toBe(155)
+      expect(store.otherCategoryId()).toBe(11)
+      expect(store.canSave()).toBe(true)
+      await store.save('Other on this receipt')
+
+      const body = api.apply.mock.calls[0]?.[1] as { splits: unknown[] }
+      expect(body.splits).toHaveLength(4)
+      expect(body.splits.at(-1)).toEqual({
+        categoryId: 11,
+        amountCents: 155,
+        memo: 'Other on this receipt',
+      })
+    })
+
+    it('test_the_other_line_takes_its_own_category', async () => {
+      const store = setup()
+      await store.start(aReceipt({ totalCents: null }), bankRow({ amountCents: -2500 }))
+
+      expect(store.totalPending()).toBe(false)
+      store.setLineCategory(0, 10)
+
+      expect(store.otherCategoryId()).toBe(10)
+    })
+
+    it('test_a_payee_the_row_already_has_is_kept', async () => {
+      const store = setup()
+      await store.start(aReceipt(), bankRow({ payee: 'Supermarket' }))
+
+      await store.save()
+
+      expect(api.apply.mock.calls[0]?.[1]).not.toHaveProperty('payee')
+    })
+
+    it('test_lines_over_the_bank_amount_block_the_save', async () => {
+      const store = setup()
+      await store.start(aReceipt(), bankRow({ amountCents: -2000 }))
+      store.continueWithOtherTotal()
+
+      expect(store.issues()).toEqual(['overTotal'])
+      expect(store.canSave()).toBe(false)
+      await expect(store.save()).resolves.toBe(false)
+      expect(api.apply).not.toHaveBeenCalled()
+    })
+
+    it('test_the_api_refusals_are_said_and_nothing_is_created', async () => {
+      const store = setup()
+      await store.start(aReceipt(), bankRow())
+      const refusals: [unknown, string][] = [
+        [httpError(409, { code: 'E_TRANSFER_LEG' }), 'scan.onto.refused.transfer'],
+        [httpError(409, { code: 'E_PAYSLIP_LINE' }), 'scan.onto.refused.payslip'],
+        [httpError(403, { code: 'E_TRANSACTION_PRIVATE' }), 'scan.onto.refused.private'],
+        [httpError(404, { code: 'E_ROW_NOT_FOUND' }), 'scan.onto.refused.notFound'],
+        [validationError({ splits: 'The lines do not add up' }), 'scan.onto.refused.invalid'],
+      ]
+
+      for (const [error, messageKey] of refusals) {
+        api.apply.mockRejectedValueOnce(error)
+        await expect(store.save()).resolves.toBe(false)
+        expect(toasts.show).toHaveBeenLastCalledWith({ messageKey, status: 'critical' })
+      }
+      expect(api.save).not.toHaveBeenCalled()
+      expect(outbox.enqueue).not.toHaveBeenCalled()
+    })
+
+    it('test_offline_the_breakdown_is_not_queued', async () => {
+      const store = setup()
+      await store.start(aReceipt(), bankRow())
+      view.navigator.onLine = false
+
+      await expect(store.save()).resolves.toBe(false)
+
+      expect(api.apply).not.toHaveBeenCalled()
+      expect(outbox.enqueue).not.toHaveBeenCalled()
+      expect(toasts.show).toHaveBeenCalledWith({
+        messageKey: 'scan.onto.refused.offline',
+        status: 'critical',
+      })
+    })
+
+    it('test_a_lost_connection_while_applying_is_not_queued_either', async () => {
+      const store = setup()
+      await store.start(aReceipt(), bankRow())
+      api.apply.mockRejectedValueOnce(networkError())
+
+      await expect(store.save()).resolves.toBe(false)
+
+      expect(outbox.enqueue).not.toHaveBeenCalled()
+      expect(toasts.show).toHaveBeenCalledWith({ messageKey: 'errors.offline', status: 'critical' })
     })
   })
 })

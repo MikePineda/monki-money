@@ -9,6 +9,7 @@ import {
   scanTestingProviders,
   type ReceiptsApiMock,
 } from '../../../testing/scan-testing'
+import { aTransaction } from '../../../testing/ledger-fixtures'
 import { httpError } from '../../../testing/session-fixtures'
 import { ImageOptimizer, ImageUnreadableError } from '../../core/platform/image-optimizer'
 import { WINDOW } from '../../core/platform/window.token'
@@ -23,8 +24,13 @@ function photo(): File {
 describe('ScanPage', () => {
   let api: ReceiptsApiMock
 
-  async function open(receipt: ReceiptDraft = aReceipt()) {
+  async function open(
+    receipt: ReceiptDraft = aReceipt(),
+    url = '/scan',
+    prepare: (mock: ReceiptsApiMock) => void = () => undefined
+  ) {
     api = receiptsApiMock(receipt)
+    prepare(api)
     TestBed.configureTestingModule({
       imports: [i18nTesting()],
       providers: [
@@ -41,7 +47,7 @@ describe('ScanPage', () => {
       ],
     })
     const harness = await RouterTestingHarness.create()
-    await harness.navigateByUrl('/scan')
+    await harness.navigateByUrl(url)
     const root = harness.fixture.nativeElement as HTMLElement
     await vi.waitFor(() => expect(text(root, 'h1')).toBe('Scan a receipt'))
     await harness.fixture.whenStable()
@@ -399,6 +405,163 @@ describe('ScanPage', () => {
 
       await vi.waitFor(() => expect(text(root, 'h1')).toBe('Scan a receipt'))
       expect(api.save).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('a receipt that belongs to a row already in the ledger', () => {
+    /** The bank's row of the same purchase (Utilities is category 11 in aCategoryTree). */
+    const bankRow = (overrides: Parameters<typeof aTransaction>[0] = {}) =>
+      aTransaction({
+        id: 77,
+        date: '2026-09-15',
+        amountCents: -2345,
+        source: 'import',
+        categoryId: 11,
+        payee: null,
+        rawDescription: 'SUPERMARKET 123456',
+        ...overrides,
+      })
+
+    async function offered(root: HTMLElement): Promise<void> {
+      await vi.waitFor(() => expect(el(root, 'scan.match')).not.toBeNull())
+    }
+
+    it('test_scan_offers_the_bank_row_instead_of_a_new_transaction', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue([bankRow()])
+      )
+      await pick(photo())
+      await offered(root)
+
+      expect(text(root, '[data-testid="scan.match.one"]')).toMatch(
+        /^This is already in your month: SUPERMARKET 123456, .+\. Add the breakdown to it\.$/
+      )
+      expect(el(root, 'scan.review.save')).toBeNull()
+
+      el(root, 'scan.match.add').click()
+      await settle()
+      await vi.waitFor(() => expect(text(root, 'h1')).toBe('Add the breakdown'))
+      expect(el(root, 'transactions.form.category')).toBeNull()
+      expect(root.querySelectorAll('[data-testid="scan.line"]')).toHaveLength(3)
+
+      el(root, 'scan.review.save').click()
+      await settle()
+
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/month'))
+      expect(api.apply).toHaveBeenCalledWith(77, {
+        payee: 'Corner Grocer',
+        splits: [
+          { categoryId: 20, amountCents: 390, memo: 'Bananas 1kg' },
+          { categoryId: 20, amountCents: 1655, memo: 'Coffee beans 500g' },
+          { categoryId: 20, amountCents: 300, memo: 'Sourdough loaf' },
+        ],
+      })
+      expect(api.save).not.toHaveBeenCalled()
+    })
+
+    it('test_save_as_new_goes_on_with_todays_review', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue([bankRow()])
+      )
+      await pick(photo())
+      await offered(root)
+
+      el(root, 'scan.match.new').click()
+      await settle()
+      await reviewOpen(root)
+      el(root, 'scan.review.save').click()
+      await settle()
+
+      await vi.waitFor(() => expect(api.save).toHaveBeenCalled())
+      expect(api.apply).not.toHaveBeenCalled()
+    })
+
+    it('test_several_rows_are_listed_to_pick_from', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue([
+          bankRow({ id: 77, payee: 'Corner Grocer' }),
+          bankRow({ id: 78, date: '2026-09-12' }),
+        ])
+      )
+      await pick(photo())
+      await offered(root)
+
+      expect(text(root, '[data-testid="scan.match.many"]')).toBe(
+        'These are already in your month. Is the receipt one of them?'
+      )
+      root
+        .querySelector<HTMLButtonElement>('[data-testid="scan.match.pick"][data-id="78"]')
+        ?.click()
+      await settle()
+      await vi.waitFor(() => expect(text(root, 'h1')).toBe('Add the breakdown'))
+      el(root, 'scan.review.save').click()
+      await settle()
+
+      await vi.waitFor(() => expect(api.apply).toHaveBeenCalled())
+      expect(api.apply.mock.calls[0]?.[0]).toBe(78)
+    })
+
+    it('test_a_transaction_opens_the_scanner_for_it_and_the_difference_gets_its_own_line', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan?transaction=77', (mock) =>
+        mock.transaction.mockResolvedValue(bankRow({ amountCents: -2500 }))
+      )
+      await vi.waitFor(() =>
+        expect(text(root, '[data-testid="scan.onto.for"]')).toMatch(
+          /^Receipt for SUPERMARKET 123456, /
+        )
+      )
+      expect(api.transaction).toHaveBeenCalledWith(77)
+
+      await pick(photo())
+      await vi.waitFor(() => expect(text(root, 'h1')).toBe('Add the breakdown'))
+      expect(api.matches).not.toHaveBeenCalled()
+      expect(text(root, '[data-testid="scan.onto.totalDiffers"]')).toContain(
+        'The receipt says $23.45 and the transaction says $25.00.'
+      )
+      expect(el(root, 'scan.review.save').disabled).toBe(true)
+
+      el(root, 'scan.onto.totalDiffers.continue').click()
+      await settle()
+
+      const lines = [...root.querySelectorAll('[data-testid="scan.line"]')]
+      expect(lines.map((line) => text(line, '[data-testid="scan.line.description"]'))).toEqual([
+        'Bananas 1kg',
+        'Coffee beans 500g',
+        'Sourdough loaf',
+        'Other on this receipt',
+      ])
+      expect(text(lines[3] as Element, '[data-testid="scan.line.amount"]')).toBe('−$1.55')
+      expect(text(lines[3] as Element, '[data-testid="scan.line.category"]')).toBe('Utilities')
+      expect(text(root, '[data-testid="scan.onto.otherHint"]')).toBe(
+        'The lines leave $1.55 of the transaction. It goes on its own line, so give it a category.'
+      )
+
+      el(root, 'scan.review.save').click()
+      await settle()
+
+      await vi.waitFor(() => expect(api.apply).toHaveBeenCalled())
+      expect(api.apply.mock.calls[0]?.[1]).toMatchObject({
+        splits: [
+          { amountCents: 390 },
+          { amountCents: 1655 },
+          { amountCents: 300 },
+          { categoryId: 11, amountCents: 155, memo: 'Other on this receipt' },
+        ],
+      })
+      expect(api.save).not.toHaveBeenCalled()
+    })
+
+    it('test_a_transfer_cannot_take_a_receipt_and_says_why', async () => {
+      const { root } = await open(aReceipt(), '/scan?transaction=77', (mock) =>
+        mock.transaction.mockResolvedValue(bankRow({ kind: 'transfer', transferId: 5 }))
+      )
+
+      await vi.waitFor(() =>
+        expect(text(root, '[data-testid="scan.onto.problem"]')).toBe(
+          'This is a transfer. A receipt can only go on an expense.'
+        )
+      )
+      expect(el(root, 'scan.capture.camera')).toBeNull()
     })
   })
 })

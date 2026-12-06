@@ -11,10 +11,13 @@ import {
   viewChild,
 } from '@angular/core'
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco'
+import type { Transaction } from '../../../core/api/api-types'
 import { TagsStore } from '../../../core/ledger/tags.store'
 import { flattenCategories } from '../../../domain/category-tree'
+import { formatWeekdayDate } from '../../../domain/dates'
 import { formatMoney, formatTransactionAmount } from '../../../domain/money'
 import type { ReceiptConfidence, ReceiptDraft } from '../../../domain/receipt-draft'
+import { OTHER_LINE_ID } from '../../../domain/receipt-onto'
 import { categoryIcon } from '../../../shared/icons/category-icons'
 import { IconComponent } from '../../../shared/icons/icon.component'
 import type { IconName } from '../../../shared/icons/icon-names'
@@ -22,6 +25,7 @@ import { BulkBarComponent } from '../../../shared/review/bulk-bar.component'
 import { ReviewListComponent, type ReviewKey } from '../../../shared/review/review-list.component'
 import { ReviewRowDirective } from '../../../shared/review/review-row.directive'
 import { TransactionFormComponent } from '../../../shared/transaction-form/transaction-form.component'
+import { AmountDisplayComponent } from '../../../shared/ui/amount-display/amount-display.component'
 import { APP_LOCALE } from '../../../shared/ui/app-locale.token'
 import { BannerComponent } from '../../../shared/ui/banner/banner.component'
 import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
@@ -47,6 +51,7 @@ import { ReceiptReviewStore } from './receipt-review.store'
  * t(scan.review.discardSheet.title, scan.review.discardSheet.body)
  * t(scan.review.discardSheet.confirm, scan.review.discardSheet.keep)
  * t(scan.review.photo.show, scan.review.photo.hide)
+ * t(scan.onto.other, scan.onto.noPayee, scan.onto.noLines)
  */
 const PEOPLE_KEYS = ['review.who.you', 'review.who.joint']
 
@@ -73,11 +78,19 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
  * from the bulk bar; the last line takes the difference to the total.
  * "Save" posts it as a receipt expense; the close button discards the
  * draft after a confirmation.
+ *
+ * With a `target` (a row already in the ledger) the review adds the
+ * breakdown to it instead: the row's payee, date and amount on top (they
+ * do not change, so no form), a warning with "Continue" or "Cancel" when
+ * the receipt's total is not the row's amount, the lines always shown,
+ * plus an "Other on this receipt" line for what they leave of the amount,
+ * and "Add breakdown" applies it in one request.
  */
 @Component({
   selector: 'app-receipt-review',
   providers: [ReceiptReviewStore],
   imports: [
+    AmountDisplayComponent,
     BannerComponent,
     BulkBarComponent,
     ButtonComponent,
@@ -101,7 +114,9 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
         [label]="'scan.review.discard' | transloco"
         (click)="discard()"
       ></button>
-      <h1 class="truncate text-title text-ink-1">{{ 'scan.review.title' | transloco }}</h1>
+      <h1 class="truncate text-title text-ink-1">
+        {{ (target() ? 'scan.onto.title' : 'scan.review.title') | transloco }}
+      </h1>
     </header>
 
     <main class="flex flex-1 flex-col gap-6 pt-2 pb-40" data-testid="scan.review">
@@ -158,6 +173,38 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
             </section>
           }
 
+          @if (store.totalPending()) {
+            <section class="mx-4 flex flex-col gap-1" data-testid="scan.onto.totalDiffers">
+              <app-banner
+                status="warning"
+                [message]="
+                  'scan.onto.totalDiffers'
+                    | transloco: { receipt: receiptTotalText(), amount: targetAmountText() }
+                "
+              />
+              <div class="flex justify-end gap-2">
+                <button
+                  appButton
+                  type="button"
+                  variant="ghost"
+                  data-testid="scan.onto.totalDiffers.cancel"
+                  (click)="discarded.emit()"
+                >
+                  {{ 'scan.onto.cancel' | transloco }}
+                </button>
+                <button
+                  appButton
+                  type="button"
+                  variant="secondary"
+                  data-testid="scan.onto.totalDiffers.continue"
+                  (click)="store.continueWithOtherTotal()"
+                >
+                  {{ 'scan.onto.continue' | transloco }}
+                </button>
+              </div>
+            </section>
+          }
+
           <p
             class="mx-4 flex items-start gap-3 rounded-lg bg-surface-2 p-4 text-body text-ink-1"
             data-testid="scan.review.confidence"
@@ -200,19 +247,42 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
             </div>
           }
 
-          <app-transaction-form
-            [today]="store.today()"
-            [accounts]="accountOptions()"
-            [people]="peopleOptions()"
-            [categories]="categoryOptions()"
-            [tagSuggestions]="tags.names()"
-            [serverErrors]="store.fieldErrors()"
-            [splitCount]="store.splitByLines() ? store.lines().length : 0"
-            [(draft)]="store.entry"
-            (splitRequested)="showLines()"
-          />
+          @if (target(); as row) {
+            <section class="mx-4 flex flex-col gap-2" data-testid="scan.onto.target">
+              <div
+                class="flex items-center justify-between gap-4 rounded-lg border border-line p-4"
+              >
+                <span class="flex min-w-0 flex-col">
+                  <span
+                    class="truncate text-body text-ink-1"
+                    data-testid="scan.onto.target.payee"
+                    >{{ targetPayee() }}</span
+                  >
+                  <span class="text-caption text-ink-3">{{ targetDate() }}</span>
+                </span>
+                <app-amount-display
+                  data-testid="scan.onto.target.amount"
+                  kind="expense"
+                  [cents]="row.amountCents"
+                />
+              </div>
+              <p class="text-caption text-ink-3">{{ 'scan.onto.keeps' | transloco }}</p>
+            </section>
+          } @else {
+            <app-transaction-form
+              [today]="store.today()"
+              [accounts]="accountOptions()"
+              [people]="peopleOptions()"
+              [categories]="categoryOptions()"
+              [tagSuggestions]="tags.names()"
+              [serverErrors]="store.fieldErrors()"
+              [splitCount]="store.splitByLines() ? store.lines().length : 0"
+              [(draft)]="store.entry"
+              (splitRequested)="showLines()"
+            />
+          }
 
-          @if (store.canSplit()) {
+          @if (store.canSplit() && !target()) {
             <app-checkbox
               class="px-4"
               data-testid="scan.review.split"
@@ -226,7 +296,7 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
             </app-checkbox>
           }
 
-          @if (store.splitByLines()) {
+          @if (store.splitByLines() || target()) {
             <section #linesSection class="flex flex-col gap-2" data-testid="scan.review.lines">
               <h2 class="px-4 text-heading text-ink-1">{{ 'scan.review.lines' | transloco }}</h2>
               @for (issue of store.issues(); track issue) {
@@ -236,10 +306,14 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
                   [attr.data-issue]="issue"
                 >
                   <app-icon name="circle-alert" class="shrink-0" [size]="16" />
-                  {{ 'scan.review.issue.' + issue | transloco }}
+                  {{ issueKey(issue) | transloco }}
                 </p>
               } @empty {
-                @if (store.differenceCents() !== 0) {
+                @if (target() && store.otherCents() > 0) {
+                  <p class="px-4 text-caption text-ink-2" data-testid="scan.onto.otherHint">
+                    {{ 'scan.onto.otherHint' | transloco: { amount: otherText() } }}
+                  </p>
+                } @else if (!target() && store.differenceCents() !== 0) {
                   <p class="px-4 text-caption text-ink-2" data-testid="scan.review.difference">
                     {{ 'scan.review.difference' | transloco: { amount: differenceText() } }}
                   </p>
@@ -316,7 +390,11 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
             [loading]="store.saving()"
             (click)="save()"
           >
-            {{ 'scan.review.save' | transloco: { amount: saveAmount() } }}
+            @if (target()) {
+              {{ 'scan.onto.save' | transloco }}
+            } @else {
+              {{ 'scan.review.save' | transloco: { amount: saveAmount() } }}
+            }
           </button>
         </div>
       </footer>
@@ -332,6 +410,8 @@ export class ReceiptReviewComponent {
   private readonly locale = inject(APP_LOCALE)
 
   readonly receipt = input.required<ReceiptDraft>()
+  /** The row already in the ledger the receipt goes onto, or null for a new transaction. */
+  readonly target = input<Transaction | null>(null)
   /** The reduced photo's local `blob:` URL (memory only), to compare with the fields. */
   readonly photo = input<string | null>(null)
   /** The receipt is in the ledger. */
@@ -386,19 +466,51 @@ export class ReceiptReviewComponent {
     // The people labels resolve once the scope is in; the category words follow it.
     this.peopleLabels()
     const settled = this.store.settled()
-    const difference = this.store.differenceCents()
-    return settled.map((line, index) => {
-      const entry = this.store.directory.category(line.categoryId)
+    const onto = this.store.target() !== null
+    const difference = onto ? 0 : this.store.differenceCents()
+    const view = (
+      id: number,
+      description: string,
+      amountCents: number,
+      quantity: number | null,
+      categoryId: number | null,
+      adjusted: boolean
+    ): ReceiptLineView => {
+      const entry = this.store.directory.category(categoryId)
       return {
-        id: line.id,
-        description: line.description,
-        amountCents: line.amountCents,
-        quantity: line.quantity,
+        id,
+        description,
+        amountCents,
+        quantity,
         categoryName: entry?.category.name ?? this.t('scan.review.uncategorized'),
         categoryIcon: entry ? categoryIcon(entry.category) : 'circle-dashed',
-        adjusted: index === settled.length - 1 && difference !== 0,
+        adjusted,
       }
-    })
+    }
+    const views = settled.map((line, index) =>
+      view(
+        line.id,
+        line.description,
+        line.amountCents,
+        line.quantity,
+        line.categoryId,
+        index === settled.length - 1 && difference !== 0
+      )
+    )
+    const other = this.store.otherCents()
+    if (onto && other > 0) {
+      views.push(
+        view(
+          OTHER_LINE_ID,
+          this.t('scan.onto.other'),
+          other,
+          null,
+          this.store.otherCategoryId(),
+          false
+        )
+      )
+    }
+    return views
   })
 
   protected readonly keyOf = (line: ReceiptLineView): ReviewKey => line.id
@@ -417,6 +529,35 @@ export class ReceiptReviewComponent {
     formatMoney(this.store.differenceCents(), this.locale())
   )
 
+  /** Onto a row, "too few lines" can only mean none are left. */
+  protected issueKey(issue: string): string {
+    return this.target() && issue === 'tooFewLines'
+      ? 'scan.onto.noLines'
+      : `scan.review.issue.${issue}`
+  }
+
+  protected readonly otherText = computed(() => formatMoney(this.store.otherCents(), this.locale()))
+
+  protected readonly targetPayee = computed(() => {
+    // Worded once the scope is in.
+    this.peopleLabels()
+    const row = this.target()
+    return row?.payee?.trim() || row?.rawDescription?.trim() || this.t('scan.onto.noPayee')
+  })
+
+  protected readonly targetDate = computed(() => {
+    const row = this.target()
+    return row ? formatWeekdayDate(row.date, this.locale(), { withYear: true }) : ''
+  })
+
+  protected readonly targetAmountText = computed(() =>
+    formatMoney(Math.abs(this.target()?.amountCents ?? 0), this.locale())
+  )
+
+  protected readonly receiptTotalText = computed(() =>
+    formatMoney(this.receipt().totalCents ?? 0, this.locale())
+  )
+
   protected readonly saveAmount = computed(() =>
     formatTransactionAmount(this.store.signedCents(), this.store.entry().kind, this.locale())
   )
@@ -425,12 +566,13 @@ export class ReceiptReviewComponent {
     void this.tags.load()
     effect(() => {
       const receipt = this.receipt()
-      untracked(() => void this.store.start(receipt))
+      const target = this.target()
+      untracked(() => void this.store.start(receipt, target))
     })
   }
 
   protected async save(): Promise<void> {
-    if (await this.store.save()) {
+    if (await this.store.save(this.t('scan.onto.other'))) {
       this.saved.emit()
     }
   }

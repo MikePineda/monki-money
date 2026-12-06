@@ -88,12 +88,52 @@
     "loading": "Loading your accounts",
     "loadError": "Your accounts could not be loaded."
   },
+  "onto": {
+    "title": "Add the breakdown",
+    "target": "Receipt for {payee}, {date}",
+    "noPayee": "No payee",
+    "loading": "Loading the transaction",
+    "keeps": "The transaction keeps its amount, account, date and bank details. The receipt adds its lines.",
+    "totalDiffers": "The receipt says {receipt} and the transaction says {amount}. The transaction keeps its amount.",
+    "continue": "Continue",
+    "cancel": "Cancel",
+    "other": "Other on this receipt",
+    "otherHint": "The lines leave {amount} of the transaction. It goes on its own line, so give it a category.",
+    "noLines": "Keep at least one line of the receipt.",
+    "save": "Add breakdown",
+    "problem": {
+      "private": "This is your partner's private transaction. Only they can add a receipt to it.",
+      "transfer": "This is a transfer. A receipt can only go on an expense.",
+      "payslip": "This is a payslip line. Its amounts belong to the payslip.",
+      "notExpense": "A receipt can only go on an expense.",
+      "split": "This transaction is already split. Undo the split first to add a receipt.",
+      "notFound": "This transaction is not there anymore.",
+      "failed": "The transaction could not be loaded."
+    },
+    "refused": {
+      "private": "This is your partner's private transaction. Only they can add a receipt to it.",
+      "transfer": "This is a transfer. A receipt can only go on an expense.",
+      "payslip": "This is a payslip line. Its amounts belong to the payslip.",
+      "notFound": "This transaction is not there anymore.",
+      "invalid": "The lines do not add up to the transaction. Check them and try again.",
+      "offline": "No connection. Adding the breakdown needs the internet, so try again when you are back online."
+    }
+  },
+  "match": {
+    "title": "Already in your month",
+    "one": "This is already in your month: {payee}, {date}. Add the breakdown to it.",
+    "many": "These are already in your month. Is the receipt one of them?",
+    "add": "Add the breakdown",
+    "saveAsNew": "Save as new",
+    "noPayee": "No payee"
+  },
   "toast": {
     "saved": "Receipt saved",
     "queued": "Receipt saved offline · will sync",
     "queuedMemory": "Receipt saved offline · keep the app open until it syncs",
     "undo": "Undo",
     "undone": "Removed",
-    "undoSynced": "It already synced. Delete it from Transactions instead."
+    "undoSynced": "It already synced. Delete it from Transactions instead.",
+    "applied": "Breakdown added"
   }
 }

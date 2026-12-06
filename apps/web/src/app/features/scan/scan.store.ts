@@ -1,16 +1,20 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { receiptUploadProblem, type ReceiptUploadProblem } from '@monkimoney/shared'
+import type { Transaction } from '../../core/api/api-types'
 import { hasStatus, toApiError } from '../../core/api/http-errors'
 import { UploadAbortedError, UploadNetworkError } from '../../core/api/upload.service'
 import { ImageOptimizer, ImageUnreadableError } from '../../core/platform/image-optimizer'
 import { OBJECT_URLS } from '../../core/platform/object-urls'
+import { HOUSEHOLD_TIME_ZONE } from '../../core/platform/time-zone.token'
 import { WINDOW } from '../../core/platform/window.token'
 import {
   checkImageFile,
   undecodableFormat,
   type OptimizedImage,
 } from '../../domain/image-optimizer'
-import type { ReceiptDraft } from '../../domain/receipt-draft'
+import { todayIn } from '../../domain/month'
+import { receiptAmount, receiptDate, type ReceiptDraft } from '../../domain/receipt-draft'
+import { receiptTargetProblem, type ReceiptTargetProblem } from '../../domain/receipt-onto'
 import { ReceiptsApi } from './data-access/receipts.api'
 
 /**
@@ -51,6 +55,13 @@ export type ScanStep =
   | { step: 'scanning' }
   | { step: 'review'; receipt: ReceiptDraft }
   | { step: 'error'; problem: ScanProblem; retryable: boolean; format?: string }
+
+/**
+ * Why the transaction a receipt was opened for cannot take it: the rule's
+ * own reasons, `notFound` (gone, or another household's) or `failed`
+ * (it could not be loaded).
+ */
+export type TargetProblem = ReceiptTargetProblem | 'notFound' | 'failed'
 
 /** Problems a second try with the same photo cannot fix. */
 const FINAL: ReadonlySet<ScanProblem> = new Set([
@@ -111,6 +122,15 @@ class SupersededError extends Error {}
  * back), then the reduced copy (`reviewPhoto`) while the review is open, to
  * compare with the fields. Both go on cancel, on discard, with a new photo
  * and when the screen goes away. Provided by the page.
+ *
+ * A receipt belongs to one transaction at most:
+ * - opened for a transaction (`bindTo`, from its sheet), the row is loaded
+ *   and checked first (an expense, not a transfer, a payslip line, split or
+ *   the partner's private row) and the review applies the receipt to it;
+ * - otherwise, once the draft is back, the rows already in the ledger with
+ *   the same total a few days around its date (`candidates`) are offered
+ *   before saving a new one; the person picks one (`choose`) or "Save as
+ *   new". A failed lookup offers nothing (today's flow).
  */
 @Injectable()
 export class ScanStore {
@@ -118,8 +138,26 @@ export class ScanStore {
   private readonly optimizer = inject(ImageOptimizer)
   private readonly urls = inject(OBJECT_URLS)
   private readonly window = inject(WINDOW)
+  private readonly timeZone = inject(HOUSEHOLD_TIME_ZONE)
 
   readonly step = signal<ScanStep>({ step: 'idle' })
+  /** The transaction this scan was opened for (from its sheet), once loaded. */
+  readonly target = signal<Transaction | null>(null)
+  readonly targetState = signal<'none' | 'loading' | 'ready' | 'problem'>('none')
+  readonly targetProblem = signal<TargetProblem | null>(null)
+  /** Rows already in the ledger the scanned receipt probably belongs to. */
+  readonly candidates = signal<Transaction[]>([])
+  /** The answer to the candidates: one of them, a new transaction, or none yet. */
+  readonly choice = signal<Transaction | 'new' | null>(null)
+  /** The row the review applies the receipt to, if any. */
+  readonly applyTo = computed<Transaction | null>(() => {
+    const choice = this.choice()
+    return this.target() ?? (choice !== null && choice !== 'new' ? choice : null)
+  })
+  /** The candidates wait for an answer before any review opens. */
+  readonly offering = computed(
+    () => this.target() === null && this.candidates().length > 0 && this.choice() === null
+  )
   /** The picked photo, shown while it is read. */
   readonly preview = signal<string | null>(null)
   /** The reduced photo (what was read), kept while the review is open. */
@@ -132,6 +170,44 @@ export class ScanStore {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.reset())
+  }
+
+  /** Opens the scanner for an existing transaction: loads it and checks it can take a receipt. */
+  async bindTo(id: number): Promise<void> {
+    this.target.set(null)
+    this.targetProblem.set(null)
+    if (!Number.isInteger(id) || id <= 0) {
+      this.targetProblem.set('notFound')
+      this.targetState.set('problem')
+      return
+    }
+    this.targetState.set('loading')
+    try {
+      const row = await this.api.transaction(id)
+      const problem = receiptTargetProblem(row)
+      if (problem !== null) {
+        this.targetProblem.set(problem)
+        this.targetState.set('problem')
+        return
+      }
+      this.target.set(row)
+      this.targetState.set('ready')
+    } catch (error) {
+      this.targetProblem.set(hasStatus(toApiError(error), 404) ? 'notFound' : 'failed')
+      this.targetState.set('problem')
+    }
+  }
+
+  /** "Add the breakdown to it": the review applies the receipt to this row. */
+  choose(row: Transaction): void {
+    if (this.candidates().some((candidate) => candidate.id === row.id)) {
+      this.choice.set(row)
+    }
+  }
+
+  /** "Save as new": today's review, as if nothing matched. */
+  saveAsNew(): void {
+    this.choice.set('new')
   }
 
   /** Starts over with a new photo. */
@@ -164,6 +240,8 @@ export class ScanStore {
     this.controller = null
     this.forgetPhoto()
     this.releaseReviewPhoto()
+    this.candidates.set([])
+    this.choice.set(null)
     this.step.set({ step: 'idle' })
   }
 
@@ -188,6 +266,8 @@ export class ScanStore {
       this.step.set({ step: 'scanning' })
       const receipt = await this.api.scan(key, controller.signal)
       live()
+      await this.findCandidates(receipt, controller.signal)
+      live()
       this.controller = null
       // The draft is back: the original goes, the reduced copy stays for the review.
       this.forgetPhoto()
@@ -199,6 +279,26 @@ export class ScanStore {
       }
       this.controller = null
       this.fail(this.problemOf(error))
+    }
+  }
+
+  /**
+   * The rows this receipt probably belongs to (none when the scan is bound
+   * to a transaction already, or when the lookup fails: then the review is
+   * today's).
+   */
+  private async findCandidates(receipt: ReceiptDraft, signal: AbortSignal): Promise<void> {
+    this.candidates.set([])
+    this.choice.set(null)
+    const totalCents = receiptAmount(receipt)
+    if (this.target() !== null || totalCents <= 0) {
+      return
+    }
+    try {
+      const date = receiptDate(receipt, todayIn(this.timeZone()))
+      this.candidates.set(await this.api.matches(totalCents, date, signal))
+    } catch {
+      this.candidates.set([])
     }
   }
 

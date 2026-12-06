@@ -88,12 +88,52 @@
     "loading": "Cargando tus cuentas",
     "loadError": "No se pudieron cargar tus cuentas."
   },
+  "onto": {
+    "title": "Agregar el desglose",
+    "target": "Ticket de {payee}, {date}",
+    "noPayee": "Sin comercio",
+    "loading": "Cargando el movimiento",
+    "keeps": "El movimiento conserva su monto, cuenta, fecha y datos del banco. El ticket agrega sus líneas.",
+    "totalDiffers": "El ticket dice {receipt} y el movimiento dice {amount}. El movimiento conserva su monto.",
+    "continue": "Continuar",
+    "cancel": "Cancelar",
+    "other": "Otros del ticket",
+    "otherHint": "Las líneas dejan {amount} del movimiento. Va en su propia línea, así que ponle una categoría.",
+    "noLines": "Deja al menos una línea del ticket.",
+    "save": "Agregar desglose",
+    "problem": {
+      "private": "Es un movimiento privado de tu pareja. Solo tu pareja puede agregarle un ticket.",
+      "transfer": "Es una transferencia. Un ticket solo puede ir en un gasto.",
+      "payslip": "Es una línea de un recibo de pago. Sus montos son del recibo.",
+      "notExpense": "Un ticket solo puede ir en un gasto.",
+      "split": "Este movimiento ya está dividido. Quita la división para agregarle un ticket.",
+      "notFound": "Este movimiento ya no existe.",
+      "failed": "No se pudo cargar el movimiento."
+    },
+    "refused": {
+      "private": "Es un movimiento privado de tu pareja. Solo tu pareja puede agregarle un ticket.",
+      "transfer": "Es una transferencia. Un ticket solo puede ir en un gasto.",
+      "payslip": "Es una línea de un recibo de pago. Sus montos son del recibo.",
+      "notFound": "Este movimiento ya no existe.",
+      "invalid": "Las líneas no suman el movimiento. Revísalas e intenta de nuevo.",
+      "offline": "Sin conexión. Agregar el desglose necesita internet, así que intenta de nuevo cuando vuelvas a estar en línea."
+    }
+  },
+  "match": {
+    "title": "Ya está en tu mes",
+    "one": "Esto ya está en tu mes: {payee}, {date}. Agrégale el desglose.",
+    "many": "Esto ya está en tu mes. ¿El ticket es de alguno de estos?",
+    "add": "Agregar el desglose",
+    "saveAsNew": "Guardar como nuevo",
+    "noPayee": "Sin comercio"
+  },
   "toast": {
     "saved": "Ticket guardado",
     "queued": "Ticket guardado sin conexión · se sincronizará",
     "queuedMemory": "Ticket guardado sin conexión · mantén la app abierta hasta que se sincronice",
     "undo": "Deshacer",
     "undone": "Eliminado",
-    "undoSynced": "Ya se sincronizó. Bórralo desde Movimientos."
+    "undoSynced": "Ya se sincronizó. Bórralo desde Movimientos.",
+    "applied": "Desglose agregado"
   }
 }
