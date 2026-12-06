@@ -1,5 +1,6 @@
 import { addDays, daysBetween } from '#domain/importing/iso_days'
 import { tokenSimilarity } from '#domain/importing/similarity'
+import { bankTransferSignal } from '#domain/importing/linked_accounts'
 import type { CandidateTx, MatchResult, ScoredCandidate, StagedRow } from '#domain/importing/types'
 
 /**
@@ -9,7 +10,8 @@ import type { CandidateTx, MatchResult, ScoredCandidate, StagedRow } from '#doma
  *
  * Score (0-100): date +40 exact / +30 within 2 days / +15 within 3 days
  * (distance to the purchase or the posting date, whichever is closer);
- * payee vs bank text similarity up to +40; same card or payer +5; only
+ * payee vs bank text similarity up to +40 (a transfer leg: +40 to a row
+ * with the bank's transfer signal, +20 to any other); same card or payer +5; only
  * candidate +15. Tiers: >= 80 auto_matched, 50-79 needs_confirmation,
  * < 50 new; two candidates >= 80 are ambiguous (needs_confirmation).
  */
@@ -40,6 +42,8 @@ export type MatchableRow = Pick<
   | 'nabMerchant'
   | 'cardSuffix'
   | 'suggestedPaidByUserId'
+  | 'details'
+  | 'nabCategory'
 >
 
 /**
@@ -68,7 +72,18 @@ function datePoints(row: MatchableRow, candidate: CandidateTx): number {
   return 0
 }
 
+/**
+ * Payee vs bank text. A transfer leg has no payee of its own (the other
+ * account's bank wrote the memo), so the transfer stands for the text: a
+ * full match when the row carries the bank's transfer signal, so the other
+ * account's export never adds the transfer a second time; half otherwise,
+ * so a row without it (rent the day after a transfer of the same amount)
+ * only proposes the leg to a person, and never silently becomes new.
+ */
 function similarityPoints(row: MatchableRow, candidate: CandidateTx): number {
+  if (candidate.transferLeg) {
+    return bankTransferSignal(row) === null ? MATCH_POINTS.similarity / 2 : MATCH_POINTS.similarity
+  }
   const bankText = `${row.nabMerchant ?? ''} ${row.descriptionNormalized}`
   const similarity = Math.max(
     tokenSimilarity(candidate.payee ?? '', bankText),

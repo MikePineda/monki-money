@@ -89,6 +89,65 @@ test.group('Importing / matcher', () => {
     assert.equal(matchRow(row, [candidate({ paidByUserId: 1 })]).score, 95)
   })
 
+  test('test_a_transfer_leg_without_text_is_matched_by_amount_and_date', ({ assert }) => {
+    // The savings leg another account's import created: no payee, no bank text.
+    const row = stagedRow({
+      amountCents: 4520,
+      date: '2026-08-27',
+      bankDate: '2026-08-27',
+      details: 'INTERNET TRANSFER A2000002006 Everyday to savings',
+      descriptionNormalized: 'INTERNET TRANSFER Everyday to savings',
+      nabCategory: 'Internal transfers',
+      nabMerchant: null,
+      cardSuffix: null,
+    })
+    const leg = { amountCents: 4520, payee: null, description: null, transferLeg: true }
+
+    const sameDay = matchRow(row, [candidate({ ...leg, date: '2026-08-27' })])
+    assert.equal(sameDay.resolution, 'auto_matched')
+    assert.equal(sameDay.score, 95)
+    assert.equal(sameDay.candidates[0].points.similarity, 40)
+    const dayLater = matchRow(row, [candidate({ ...leg, date: '2026-08-26' })])
+    assert.equal(dayLater.resolution, 'auto_matched', 'the bank shows the other side a day later')
+    // Two equal legs on one day: a person picks, never a new row.
+    const twins = matchRow(row, [
+      candidate({ ...leg, id: 100, date: '2026-08-27' }),
+      candidate({ ...leg, id: 101, date: '2026-08-27' }),
+    ])
+    assert.equal(twins.resolution, 'needs_confirmation')
+    assert.equal(twins.transactionId, 100)
+    // An ordinary entry without text still needs its payee to auto-match.
+    const unnamed = matchRow(row, [candidate({ ...leg, transferLeg: false, date: '2026-08-27' })])
+    assert.equal(unnamed.score, 55)
+  })
+
+  test('test_a_row_without_the_transfer_signal_only_proposes_a_transfer_leg', ({ assert }) => {
+    // Rent the day after a transfer of the same amount, or the bank's copy
+    // of the transfer written without NAB's category: a person decides.
+    const leg = { amountCents: -50000, payee: null, description: null, transferLeg: true }
+    const rent = stagedRow({
+      amountCents: -50000,
+      date: '2026-10-11',
+      bankDate: '2026-10-11',
+      details: 'DEFT PAYMENTS RENT 0010',
+      descriptionNormalized: 'DEFT PAYMENTS RENT 0010',
+      nabCategory: 'Mortgage & rent',
+      nabMerchant: null,
+      cardSuffix: null,
+    })
+
+    const dayBefore = matchRow(rent, [candidate({ ...leg, date: '2026-10-10' })])
+    assert.equal(dayBefore.resolution, 'needs_confirmation')
+    assert.equal(dayBefore.candidates[0].points.similarity, 20)
+    const sameDay = matchRow(rent, [candidate({ ...leg, date: '2026-10-11' })])
+    assert.equal(sameDay.resolution, 'needs_confirmation', 'never linked without a person')
+    const twins = matchRow(rent, [
+      candidate({ ...leg, id: 100, date: '2026-10-10' }),
+      candidate({ ...leg, id: 101, date: '2026-10-10' }),
+    ])
+    assert.equal(twins.resolution, 'needs_confirmation', 'still never a silent new row')
+  })
+
   test('test_matcher_upgrades_pending_import_when_posted_row_arrives', ({ assert }) => {
     // Two exports of the same purchase: pending first, posted (new type, details, date) later.
     const [pending, posted] = stageRows(

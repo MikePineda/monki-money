@@ -226,6 +226,7 @@ function toCandidateTx(candidate: MatchCandidate): CandidateTx {
     description: candidate.description ?? candidate.rawDescription,
     cardSuffix: candidate.cardSuffix,
     paidByUserId: candidate.paidByUserId,
+    transferLeg: candidate.kind === 'transfer',
   }
   if (candidate.linkedToPendingRow) return { ...base, source: 'import', status: 'pending' }
   return {

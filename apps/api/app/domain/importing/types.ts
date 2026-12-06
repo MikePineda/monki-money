@@ -90,6 +90,12 @@ export interface CandidateTx {
   paidByUserId: number | null
   source: 'manual' | 'import' | 'receipt' | 'telegram'
   status: 'pending' | 'cleared'
+  /**
+   * One leg of a transfer (`kind = 'transfer'`), such as the savings leg
+   * created while importing the everyday account: it carries no payee, so
+   * the transfer itself stands for the bank text.
+   */
+  transferLeg?: boolean
 }
 
 /** Points a candidate earned, kept for the review screen. */

@@ -89,7 +89,11 @@ rows only (partial unique index `WHERE resolution <> 'duplicate'`).
    `[date - 3, bankDate + 1]`, `manual|receipt|telegram`, or `import` still
    `pending`). Score: date +40 exact / +30 within 2 days / +15 within 3 (to the
    purchase or posting date, whichever is closer); payee similarity
-   (token Jaro-Winkler) up to +40; same card or payer +5; only candidate +15.
+   (token Jaro-Winkler) up to +40; a transfer leg (no payee: the other
+   account's import created it) counts +40 to a row with the bank's transfer
+   signal and +20 to any other, so the other account's export matches the
+   leg (one day apart or two equal legs: at worst `needs_confirmation`)
+   instead of adding a second transfer; same card or payer +5; only candidate +15.
    Tiers: >= 80 `auto_matched`; 50-79 `needs_confirmation`; < 50 unchanged;
    two candidates >= 80 -> `needs_confirmation`. A batch never claims a
    candidate twice. Future-dated rows are never auto-matched.
