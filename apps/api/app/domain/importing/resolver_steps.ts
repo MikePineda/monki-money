@@ -191,9 +191,15 @@ export class MatchStep implements ResolverStep {
       const parked =
         context.candidates.find((candidate) => candidate.id === result.transactionId)
           ?.parkedInAccountId !== undefined
-      const reasons = auto ? resolved.reasons : [...resolved.reasons, 'possible_match' as const]
+      // A rule's unproven account no longer matters once the match is settled.
+      const settledRule = auto && resolved.reasons.includes('transfer_rule_unproven')
+      const kept = settledRule
+        ? resolved.reasons.filter((reason) => reason !== 'transfer_rule_unproven')
+        : resolved.reasons
+      const reasons = auto ? kept : [...kept, 'possible_match' as const]
       next[rowIndex] = {
         ...resolved,
+        ...(settledRule ? { needsReview: resolved.row.isFutureDated } : {}),
         resolution: auto ? 'auto_matched' : 'needs_confirmation',
         matchTransactionId: result.transactionId,
         matchScore: result.score,

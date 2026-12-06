@@ -243,9 +243,7 @@ test.group('Importing / matcher', () => {
     assert.equal(unreferenced.resolution, 'needs_confirmation', 'the row carries no reference')
   })
 
-  test('test_an_equal_reference_claims_another_accounts_leg_across_a_two_day_gap', ({
-    assert,
-  }) => {
+  test('test_an_equal_reference_claims_another_accounts_leg_across_a_two_day_gap', ({ assert }) => {
     const credit = transferCredit({ details: 'ONLINE B1234567890 Bills' })
     for (const date of ['2026-09-04', '2026-09-08', '2026-09-06']) {
       const result = matchRow(credit, [parkedLeg({ date, provenReference: 'B1234567890' })])
@@ -289,6 +287,20 @@ test.group('Importing / matcher', () => {
         ['auto_matched', 301],
       ]
     )
+  })
+
+  test('test_the_row_the_reference_proves_wins_a_contested_leg', ({ assert }) => {
+    // Same account: one row proven by its reference, another without one
+    // that scores higher on the same leg.
+    const leg = parkedLeg({ parkedInAccountId: undefined, provenReference: 'B0000000401' })
+    const unreferenced = transferCredit({ details: 'INTERNET TRANSFER Bills' })
+    const proven = transferCredit({ details: 'ONLINE B0000000401 Bills', date: '2026-09-04' })
+
+    const [first, second] = assignMatches([unreferenced, proven], [leg])
+
+    assert.equal(second.resolution, 'auto_matched')
+    assert.equal(second.transactionId, leg.id)
+    assert.isNull(first.transactionId)
   })
 
   test('test_a_same_account_leg_with_another_reference_is_never_auto_matched', ({ assert }) => {

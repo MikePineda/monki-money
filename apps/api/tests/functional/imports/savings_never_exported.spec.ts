@@ -245,6 +245,8 @@ test.group('Imports: savings exports beside transfers that will never be exporte
         const row = rows.find((candidate) => candidate.description === details(transfer))
         assert.include(row, { resolution: 'auto_matched' }, reference(transfer))
         assert.include(row.reasons, 'transfer_filed_elsewhere')
+        assert.notInclude(row.reasons, 'transfer_rule_unproven', 'the reference settled it')
+        assert.isFalse(row.needsReview)
         assert.equal(row.match.transactionId, (await legOf(home.household.id, transfer)).id)
       }
       assert.lengthOf(

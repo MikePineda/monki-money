@@ -348,6 +348,24 @@ test.group('Importing / resolver', () => {
       context({ accounts, rules: [{ ...learned, createdBy: 'user' }] })
     )
     assert.equal(typed.resolution, 'transfer_leg')
+    // The leg the rule's memo sent elsewhere, proven by the reference: matched, nothing to ask.
+    const parked = candidate({
+      id: 90,
+      accountId: S2,
+      amountCents: 13750,
+      date: '2026-10-20',
+      payee: null,
+      transferLeg: true,
+      parkedInAccountId: SAVINGS,
+      provenReference: 'A3000002010',
+    })
+    const [claimed] = await resolve(
+      [{ ...credit, transferReference: 'A3000002010' }],
+      context({ accounts, rules: [learned], candidates: [parked] })
+    )
+    assert.equal(claimed.resolution, 'auto_matched')
+    assert.isFalse(claimed.needsReview)
+    assert.notInclude(claimed.reasons, 'transfer_rule_unproven')
     const debit = { ...credit, accountId: EVERYDAY, amountCents: -13750 }
     const [everyday] = await resolve([debit], context({ accounts, rules: [learned] }))
     assert.equal(everyday.resolution, 'transfer_leg')
