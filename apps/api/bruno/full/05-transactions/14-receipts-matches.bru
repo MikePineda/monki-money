@@ -5,7 +5,7 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/api/v1/receipts/matches?totalCents=4250&date={{today}}
+  url: {{baseUrl}}/api/v1/receipts/matches?totalCents=4250&date={{today}}&currencyCode=AUD
   body: none
   auth: none
 }
@@ -13,6 +13,7 @@ get {
 params:query {
   totalCents: 4250
   date: {{today}}
+  currencyCode: AUD
 }
 
 assert {
@@ -21,10 +22,11 @@ assert {
 }
 
 docs {
-  `receipts.matches`: `?totalCents=&date=` → `Transaction[]`, the expenses a
-  scanned receipt probably belongs to: exactly that total, dated within 3 days
-  of `date`, never a transfer leg, a payslip line, a split row or the
-  partner's private row; closest date first, at most 5. The scanner offers
+  `receipts.matches`: `?totalCents=&date=&currencyCode=` → `Transaction[]`,
+  the expenses a scanned receipt probably belongs to: exactly that total,
+  dated within 3 days of `date`, in `currencyCode` when given, never a
+  transfer leg, a payslip line, a split row, a pending hold or the partner's
+  private row; closest date first, at most 5. The scanner offers
   them before saving a new row; applying the receipt is `transactions.update`
   with `splits`.
 }
