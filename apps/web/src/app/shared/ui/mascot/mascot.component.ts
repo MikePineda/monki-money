@@ -5,9 +5,10 @@ import { MASCOT_SIZES, MASCOT_SPRITE_URL, type MascotPose, type MascotSize } fro
  * The brand mascot, one pose from the sprite (public/sprite/mascot.svg):
  * 96px by default, 48 (`sm`) or 144 (`lg`) when asked.
  *
- * Colours come from tokens only: the line is `currentColor` (`ink-2`), and
- * the art's fills read the --mascot-* custom properties mapped on the host,
- * so both themes work without new art.
+ * Eme (DESIGN.md, Mascot: Eme). Colours come from tokens only: the body is
+ * `currentColor` (`ink-1`), and the art's other roles read the --mascot-*
+ * custom properties mapped on the host, so the figure inverts cleanly in
+ * the dark theme without new art.
  *
  * Decorative by default (hidden from assistive tech). With a `label`, a
  * translated string from the caller, it is an image with that name.
@@ -21,8 +22,6 @@ import { MASCOT_SIZES, MASCOT_SPRITE_URL, type MascotPose, type MascotSize } fro
       aria-hidden="true"
       focusable="false"
       fill="none"
-      stroke="currentColor"
-      stroke-width="3"
       stroke-linecap="round"
       stroke-linejoin="round"
       [attr.width]="px()"
@@ -37,9 +36,9 @@ import { MASCOT_SIZES, MASCOT_SPRITE_URL, type MascotPose, type MascotSize } fro
   styles: `
     /* The token each art colour role maps to (scripts/brand/mascot/README.md). */
     :host {
-      --mascot-fill: var(--surface-2);
-      --mascot-fill-soft: var(--surface-1);
-      --mascot-accent: var(--accent-soft);
+      --mascot-face: var(--surface-0);
+      --mascot-mark: var(--accent);
+      --mascot-quiet: var(--ink-3);
     }
 
     /* The shared fade-in (styles.css), never under reduced motion. */
@@ -50,7 +49,7 @@ import { MASCOT_SIZES, MASCOT_SPRITE_URL, type MascotPose, type MascotSize } fro
     }
   `,
   host: {
-    'class': 'inline-flex shrink-0 text-ink-2',
+    'class': 'inline-flex shrink-0 text-ink-1',
     '[class.mascot-enter]': 'animate()',
     '[attr.role]': 'label() ? "img" : null',
     '[attr.aria-label]': 'label() || null',

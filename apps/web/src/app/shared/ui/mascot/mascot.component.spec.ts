@@ -33,6 +33,15 @@ describe('MascotComponent', () => {
     expect((await render({ pose: 'hello', size: 'lg' })).svg.getAttribute('width')).toBe('144')
   })
 
+  it('test_paints_the_body_in_ink_1_and_leaves_every_shape_its_own_paint', async () => {
+    const { host, svg } = await render({ pose: 'hello' })
+
+    // currentColor is the body; the face, mark and quiet roles map to tokens in the styles.
+    expect(host.classList).toContain('text-ink-1')
+    expect(svg.getAttribute('fill')).toBe('none')
+    expect(svg.hasAttribute('stroke')).toBe(false)
+  })
+
   it('test_is_decorative_without_a_label', async () => {
     const { host, svg } = await render({ pose: 'sleeping' })
 

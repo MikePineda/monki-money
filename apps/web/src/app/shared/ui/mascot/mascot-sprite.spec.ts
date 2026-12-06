@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  MASCOT_COLOR_PROPERTIES,
   MASCOT_VIEWBOX,
   buildMascotSprite,
   validateMascotSource,
@@ -13,11 +14,28 @@ const svg = (body: string, viewBox = MASCOT_VIEWBOX) =>
 describe('mascot source rules', () => {
   it('test_a_source_painted_with_current_color_and_mascot_properties_is_valid', () => {
     const source = svg(
-      '<!-- provisional --><circle cx="48" cy="48" r="20" style="fill: var(--mascot-fill)" />' +
-        '<path d="M40 56h16" stroke="currentColor" fill="none" />'
+      '<!-- Eme --><rect x="18" y="18" width="60" height="60" rx="16" fill="currentColor" />' +
+        '<path d="M30 62V44" style="stroke: var(--mascot-face)" stroke-width="6" />' +
+        '<path d="M8 8v8" style="stroke: var(--mascot-mark)" />' +
+        '<path d="M80 8h6" style="stroke: var(--mascot-quiet)" />'
     )
 
     expect(validateMascotSource('hello', source)).toEqual([])
+  })
+
+  it('test_the_art_paints_with_the_body_plus_face_mark_and_quiet_roles', () => {
+    // The body is currentColor (ink-1); the rest are roles app-mascot maps to tokens.
+    expect([...MASCOT_COLOR_PROPERTIES]).toEqual([
+      '--mascot-face',
+      '--mascot-mark',
+      '--mascot-quiet',
+    ])
+  })
+
+  it('test_rejects_the_provisional_fill_properties', () => {
+    const source = svg('<circle cx="48" cy="48" r="20" style="fill: var(--mascot-fill)" />')
+
+    expect(validateMascotSource('a', source).join()).toContain('--mascot-face')
   })
 
   it('test_rejects_a_source_with_another_view_box', () => {
@@ -41,11 +59,11 @@ describe('mascot source rules', () => {
   it('test_rejects_custom_properties_outside_the_mascot_set', () => {
     const errors = validateMascotSource('a', svg('<path d="M0 0" style="fill: var(--ink-1)" />'))
 
-    expect(errors.join()).toContain('--mascot-fill')
+    expect(errors.join()).toContain('--mascot-face')
   })
 
   it('test_rejects_var_in_a_presentation_attribute_because_browsers_ignore_it', () => {
-    const source = svg('<path d="M0 0" fill="var(--mascot-fill)" />')
+    const source = svg('<path d="M0 0" fill="var(--mascot-face)" />')
 
     expect(validateMascotSource('a', source)).not.toEqual([])
   })

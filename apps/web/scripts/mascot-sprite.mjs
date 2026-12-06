@@ -9,10 +9,12 @@ export const MASCOT_VIEWBOX = '0 0 96 96'
 
 /**
  * The only custom properties the art may paint with (inside a `style`
- * attribute). app-mascot maps each one to a design token, so light and
- * dark both work; the line itself is `currentColor`.
+ * attribute), one per colour role: the face (the "m" and the eyes), the
+ * mark (sparkles, the wave) and the quiet mark (a "z", a drop). app-mascot
+ * maps each one to a design token, so light and dark both work; the body
+ * itself is `currentColor`.
  */
-export const MASCOT_COLOR_PROPERTIES = ['--mascot-fill', '--mascot-fill-soft', '--mascot-accent']
+export const MASCOT_COLOR_PROPERTIES = ['--mascot-face', '--mascot-mark', '--mascot-quiet']
 
 const FORBIDDEN_ELEMENTS = ['script', 'style', 'image', 'foreignObject', 'use', 'a', 'symbol']
 const FORBIDDEN_ATTRIBUTES = ['id', 'class', 'href', 'xlink:href']
@@ -62,7 +64,7 @@ export function validateMascotSource(pose, source) {
     if (value !== 'none' && value !== 'currentColor') {
       errors.push(
         `${pose}: ${property}="${value}"; paint attributes take none or currentColor ` +
-          `(use style="${property}: var(--mascot-fill)" for a token colour)`
+          `(use style="${property}: var(--mascot-face)" for a role colour)`
       )
     }
   }
