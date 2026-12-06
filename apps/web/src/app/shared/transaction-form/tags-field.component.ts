@@ -25,7 +25,7 @@ import { addTag } from './transaction-draft'
           <li>
             <button
               type="button"
-              class="inline-flex h-9 max-w-full items-center gap-1.5 rounded-md border border-line-strong bg-surface-1 pr-2 pl-3 text-label text-ink-1 active:bg-surface-2"
+              class="relative inline-flex h-9 max-w-full items-center gap-1.5 rounded-md border border-line-strong bg-surface-1 pr-2 pl-3 text-label text-ink-1 active:bg-surface-2 before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
               [attr.aria-label]="'transactionForm.form.removeTag' | transloco: { tag }"
               (click)="remove(tag)"
             >

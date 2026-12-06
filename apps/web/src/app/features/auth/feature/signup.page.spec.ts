@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing'
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed'
 import { Router, provideRouter } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
+import { hasHitArea } from '../../../../testing/hit-area'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
 import { validationError } from '../../../../testing/session-fixtures'
 import { clearTurnstile, fakeTurnstile } from '../../../../testing/turnstile-testing'
@@ -68,6 +69,15 @@ describe('SignupPage', () => {
     document.documentElement.lang = 'en-AU'
     clearTurnstile()
     document.head.querySelector(`script[src="${TURNSTILE_SCRIPT_URL}"]`)?.remove()
+  })
+
+  it('test_inline_links_reach_a_44px_tap_target', async () => {
+    const { root } = await setup()
+    const links = ['/legal/terms', '/legal/privacy', '/login'].map((href) =>
+      root.querySelector(`a[href="${href}"]`)
+    )
+
+    expect(links.every((link) => hasHitArea(link))).toBe(true)
   })
 
   it('test_success_creates_the_account_in_the_app_language_and_asks_to_confirm_the_email', async () => {

@@ -42,7 +42,7 @@ const YEAR_GRID_YEARS = 3
         @for (month of months(); track month) {
           <button
             type="button"
-            class="h-9 min-w-11 shrink-0 snap-center rounded-md px-2.5 text-label whitespace-nowrap transition-colors"
+            class="relative h-9 min-w-11 shrink-0 snap-center rounded-md px-2.5 text-label whitespace-nowrap transition-colors before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
             [class]="classesFor(month)"
             [attr.data-month]="month"
             [attr.aria-current]="month === selected() ? 'date' : null"

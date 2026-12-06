@@ -26,7 +26,7 @@ export interface SegmentOption<T> {
         <button
           type="button"
           role="radio"
-          class="relative z-10 truncate rounded-sm px-2 text-label"
+          class="relative z-10 min-w-0 rounded-sm px-2 text-label before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
           [class]="i === selectedIndex() ? 'font-semibold text-accent' : 'text-ink-2'"
           [attr.aria-checked]="i === selectedIndex()"
           [attr.tabindex]="i === focusIndex() ? 0 : -1"
@@ -34,7 +34,7 @@ export interface SegmentOption<T> {
           (click)="select(i)"
           (keydown)="onKeydown($event)"
         >
-          {{ option.label }}
+          <span class="block truncate">{{ option.label }}</span>
         </button>
       }
     </div>

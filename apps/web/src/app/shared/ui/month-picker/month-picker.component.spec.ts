@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed'
+import { hasHitArea } from '../../../../testing/hit-area'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
 import type { YearMonth } from '../../../domain/month'
 import { APP_LOCALE } from '../app-locale.token'
@@ -116,6 +117,18 @@ describe('MonthPickerComponent', () => {
     await fixture.whenStable()
 
     expect(host.selected()).toBe('2026-01')
+  })
+
+  it('test_each_month_reaches_a_44px_tap_target_without_growing_its_wash', async () => {
+    const { fixture } = await setup()
+    const buttons = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('button[data-month]'),
+    ]
+
+    expect(buttons.length).toBeGreaterThan(0)
+    expect(buttons.every((button) => button.classList.contains('h-9') && hasHitArea(button))).toBe(
+      true
+    )
   })
 
   it('test_labels_follow_the_locale', async () => {

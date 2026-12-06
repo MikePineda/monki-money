@@ -83,13 +83,17 @@ import { TurnstileWidgetComponent } from '../ui/turnstile-widget.component'
         />
         <app-checkbox data-testid="signup.terms" [formField]="signupForm.terms">
           {{ 'auth.signup.terms' | transloco }}
-          <a class="text-accent" routerLink="/legal/terms">{{
-            'auth.signup.termsLink' | transloco
-          }}</a>
+          <a
+            class="relative text-accent before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-['']"
+            routerLink="/legal/terms"
+            >{{ 'auth.signup.termsLink' | transloco }}</a
+          >
           ·
-          <a class="text-accent" routerLink="/legal/privacy">{{
-            'auth.signup.privacyLink' | transloco
-          }}</a>
+          <a
+            class="relative text-accent before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-['']"
+            routerLink="/legal/privacy"
+            >{{ 'auth.signup.privacyLink' | transloco }}</a
+          >
         </app-checkbox>
         @if (gate.siteKey(); as siteKey) {
           <app-turnstile-widget
@@ -115,7 +119,11 @@ import { TurnstileWidgetComponent } from '../ui/turnstile-widget.component'
         </button>
         <p class="text-body text-ink-2">
           {{ 'auth.signup.haveAccount' | transloco }}
-          <a class="text-accent" routerLink="/login">{{ 'auth.signup.login' | transloco }}</a>
+          <a
+            class="relative text-accent before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-['']"
+            routerLink="/login"
+            >{{ 'auth.signup.login' | transloco }}</a
+          >
         </p>
       </div>
     </form>

@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
+import { hasHitArea } from '../../../../testing/hit-area'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
 import { aCategoryTree } from '../../../../testing/ledger-fixtures'
 import type { TreeCategory } from '../../../domain/category-tree'
@@ -52,6 +53,14 @@ describe('CategoryRowComponent', () => {
     button('Archive Rent')?.click()
 
     expect(host.archived()).toBe(true)
+  })
+
+  it('test_the_36px_icon_button_reaches_a_44px_tap_target', async () => {
+    const { element } = await setup()
+    const icon = element.querySelector('[data-testid="categories.icon"]')
+
+    expect(icon?.classList.contains('size-9')).toBe(true)
+    expect(hasHitArea(icon)).toBe(true)
   })
 
   it('test_reorder_mode_swaps_archive_for_arrows_that_respect_the_edges', async () => {
