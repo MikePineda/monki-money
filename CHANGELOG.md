@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.6.0](https://github.com/MikePineda/monki-money/compare/v0.5.1...v0.6.0) (2026-12-06)
+
+
+### Added
+
+* **api:** apply a scanned receipt to an existing transaction ([b7ca12a](https://github.com/MikePineda/monki-money/commit/b7ca12a56c3030b8025e3d6a08b2401f50a8ef89))
+* break down a bank transaction with its receipt ([7bf9d5e](https://github.com/MikePineda/monki-money/commit/7bf9d5e0f29093e0eecf01cc1f21c7a81021fb1e))
+* **web:** add the mascot primitive with provisional art ([71b7fed](https://github.com/MikePineda/monki-money/commit/71b7fed9af3f6e465d6be3e538c17a150cd7cd5d))
+* **web:** apply a scanned receipt to a transaction already in the ledger ([a88a143](https://github.com/MikePineda/monki-money/commit/a88a143d67ae52e568ed7b5d6d5872dc5295f147))
+* **web:** draw Eme and give the app its mark with eyes ([7f1a3ed](https://github.com/MikePineda/monki-money/commit/7f1a3edb5225a9d12d691fe385e326702a8a0a03))
+* **web:** Eme on the app's key moments, with its art and the brand mark ([5560fb9](https://github.com/MikePineda/monki-money/commit/5560fb98dee3292f710c855b25202fcda20561a7))
+* **web:** offer a dismissible install card on the Month view ([a24c9c3](https://github.com/MikePineda/monki-money/commit/a24c9c37535f88e8200a85beed622eb88f8d86fb))
+* **web:** point wallets with unexplained payouts to their payslips ([348796d](https://github.com/MikePineda/monki-money/commit/348796d9aa4ca544695d5ca2fe6fc42b6689bf23))
+* **web:** put Eme on the app's key moments ([59d3087](https://github.com/MikePineda/monki-money/commit/59d3087a9f3da3a0069fa668a14391e24646ef67))
+* **web:** show Eme at 96 on sign-up so the form keeps its button in view ([11fc27a](https://github.com/MikePineda/monki-money/commit/11fc27afc4391c03755b11ea8141e1b13964fa07))
+* **web:** UX polish before daily use ([929d935](https://github.com/MikePineda/monki-money/commit/929d9350ec41a74abe1377e0a30b624260614d27))
+
+
+### Fixed
+
+* **api:** one set of split rules for PATCH and PUT, money fields untouched ([339f6a1](https://github.com/MikePineda/monki-money/commit/339f6a1dc0f0f4a6b8dfbf218bbfe6f87494c533))
+* **api:** receipt matches skip pending holds and other currencies ([f83e4da](https://github.com/MikePineda/monki-money/commit/f83e4da59b75e47ab94410c87ec14278725a2e90))
+* **web:** end the month strip at the current month ([2bb2a91](https://github.com/MikePineda/monki-money/commit/2bb2a9161dd97d145d5f00177d0e6ea9198a08bf))
+* **web:** give 36px controls and inline auth links a 44px hit area ([7765312](https://github.com/MikePineda/monki-money/commit/7765312c4c977d24f9cb9e39cb0a94a8a112b174))
+* **web:** match lookup waits at most 3 s and asks in the receipt's currency ([e236449](https://github.com/MikePineda/monki-money/commit/e236449d2aa5fd5a59742094c5e1ddf3926d74c1))
+* **web:** no "Scan receipt" on a pending hold or with unsaved edits ([7b28b32](https://github.com/MikePineda/monki-money/commit/7b28b32915526eada8c13423d793bb03a007f31e))
+* **web:** receipt review refuses another currency and a row split meanwhile ([f1d8571](https://github.com/MikePineda/monki-money/commit/f1d85718a0b318f7ef540e7bd871e620fa554505))
+* **web:** tell a server error apart from no connection on load errors ([b5434b3](https://github.com/MikePineda/monki-money/commit/b5434b34762a81725b9e942f03b2cd3333353645))
+
+
+### Security
+
+* **deps:** raise nodemailer to 10.6.3, minimatch and cross-spawn ([606ca34](https://github.com/MikePineda/monki-money/commit/606ca3417ef3afeaaacb7dc4338bc45ca237815e))
+
+
+### Changed
+
+* **web:** load the onboarding status in the guards on first use ([60a4067](https://github.com/MikePineda/monki-money/commit/60a4067b7011a1e5eef02b30c47e206c4994d74a))
+
+
+### Dependencies
+
+* **deps:** Bump fast-uri from 3.1.8 to 3.1.9 ([6e89910](https://github.com/MikePineda/monki-money/commit/6e89910c4497c8140f3a429010da9aac914df5ac))
+* **deps:** Bump fast-uri from 3.1.8 to 3.1.9 ([931e50b](https://github.com/MikePineda/monki-money/commit/931e50bbb358c31205ec6ff8beb98a72dd03af73))
+* **deps:** bump the adonisjs group ([4ade6d1](https://github.com/MikePineda/monki-money/commit/4ade6d1514e2c1249e1c719ad0e9706ff9aa089b))
+* **deps:** bump the angular group to 22.3 ([bb7e22b](https://github.com/MikePineda/monki-money/commit/bb7e22b61b8180b9054a34b79be3ed9f69711e6e))
+* **deps:** bump the tooling group ([b75982b](https://github.com/MikePineda/monki-money/commit/b75982b20433c1ca8d180de4f6fbabb6de65c1a4))
+* **deps:** Bump undici ([343b488](https://github.com/MikePineda/monki-money/commit/343b4886a6a334e5d5eb171aa086b6db1170984b))
+* **deps:** Bump undici ([77b2169](https://github.com/MikePineda/monki-money/commit/77b21698dcaf23da2be51770ff08fdbfb67616bf))
+* **deps:** Bump vite and @angular/build ([6e43277](https://github.com/MikePineda/monki-money/commit/6e43277eecbf4aabccdf50f3e5116975c695f0dd))
+* **deps:** Bump vite and @angular/build ([8f29b7d](https://github.com/MikePineda/monki-money/commit/8f29b7d99908d87ef41b7d8d03871ca901e9bd51))
+* **deps:** land the tooling, Angular and AdonisJS groups with their fixes ([b2cfa08](https://github.com/MikePineda/monki-money/commit/b2cfa080ab9045e12660e41c4ebe155c436698ac))
+
 ## [0.5.1](https://github.com/MikePineda/monki-money/compare/v0.5.0...v0.5.1) (2026-11-01)
 
 
