@@ -64,6 +64,7 @@ const FEE_SLUG = 'bank-fees'
         <app-empty-state
           data-testid="payslips.new.error"
           icon="wifi-off"
+          mascot="sleeping"
           [title]="'payslips.error.title' | transloco"
           [body]="'payslips.error.body' | transloco"
         >

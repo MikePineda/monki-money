@@ -11,6 +11,7 @@ import { PASSWORD_MIN_LENGTH, formMessages } from '../../../core/i18n/form-messa
 import { LangStore } from '../../../core/i18n/lang.store'
 import { BannerComponent } from '../../../shared/ui/banner/banner.component'
 import { ButtonComponent } from '../../../shared/ui/button/button.component'
+import { MascotComponent } from '../../../shared/ui/mascot/mascot.component'
 import { CheckboxComponent } from '../../../shared/ui/checkbox/checkbox.component'
 import { TextFieldComponent } from '../../../shared/ui/text-field/text-field.component'
 import { provideAuthScope } from '../auth.scope'
@@ -32,6 +33,7 @@ import { TurnstileWidgetComponent } from '../ui/turnstile-widget.component'
     ButtonComponent,
     CheckboxComponent,
     FormField,
+    MascotComponent,
     RouterLink,
     TextFieldComponent,
     TranslocoPipe,
@@ -40,6 +42,7 @@ import { TurnstileWidgetComponent } from '../ui/turnstile-widget.component'
   providers: [provideAuthScope(), TurnstileGate],
   template: `
     <form class="flex flex-1 flex-col" novalidate (submit)="submit($event)">
+      <app-mascot pose="hello" size="lg" class="mb-4" />
       <h1 class="text-title text-ink-1">{{ 'auth.signup.title' | transloco }}</h1>
       <p class="mt-2 text-body text-ink-2">{{ 'auth.signup.subtitle' | transloco }}</p>
 

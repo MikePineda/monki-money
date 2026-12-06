@@ -73,6 +73,15 @@ describe('ImportUploadPage', () => {
     expect(text(root, '[data-testid="import.upload.choose"]')).toBe('Choose CSV file')
   })
 
+  it('test_the_picker_shows_eme_saying_hello', async () => {
+    const { root } = await open()
+
+    const eme = root.querySelector('[data-testid="import.upload"] app-mascot')
+    expect(eme?.querySelector('svg')?.getAttribute('data-pose')).toBe('hello')
+    expect(eme?.querySelector('svg')?.getAttribute('width')).toBe('96')
+    expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
+  })
+
   it('test_a_file_that_is_not_csv_is_refused_before_it_leaves', async () => {
     const { root, pick } = await open()
 

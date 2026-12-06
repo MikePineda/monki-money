@@ -128,6 +128,11 @@ describe('InsightSummaryCardComponent', () => {
     await fixture.whenStable()
     expect(root.querySelector('[data-testid="month.summary.generating"]')).not.toBeNull()
     expect(text(root, '[data-testid="month.summary.generating"]')).toContain('Writing your summary')
+    // Eme sits beside the words; the skeletons stay the progress element.
+    const eme = root.querySelector('[data-testid="month.summary.generating"] app-mascot')
+    expect(eme?.querySelector('svg')?.getAttribute('data-pose')).toBe('searching')
+    expect(eme?.querySelector('svg')?.getAttribute('width')).toBe('48')
+    expect(eme?.getAttribute('aria-hidden')).toBe('true')
 
     finish()
     await settle(fixture, root)

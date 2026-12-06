@@ -70,6 +70,17 @@ describe('SignupPage', () => {
     document.head.querySelector(`script[src="${TURNSTILE_SCRIPT_URL}"]`)?.remove()
   })
 
+  it('test_eme_says_hello_above_the_title_at_the_full_screen_size', async () => {
+    const { root } = await setup()
+
+    const eme = root.querySelector('app-mascot')
+    expect(eme?.querySelector('svg')?.getAttribute('data-pose')).toBe('hello')
+    expect(eme?.querySelector('svg')?.getAttribute('width')).toBe('144')
+    // The title beside it says the same: decorative.
+    expect(eme?.getAttribute('aria-hidden')).toBe('true')
+    expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
+  })
+
   it('test_success_creates_the_account_in_the_app_language_and_asks_to_confirm_the_email', async () => {
     const { submit, fillIn } = await setup()
 

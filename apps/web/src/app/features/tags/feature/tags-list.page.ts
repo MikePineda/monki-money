@@ -82,6 +82,7 @@ interface TagRow {
         <app-empty-state
           data-testid="tags.error"
           icon="wifi-off"
+          mascot="sleeping"
           [title]="'tags.error.title' | transloco"
           [body]="'tags.error.body' | transloco"
         >

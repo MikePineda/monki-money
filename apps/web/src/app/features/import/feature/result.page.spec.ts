@@ -47,6 +47,70 @@ describe('ImportResultPage', () => {
     return root.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
   }
 
+  const RESULT = {
+    batchId: 7,
+    status: 'completed' as const,
+    created: 29,
+    matched: 2,
+    ignored: 2,
+    transfers: 2,
+    remaining: 0,
+    reconciliation: anImportBatch().reconciliation,
+  }
+
+  it('test_a_confirmed_import_is_a_moment_eme_celebrates_with_the_haptic_pulse', async () => {
+    const vibrate = vi.fn()
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
+    try {
+      const { root } = await open(() =>
+        TestBed.inject(ImportResults).remember(RESULT, anImportBatch({ status: 'completed' }))
+      )
+      await vi.waitFor(() => expect(root.querySelector('app-mascot')).not.toBeNull())
+
+      const eme = root.querySelector('app-mascot')
+      expect(eme?.querySelector('svg')?.getAttribute('data-pose')).toBe('celebrating')
+      expect(eme?.querySelector('svg')?.getAttribute('width')).toBe('96')
+      expect(eme?.getAttribute('aria-hidden')).toBe('true')
+      expect(eme?.classList).toContain('mascot-enter')
+      expect(vibrate).toHaveBeenCalledTimes(1)
+      expect(vibrate).toHaveBeenCalledWith(10)
+    } finally {
+      Reflect.deleteProperty(navigator, 'vibrate')
+    }
+  })
+
+  it('test_a_result_opened_later_shows_eme_celebrating_without_the_moment', async () => {
+    const vibrate = vi.fn()
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
+    try {
+      const { root } = await open(() =>
+        api.batch.mockResolvedValue(anImportBatch({ status: 'completed' }))
+      )
+      await vi.waitFor(() => expect(root.querySelector('app-mascot')).not.toBeNull())
+
+      const eme = root.querySelector('app-mascot')
+      expect(eme?.querySelector('svg')?.getAttribute('data-pose')).toBe('celebrating')
+      expect(eme?.classList).not.toContain('mascot-enter')
+      expect(vibrate).not.toHaveBeenCalled()
+    } finally {
+      Reflect.deleteProperty(navigator, 'vibrate')
+    }
+  })
+
+  it('test_a_result_that_did_not_load_shows_eme_oops', async () => {
+    const { root } = await open(() => api.batch.mockRejectedValue(new TypeError('Failed to fetch')))
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="import.result.error"]')).not.toBeNull()
+    )
+
+    expect(
+      root
+        .querySelector('[data-testid="import.result.error"] app-mascot svg')
+        ?.getAttribute('data-pose')
+    ).toBe('oops')
+    expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
+  })
+
   it('test_shows_what_confirm_did_and_that_the_ledger_matches_the_bank', async () => {
     const { root } = await open(() =>
       TestBed.inject(ImportResults).remember(

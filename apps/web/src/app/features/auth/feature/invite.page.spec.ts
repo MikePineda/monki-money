@@ -167,6 +167,9 @@ describe('InvitePage', () => {
     await vi.waitFor(() =>
       expect(root.querySelector('[data-testid="invite.invalid"]')).not.toBeNull()
     )
+    expect(
+      root.querySelector('[data-testid="invite.invalid"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('oops')
     expect(sessionStorage.getItem('mm:invite')).toBeNull()
   })
 
@@ -178,5 +181,8 @@ describe('InvitePage', () => {
     await vi.waitFor(() =>
       expect(root.querySelector('[data-testid="invite.expired"]')).not.toBeNull()
     )
+    expect(
+      root.querySelector('[data-testid="invite.expired"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('oops')
   })
 })

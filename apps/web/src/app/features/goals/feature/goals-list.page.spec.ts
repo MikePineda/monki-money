@@ -160,6 +160,10 @@ describe('GoalsListPage', () => {
     const { root } = await open({ goals: [] })
 
     expect(text(root, '[data-testid="goals.empty"] h2')).toBe('No savings goals yet')
+    // Eme looks for the first goal: the one mascot on the screen.
+    expect(
+      root.querySelector('[data-testid="goals.empty"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('searching')
     expect(root.querySelector('[data-testid="goals.empty.add"]')?.getAttribute('href')).toBe(
       '/goals/new'
     )
@@ -180,6 +184,9 @@ describe('GoalsListPage', () => {
   it('test_a_failed_load_offers_to_try_again', async () => {
     const { harness, root } = await open({ failFirst: true })
     expect(text(root, '[data-testid="goals.error"] h2')).toBe('Goals did not load')
+    expect(
+      root.querySelector('[data-testid="goals.error"] app-mascot svg')?.getAttribute('data-pose')
+    ).toBe('sleeping')
 
     root.querySelector<HTMLButtonElement>('[data-testid="goals.error"] button')?.click()
     await settle(harness, root)
