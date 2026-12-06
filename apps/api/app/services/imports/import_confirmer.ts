@@ -29,11 +29,7 @@ import ParkedLegs from '#services/imports/parked_legs'
 import type { LinkedHolderAccount } from '#domain/importing/types'
 import ImportDecisions from '#services/imports/import_decisions'
 import ImportBookkeeping from '#services/imports/import_bookkeeping'
-import {
-  ImportBatchClosed,
-  ImportMatchUnavailable,
-  ImportRowsUndecided,
-} from '#exceptions/errors'
+import { ImportBatchClosed, ImportMatchUnavailable, ImportRowsUndecided } from '#exceptions/errors'
 import { internalTransferReference } from '#importers/nab/transfer_reference'
 import {
   type EffectiveRow,

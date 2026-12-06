@@ -348,19 +348,13 @@ async function assertReconciled(
 }
 
 /** One savings row written by hand (NAB's columns), for the scenarios the histories do not cover. */
-function savingsLine(
-  target: Target,
-  date: string,
-  cents: number,
-  details: string,
-  balance: number
-) {
+function savingsLine(target: Target, date: string, cents: number, text: string, balance: number) {
   return nabLine({
     date: nabDate(date),
     amount: nabAmount(cents),
     account: NUMBERS[target],
     type: cents > 0 ? 'TRANSFER CREDIT' : 'TRANSFER DEBIT',
-    details,
+    details: text,
     balance: nabAmount(balance),
     category: 'Internal transfers',
   })
@@ -689,7 +683,12 @@ test.group(
       const home = await production(client, assert)
       const s3 = await newSavingsAccount(client, home.owner, 'Holiday saver')
       const holidays = TRANSFERS.filter((t) => t.to === 's3' && inFirstExport(t)).slice(0, 4)
-      const legs = await Promise.all(holidays.map(async (t) => (await parkedLeg(home, t))[0]))
+      const legs = await Promise.all(
+        holidays.map(async (t) => {
+          const [leg] = await parkedLeg(home, t)
+          return leg
+        })
+      )
       const [privateLeg, inactiveLeg, otherBankLeg, payslipLeg] = legs
       const moveTo = async (leg: Transaction, accountId: number) => {
         await Transaction.query().where('id', leg.id).update({ account_id: accountId })

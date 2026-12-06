@@ -218,7 +218,10 @@ test.group('Imports: savings exports beside transfers that will never be exporte
     const transfersBefore = await countOf(Transfer.query().where('household_id', home.household.id))
     const everydayBefore = await ledgerSum(home.everyday.id)
     const untouched = await Promise.all(
-      NEVER_EXPORTED.map(async (transfer) => (await legOf(home.household.id, transfer)).serialize())
+      NEVER_EXPORTED.map(async (transfer) => {
+        const leg = await legOf(home.household.id, transfer)
+        return leg.serialize()
+      })
     )
     const accounts: Record<'a' | 'b', number> = { a: 0, b: 0 }
 
@@ -247,7 +250,8 @@ test.group('Imports: savings exports beside transfers that will never be exporte
         assert.include(row.reasons, 'transfer_filed_elsewhere')
         assert.notInclude(row.reasons, 'transfer_rule_unproven', 'the reference settled it')
         assert.isFalse(row.needsReview)
-        assert.equal(row.match.transactionId, (await legOf(home.household.id, transfer)).id)
+        const leg = await legOf(home.household.id, transfer)
+        assert.equal(row.match.transactionId, leg.id)
       }
       assert.lengthOf(
         rows.filter((row) => row.resolution === 'needs_confirmation'),
