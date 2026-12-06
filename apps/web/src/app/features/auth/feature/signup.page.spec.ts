@@ -70,12 +70,13 @@ describe('SignupPage', () => {
     document.head.querySelector(`script[src="${TURNSTILE_SCRIPT_URL}"]`)?.remove()
   })
 
-  it('test_eme_says_hello_above_the_title_at_the_full_screen_size', async () => {
+  it('test_eme_says_hello_above_the_title_at_the_size_that_keeps_the_form_in_view', async () => {
     const { root } = await setup()
 
     const eme = root.querySelector('app-mascot')
     expect(eme?.querySelector('svg')?.getAttribute('data-pose')).toBe('hello')
-    expect(eme?.querySelector('svg')?.getAttribute('width')).toBe('144')
+    // 96, not 144: the longer form keeps its button on a phone screen.
+    expect(eme?.querySelector('svg')?.getAttribute('width')).toBe('96')
     // The title beside it says the same: decorative.
     expect(eme?.getAttribute('aria-hidden')).toBe('true')
     expect(root.querySelectorAll('app-mascot')).toHaveLength(1)

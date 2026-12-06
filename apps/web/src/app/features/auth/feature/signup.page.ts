@@ -42,7 +42,7 @@ import { TurnstileWidgetComponent } from '../ui/turnstile-widget.component'
   providers: [provideAuthScope(), TurnstileGate],
   template: `
     <form class="flex flex-1 flex-col" novalidate (submit)="submit($event)">
-      <app-mascot pose="hello" size="lg" class="mb-4" />
+      <app-mascot pose="hello" class="mb-4" />
       <h1 class="text-title text-ink-1">{{ 'auth.signup.title' | transloco }}</h1>
       <p class="mt-2 text-body text-ink-2">{{ 'auth.signup.subtitle' | transloco }}</p>
 
