@@ -3,6 +3,7 @@ import { isHiddenFrom, type PrivacyViewer } from '#domain/ledger/privacy'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 import { isoTimestamp } from '#domain/time/iso_timestamp'
 import { decodeHtmlEntities } from '#importers/html_entities'
+import type { ProvenSide } from '#services/imports/parked_legs'
 
 /**
  * One bank row under review: the bank's data, what the importer proposes
@@ -64,8 +65,10 @@ export default class ImportRowTransformer extends BaseTransformer<ImportRow> {
                     payee: isHiddenFrom(matched, this.viewer) ? null : matched.payee,
                     source: matched.source,
                     status: matched.status,
+                    accountId: matched.accountId,
                   }
                 : null,
+              provenSide: provenSideOf(row, this.viewer),
             },
       suggestion:
         row.suggestionSource === null || masked
@@ -95,6 +98,21 @@ export default class ImportRowTransformer extends BaseTransformer<ImportRow> {
       transactionId: row.transactionId,
       confirmedAt: isoTimestamp(row.confirmedAt),
     }
+  }
+}
+
+/**
+ * A matched transfer leg's other side, as its own bank showed it (account,
+ * date, memo), so a person can tell which transfer a leg is. Its bank text
+ * is hidden when that leg is the partner's private transaction.
+ */
+function provenSideOf(row: ImportRow, viewer: PrivacyViewer) {
+  const side = row.$extras['provenSide'] as ProvenSide | null | undefined
+  if (!side) return null
+  return {
+    accountId: side.accountId,
+    date: side.date,
+    description: isHiddenFrom(side, viewer) ? null : side.details,
   }
 }
 

@@ -5,12 +5,13 @@ import Transfer from '#models/transfer'
 import ImportRow from '#models/import_row'
 import Transaction from '#models/transaction'
 import MerchantRule from '#models/merchant_rule'
+import db from '@adonisjs/lucid/services/db'
 import type { ApiClient } from '@japa/api-client'
 import drive from '@adonisjs/drive/services/main'
 import { freezeClock } from '#tests/helpers/ledger'
 import { nabCsv } from '#tests/helpers/importing'
 import { AccountFactory } from '#database/factories/account_factory'
-import { BankHistory, type Movement } from '#tests/helpers/nab_history'
+import { BankHistory, type Movement, nabAmount, nabDate } from '#tests/helpers/nab_history'
 import { EVERYDAY_NUMBER, countOf, nabHousehold, nabLine, uploadCsv } from '#tests/helpers/imports'
 
 /**
@@ -346,6 +347,41 @@ async function assertReconciled(
   }
 }
 
+/** One savings row written by hand (NAB's columns), for the scenarios the histories do not cover. */
+function savingsLine(
+  target: Target,
+  date: string,
+  cents: number,
+  details: string,
+  balance: number
+) {
+  return nabLine({
+    date: nabDate(date),
+    amount: nabAmount(cents),
+    account: NUMBERS[target],
+    type: cents > 0 ? 'TRANSFER CREDIT' : 'TRANSFER DEBIT',
+    details,
+    balance: nabAmount(balance),
+    category: 'Internal transfers',
+  })
+}
+
+/** Uploads hand-written rows of one savings account mapped to `accountId`; returns the batch and rows. */
+async function stageLines(
+  client: ApiClient,
+  home: Production,
+  accountId: number,
+  lines: string[]
+): Promise<{ batch: any; rows: any[] }> {
+  const upload = await uploadCsv(client, home.owner, nabCsv(lines), { accountId })
+  upload.assertStatus(201)
+  const batch = upload.body().data[0]
+  return { batch, rows: await showRows(client, home.owner, batch.id) }
+}
+
+/** The transfer to S3 of 05 Sept (93.31): its leg sits in savings after the first import. */
+const SEPT_HOLIDAY = TRANSFERS.find((transfer) => transfer.date === '2026-09-05')!
+
 test.group(
   'Imports: transfers parked in one savings account, claimed by the right one',
   (group) => {
@@ -384,11 +420,14 @@ test.group(
       const parkedSum = others
         .filter((transfer) => transfer.date > account.openingBalanceDate!)
         .reduce((total, transfer) => total + transfer.cents, 0)
-      // It cannot balance yet: the other accounts' legs still sit here.
+      // It cannot balance yet: the other accounts' legs still sit here, and
+      // the result says so instead of blaming older movements.
       assert.deepInclude(done.body().data.reconciliation, {
         expectedBalanceCents: SAVINGS.s1.balanceOn(SAVINGS_TO_SEPTEMBER.to),
         differenceCents: -parkedSum,
         balanced: false,
+        missingBefore: null,
+        parkedLegCount: others.length,
       })
       for (const transfer of others) {
         const [leg] = await parkedLeg(home, transfer)
@@ -480,6 +519,305 @@ test.group(
         .where('pattern', 'bills')
         .firstOrFail()
       assert.equal(rule.transferAccountId, s2)
+    })
+
+    test('test_a_near_date_claim_on_another_accounts_leg_is_never_automatic', async ({
+      client,
+      assert,
+    }) => {
+      const home = await production(client, assert)
+      await importSavings(client, home, 's1', home.savings.id)
+      const s2 = await newSavingsAccount(client, home.owner, 'Bills saver')
+      const [parked] = await parkedLeg(home, SEPT_HOLIDAY)
+      assert.equal(SEPT_HOLIDAY.cents, 9_331)
+
+      // S2 shows +93.31 on 06 Sept from a source the ledger does not have
+      // (another reference), and the same amount without any reference.
+      const { batch, rows } = await stageLines(client, home, s2, [
+        savingsLine('s2', '2026-09-06', 9_331, 'ONLINE B9999999999 From rainy day', 18_662),
+        savingsLine('s2', '2026-09-06', 9_331, 'INTERNET TRANSFER From rainy day', 9_331),
+      ])
+
+      const [otherReference, unreferenced] = rows
+      assert.isNull(otherReference.match, 'another reference: provably another transfer')
+      assert.notEqual(otherReference.resolution, 'auto_matched')
+      assert.include(unreferenced, { resolution: 'needs_confirmation' })
+      assert.equal(unreferenced.match.transactionId, parked.id)
+      assert.includeMembers(unreferenced.reasons, ['possible_match', 'transfer_filed_elsewhere'])
+      // What a person chooses by: where it is filed and the bank's other side.
+      assert.equal(unreferenced.match.transaction.accountId, home.savings.id)
+      assert.deepEqual(unreferenced.match.provenSide, {
+        accountId: home.everyday.id,
+        date: SEPT_HOLIDAY.date,
+        description: details(SEPT_HOLIDAY),
+      })
+      assert.equal(
+        await countOf(Transfer.query().where('household_id', home.household.id)),
+        home.transfersBefore
+      )
+      await parked.refresh()
+      assert.equal(parked.accountId, home.savings.id, 'nothing moved while staged')
+      assert.exists(batch)
+    })
+
+    test('test_a_claim_overridden_to_new_or_ignored_leaves_the_leg_and_both_balances', async ({
+      client,
+      assert,
+    }) => {
+      const home = await production(client, assert)
+      const s2 = await newSavingsAccount(client, home.owner, 'Bills saver')
+      const [parked] = await parkedLeg(home, SEPT_HOLIDAY)
+      const savingsBefore = await ledgerSum(home.savings.id)
+
+      for (const resolution of ['new', 'ignored'] as const) {
+        const { batch, rows } = await stageLines(client, home, s2, [
+          savingsLine(
+            's2',
+            resolution === 'new' ? '2026-09-06' : '2026-09-07',
+            9_331,
+            `INTERNET TRANSFER ${resolution}`,
+            resolution === 'new' ? 9_331 : 18_662
+          ),
+        ])
+        const [row] = rows
+        assert.equal(row.match?.transactionId, parked.id, resolution)
+
+        const done = await confirm(client, home.owner, batch.id, [
+          {
+            rowId: row.id,
+            resolution,
+            ...(resolution === 'new' ? { categoryId: null } : {}),
+          },
+        ])
+
+        done.assertStatus(200)
+        await parked.refresh()
+        assert.equal(parked.accountId, home.savings.id, `${resolution}: the leg stays`)
+        assert.equal(await ledgerSum(home.savings.id), savingsBefore)
+      }
+      const account = await Account.findOrFail(s2)
+      assert.equal(account.openingBalanceCents + (await ledgerSum(s2)), 9_331, 'S2 == bank')
+      assert.equal(
+        await countOf(Transfer.query().where('household_id', home.household.id)),
+        home.transfersBefore
+      )
+      assert.equal(await ledgerSum(home.everyday.id), home.everydaySum)
+    })
+
+    test('test_a_claim_picked_by_hand_moves_the_leg_but_retargets_no_rule', async ({
+      client,
+      assert,
+    }) => {
+      const home = await production(client, assert)
+      const s2 = await newSavingsAccount(client, home.owner, 'Bills saver')
+      const [bills] = TRANSFERS.filter((transfer) => transfer.to === 's2')
+      const [leg] = await parkedLeg(home, bills)
+
+      // The bank's copy without the reference: nothing proves which leg it is.
+      const { batch, rows } = await stageLines(client, home, s2, [
+        savingsLine('s2', bills.date, bills.cents, 'INTERNET TRANSFER Bills', bills.cents),
+      ])
+      const [row] = rows
+      assert.include(row, { resolution: 'needs_confirmation' })
+      assert.equal(row.match.transactionId, leg.id)
+
+      const done = await confirm(client, home.owner, batch.id, acceptMatches(rows))
+
+      done.assertStatus(200)
+      await leg.refresh()
+      assert.equal(leg.accountId, s2, 'the person moved it')
+      const rule = await MerchantRule.query()
+        .where('household_id', home.household.id)
+        .where('match_type', 'merchant')
+        .where('pattern', 'bills')
+        .firstOrFail()
+      assert.equal(rule.transferAccountId, home.savings.id, 'a pick teaches no rule')
+    })
+
+    test('test_two_staged_batches_claiming_one_leg_fail_the_second_by_row', async ({
+      client,
+      assert,
+    }) => {
+      const home = await production(client, assert)
+      const s2 = await newSavingsAccount(client, home.owner, 'Bills saver')
+      const s3 = await newSavingsAccount(client, home.owner, 'Holiday saver')
+      const [parked] = await parkedLeg(home, SEPT_HOLIDAY)
+      const line = (target: Target) =>
+        savingsLine(target, SEPT_HOLIDAY.date, 9_331, 'INTERNET TRANSFER Holiday', 9_331)
+      const second = await stageLines(client, home, s2, [line('s2')])
+      const third = await stageLines(client, home, s3, [line('s3')])
+      for (const staged of [second, third]) {
+        assert.equal(staged.rows[0].match.transactionId, parked.id, 'both propose the leg')
+      }
+
+      const first = await confirm(client, home.owner, second.batch.id, acceptMatches(second.rows))
+      first.assertStatus(200)
+      const refused = await confirm(client, home.owner, third.batch.id, acceptMatches(third.rows))
+
+      refused.assertStatus(422)
+      refused.assertBodyContains({
+        code: 'E_IMPORT_MATCH_UNAVAILABLE',
+        rowId: third.rows[0].id,
+        row: 1,
+        date: SEPT_HOLIDAY.date,
+        amountCents: 9_331,
+      })
+      assert.include(refused.body().message, '1')
+      await parked.refresh()
+      assert.equal(parked.accountId, s2, 'claimed once')
+      assert.equal(await countOf(Transaction.query().where('account_id', s3)), 0)
+      const [stillStaged] = await showRows(client, home.owner, third.batch.id)
+      assert.isNull(stillStaged.confirmedAt, 'nothing of the batch was applied')
+      // Decided already: an old decision on the leg fails the same way.
+      const decided = await client
+        .patch(`/api/v1/imports/${third.batch.id}/rows/${third.rows[0].id}`)
+        .json({ resolution: 'new' })
+        .actingAs(home.owner)
+      decided.assertStatus(200)
+      const done = await confirm(client, home.owner, third.batch.id)
+      done.assertStatus(200)
+      assert.equal(
+        await countOf(Transfer.query().where('household_id', home.household.id)),
+        home.transfersBefore
+      )
+    })
+
+    test('test_private_inactive_other_bank_and_payslip_legs_are_never_offered', async ({
+      client,
+      assert,
+    }) => {
+      const home = await production(client, assert)
+      const s3 = await newSavingsAccount(client, home.owner, 'Holiday saver')
+      const holidays = TRANSFERS.filter((t) => t.to === 's3' && inFirstExport(t)).slice(0, 4)
+      const legs = await Promise.all(holidays.map(async (t) => (await parkedLeg(home, t))[0]))
+      const [privateLeg, inactiveLeg, otherBankLeg, payslipLeg] = legs
+      const moveTo = async (leg: Transaction, accountId: number) => {
+        await Transaction.query().where('id', leg.id).update({ account_id: accountId })
+        await Transfer.query().where('id', leg.transferId!).update({ to_account_id: accountId })
+      }
+      await Transaction.query()
+        .where('id', privateLeg.id)
+        .update({ is_private: true, paid_by_user_id: home.member.id })
+      const closed = await AccountFactory.merge({
+        householdId: home.household.id,
+        name: 'Old saver',
+        kind: 'savings',
+        institution: 'NAB',
+        isActive: false,
+      }).create()
+      await moveTo(inactiveLeg, closed.id)
+      const otherBank = await AccountFactory.merge({
+        householdId: home.household.id,
+        name: 'Other bank saver',
+        kind: 'savings',
+        institution: 'ING',
+      }).create()
+      await moveTo(otherBankLeg, otherBank.id)
+      await db.table('payslips').insert({
+        household_id: home.household.id,
+        account_id: home.everyday.id,
+        date: payslipLeg.date,
+        gross_cents: payslipLeg.amountCents,
+        net_cents: payslipLeg.amountCents,
+        transfer_id: payslipLeg.transferId,
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
+
+      const { rows } = await stageSavings(client, home, 's3', s3)
+
+      const offered = new Set(rows.map((row) => row.match?.transactionId))
+      for (const [index, leg] of legs.entries()) {
+        assert.isFalse(offered.has(leg.id), ['private', 'inactive', 'other bank', 'payslip'][index])
+      }
+      // The other S3 legs are claimed as before.
+      const rest = TRANSFERS.filter((t) => t.to === 's3' && inFirstExport(t)).slice(4)
+      for (const transfer of rest) {
+        const [leg] = await parkedLeg(home, transfer)
+        assert.isTrue(offered.has(leg.id), transfer.ref)
+      }
+    })
+
+    test('test_matching_a_leg_clears_only_the_review_flag_its_guessed_account_set', async ({
+      client,
+      assert,
+    }) => {
+      const home = await production(client, assert)
+      const s2 = await newSavingsAccount(client, home.owner, 'Bills saver')
+      const s3 = await newSavingsAccount(client, home.owner, 'Holiday saver')
+      const otherLegOf = async (leg: Transaction) =>
+        Transaction.query()
+          .where('transfer_id', leg.transferId!)
+          .whereNot('id', leg.id)
+          .firstOrFail()
+      // Bills: decided by a person, then flagged for another cause.
+      const [bills] = TRANSFERS.filter((transfer) => transfer.to === 's2')
+      const [billsLeg] = await parkedLeg(home, bills)
+      const billsDebit = await otherLegOf(billsLeg)
+      await Transaction.query().where('id', billsDebit.id).update({ needs_review: true })
+      // Holiday: guessed (both legs flagged); its everyday leg is a hold the bank dropped.
+      const [holiday] = TRANSFERS.filter((transfer) => transfer.to === 's3')
+      const [holidayLeg] = await parkedLeg(home, holiday)
+      assert.isTrue(holidayLeg.needsReview, 'the guess flagged it')
+      const holidayDebit = await otherLegOf(holidayLeg)
+      await Transaction.query().where('id', holidayDebit.id).update({ status: 'pending' })
+      const [holiday2] = TRANSFERS.filter((transfer) => transfer.to === 's3').slice(1)
+      const [guessedLeg] = await parkedLeg(home, holiday2)
+      const guessedDebit = await otherLegOf(guessedLeg)
+      assert.isTrue(guessedDebit.needsReview)
+
+      await importSavings(client, home, 's2', s2)
+      await importSavings(client, home, 's3', s3)
+
+      for (const leg of [
+        billsLeg,
+        holidayLeg,
+        guessedLeg,
+        billsDebit,
+        holidayDebit,
+        guessedDebit,
+      ]) {
+        await leg.refresh()
+      }
+      assert.isTrue(billsDebit.needsReview, 'a flag set for another cause stays')
+      assert.isTrue(holidayDebit.needsReview, 'a dropped hold stays in review')
+      assert.isFalse(holidayLeg.needsReview, 'the bank showed where it went')
+      assert.isFalse(guessedLeg.needsReview)
+      assert.isFalse(guessedDebit.needsReview, 'the guess is no longer one')
+    })
+
+    test('test_a_learned_rule_does_not_file_a_later_savings_credit_as_a_transfer', async ({
+      client,
+      assert,
+    }) => {
+      const home = await production(client, assert)
+      const keepAsIncome = (rows: any[]) =>
+        rows
+          .filter((row) => row.resolution === 'needs_confirmation' && row.match === null)
+          .map((row) => ({ rowId: row.id, resolution: 'new' }))
+      await importSavings(client, home, 's1', home.savings.id, SAVINGS_TO_NOVEMBER, keepAsIncome)
+      const savingsSum = await ledgerSum(home.savings.id)
+      const transfers = await countOf(Transfer.query().where('household_id', home.household.id))
+      const s2 = await newSavingsAccount(client, home.owner, 'Bills saver')
+      const october = TRANSFERS.find((transfer) => transfer.date === '2026-10-20')!
+
+      const { batch, rows } = await stageSavings(client, home, 's2', s2, SAVINGS_TO_NOVEMBER)
+
+      const row = rows.find((candidate) => candidate.description === details(october))
+      // The `bills` rule was learned on the everyday memo and names savings:
+      // no movement there proves it, so a person decides.
+      assert.include(row, { resolution: 'needs_confirmation', needsReview: true })
+      assert.include(row.reasons, 'transfer_rule_unproven')
+      assert.equal(row.transfer.accountId, home.savings.id, 'proposed, not decided')
+      const blocked = await confirm(client, home.owner, batch.id, acceptMatches(rows))
+      blocked.assertStatus(422)
+      blocked.assertBodyContains({ code: 'E_IMPORT_ROWS_UNDECIDED' })
+      assert.equal(
+        await countOf(Transfer.query().where('household_id', home.household.id)),
+        transfers,
+        'no phantom transfer'
+      )
+      assert.equal(await ledgerSum(home.savings.id), savingsSum, 'S1 untouched')
     })
 
     test('test_a_leg_with_a_bank_row_of_its_own_is_never_claimed', async ({ client, assert }) => {

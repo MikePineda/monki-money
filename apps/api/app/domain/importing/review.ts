@@ -72,14 +72,24 @@ export interface ReconciliationInput {
   computedBalanceCents: number | null
   /** Derived from the oldest row on the account's first import, else null. */
   openingBalanceCents: number | null
+  /**
+   * Transfer legs filed under this account whose bank row this account's
+   * export never showed (they belong to another account of the bank).
+   */
+  parkedLegCount?: number
 }
 
-export interface Reconciliation extends Omit<ReconciliationInput, 'dateFrom'> {
+export interface Reconciliation extends Omit<ReconciliationInput, 'dateFrom' | 'parkedLegCount'> {
   /** expected - computed; null when either side is unknown. */
   differenceCents: number | null
   balanced: boolean | null
-  /** When the balances differ: movements before this date are missing. */
+  /**
+   * When the balances differ and no leg filed here explains it: movements
+   * before this date are missing.
+   */
   missingBefore: string | null
+  /** When the balances differ: legs filed here that this bank never showed (else 0). */
+  parkedLegCount: number
 }
 
 /** Bank balance vs ledger balance at the export's last date. */
@@ -89,6 +99,7 @@ export function reconcile(input: ReconciliationInput): Reconciliation {
     ? input.expectedBalanceCents! - input.computedBalanceCents!
     : null
   const balanced = differenceCents === null ? null : differenceCents === 0
+  const parkedLegCount = balanced === false ? (input.parkedLegCount ?? 0) : 0
   return {
     asOf: input.asOf,
     expectedBalanceCents: input.expectedBalanceCents,
@@ -96,6 +107,7 @@ export function reconcile(input: ReconciliationInput): Reconciliation {
     differenceCents,
     balanced,
     openingBalanceCents: input.openingBalanceCents,
-    missingBefore: balanced === false ? input.dateFrom : null,
+    missingBefore: balanced === false && parkedLegCount === 0 ? input.dateFrom : null,
+    parkedLegCount,
   }
 }

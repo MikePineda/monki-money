@@ -165,7 +165,9 @@ test.group('Imports: staging', (group) => {
         payee: services.payee,
         source: 'import',
         status: 'cleared',
+        accountId: services.accountId,
       },
+      provenSide: null,
     })
 
     const decided = await client

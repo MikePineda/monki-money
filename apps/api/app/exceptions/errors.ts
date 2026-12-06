@@ -153,6 +153,18 @@ export const ImportRowsUndecided = detailedError<{ rowIds: number[] }>(
   'Some rows still need a decision'
 )
 
+/**
+ * Confirm meets a row whose match is no longer there to take: the transfer
+ * leg it claims was moved by another import, edited or deleted. Names the
+ * row (`row` is 1-based, as in the file); nothing of the batch is applied.
+ */
+export const ImportMatchUnavailable = detailedError<{
+  rowId: number
+  row: number
+  date: string
+  amountCents: number
+}>('E_IMPORT_MATCH_UNAVAILABLE', 422, 'A row is linked to a movement that is no longer available')
+
 /** The batch (or row) was already confirmed or cancelled. */
 export const ImportBatchClosed = domainError(
   'E_IMPORT_BATCH_CLOSED',

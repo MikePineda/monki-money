@@ -95,8 +95,8 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 
   override async handle(error: unknown, ctx: HttpContext) {
     const i18n = 'i18n' in ctx ? (ctx.i18n as I18n | undefined) : undefined
-    const translate = (code: string, fallback: string) =>
-      i18n ? i18n.t(`errors.${code}`, {}, fallback) : fallback
+    const translate = (code: string, fallback: string, values: Record<string, unknown> = {}) =>
+      i18n ? i18n.t(`errors.${code}`, values, fallback) : fallback
 
     if (isUniqueViolation(error)) {
       error.status = 409
@@ -148,7 +148,7 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 
     if (!selfRendered && !isValidation && httpError.status >= 400 && httpError.status < 500) {
       const message = httpError.code
-        ? translate(httpError.code, httpError.message)
+        ? translate(httpError.code, httpError.message, detailsOf(error))
         : httpError.message
       return ctx.response
         .status(httpError.status)

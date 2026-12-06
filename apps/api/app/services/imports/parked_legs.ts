@@ -1,5 +1,6 @@
 import db from '@adonisjs/lucid/services/db'
 import Transaction from '#models/transaction'
+import type ImportRow from '#models/import_row'
 import { decodeHtmlEntities } from '#importers/html_entities'
 import { internalTransferReference } from '#importers/nab/transfer_reference'
 import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scoped'
@@ -150,5 +151,66 @@ export default class ParkedLegs {
       })
     }
     return sides
+  }
+
+  /**
+   * How many transfer legs dated up to `asOf` sit in `accountId` without a
+   * bank row of their own there while their other side has one: the
+   * importer filed them here, but this account's bank never showed them
+   * (they belong to another account of the bank, maybe one never exported).
+   */
+  async countIn(
+    household: HouseholdRef,
+    accountId: number,
+    asOf: string,
+    client?: TransactionClientContract
+  ): Promise<number> {
+    const householdId = householdIdOf(household)
+    const row = await Transaction.query({ client })
+      .where('transactions.household_id', householdId)
+      .where('transactions.account_id', accountId)
+      .where('transactions.kind', 'transfer')
+      .where('transactions.source', 'import')
+      .whereNotNull('transactions.transfer_id')
+      .where('transactions.date', '<=', asOf)
+      .whereNotExists((ownBankRow) => {
+        ownBankRow
+          .from('import_rows')
+          .whereColumn('import_rows.transaction_id', 'transactions.id')
+          .whereColumn('import_rows.account_id', 'transactions.account_id')
+          .whereNot('import_rows.resolution', 'superseded')
+      })
+      .whereExists((provenSide) => {
+        provenSide
+          .from('transactions as other_leg')
+          .join('import_rows as other_row', (join) =>
+            join
+              .on('other_row.transaction_id', '=', 'other_leg.id')
+              .andOn('other_row.account_id', '=', 'other_leg.account_id')
+          )
+          .where('other_leg.household_id', householdId)
+          .whereColumn('other_leg.transfer_id', 'transactions.transfer_id')
+          .whereColumn('other_leg.id', '<>', 'transactions.id')
+          .whereNot('other_row.resolution', 'superseded')
+      })
+      .count('* as total')
+      .first()
+    return Number(row?.$extras['total'] ?? 0)
+  }
+
+  /**
+   * Puts on each row matched to a transfer leg (`matchTransaction`
+   * preloaded) the leg's proven side, as `$extras.provenSide`, so the
+   * review screen shows the other account, date and memo a person chooses by.
+   */
+  async attachProvenSides(household: HouseholdRef, rows: readonly ImportRow[]): Promise<void> {
+    const legIds = rows.flatMap((row) =>
+      row.matchTransaction?.kind === 'transfer' ? [row.matchTransaction.id] : []
+    )
+    const sides = await this.provenSides(household, legIds)
+    for (const row of rows) {
+      const leg = row.matchTransaction
+      row.$extras['provenSide'] = leg ? (sides.get(leg.id) ?? null) : null
+    }
   }
 }

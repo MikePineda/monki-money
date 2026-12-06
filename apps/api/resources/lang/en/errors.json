@@ -40,6 +40,7 @@
   "E_IMPORT_UNKNOWN_ACCOUNTS": "Choose which account this file belongs to",
   "E_IMPORT_BATCH_OPEN": "This account has an import waiting for review. Finish or cancel it first",
   "E_IMPORT_ROWS_UNDECIDED": "Some movements still need your decision",
+  "E_IMPORT_MATCH_UNAVAILABLE": "The movement of {date} (row {row}) is linked to a transfer another import or an edit already took. Link it again or keep it as new.",
   "E_IMPORT_BATCH_CLOSED": "This import is already finished",
   "E_IMPORT_LIMIT_REACHED": "Your plan does not allow more imports this month",
   "E_IMPORT_CLASSIFY_RUNNING": "The AI is already reviewing this import. Wait a moment",
