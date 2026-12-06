@@ -60,3 +60,6 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-06 Voice pass: rewrite both catalogues (es-MX and en-AU) and the push notification copy in Eme's voice (direct, dry, brief, kind; fact first, then the next step).
 - 2026-12-06 Regenerate the published Claude Design system and the Stitch design system (and the mocks that show a listed moment) from the amended `DESIGN.md` with the Eme section.
 - 2026-12-06 Category icon picker: add food glyphs (meat, fruit, drink); the picker has none, so custom food categories fall back to the tag.
+- 2026-12-06 Scan (web): guard the 3 second match lookup in `scan.store.ts` with `if (!signal.aborted)` before it writes the candidates (and in its `catch`); a cancelled scan whose lookup ignores the abort can clear the next scan's offer.
+- 2026-12-06 Ledger: `PATCH /transactions/:id` with a `categoryId` on a stale pending hold still clears `needs_review`; splitting it keeps the flag since the receipt work. Decide whether categorising a hold should keep it too.
+- 2026-12-06 Receipt onto a transaction: the journey ran on mobile-chromium only in the cloud sessions; run it once on WebKit locally (camera input and the match offer).
