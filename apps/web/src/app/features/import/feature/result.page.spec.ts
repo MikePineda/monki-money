@@ -9,16 +9,29 @@ import {
   type ImportsApiMock,
 } from '../../../../testing/import-testing'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
-import { httpError, networkError } from '../../../../testing/session-fixtures'
+import { aPayoutCandidate } from '../../../../testing/payslip-fixtures'
+import { anAccount, httpError, networkError } from '../../../../testing/session-fixtures'
+import { PayoutCandidatesApi } from '../../../core/ledger/payout-candidates.api'
 import { ImportResults } from '../data-access/import-results'
 import ImportResultPage from './result.page'
 
 describe('ImportResultPage', () => {
   let api: ImportsApiMock
   let months: Record<'invalidate' | 'select', Mock>
+  /** `GET /payslips/candidates`: a wallet's payouts without a payslip. */
+  let payouts: Mock
 
-  async function open(prepare: () => void = () => undefined) {
+  async function open(prepare: () => void = () => undefined, options: { wallet?: boolean } = {}) {
     api = importsApiMock()
+    payouts = vi.fn(async () => [
+      aPayoutCandidate({ transferId: 71, date: '2026-09-15', toAccountId: 1 }),
+      // Before the file's first date: an older payout, not this import's.
+      aPayoutCandidate({ transferId: 70, date: '2026-08-31', toAccountId: 1 }),
+    ])
+    const accounts = [
+      anAccount({ id: 1, name: 'NAB Everyday' }),
+      ...(options.wallet ? [anAccount({ id: 3, name: 'Payroll wallet', kind: 'wallet' })] : []),
+    ]
     months = { invalidate: vi.fn(), select: vi.fn() }
     TestBed.configureTestingModule({
       imports: [i18nTesting()],
@@ -30,10 +43,12 @@ describe('ImportResultPage', () => {
             { path: 'import/:id', children: [] },
             { path: 'import/:id/result', component: ImportResultPage },
             { path: 'month/:ym', children: [] },
+            { path: 'settings/accounts/:id/payslips', children: [] },
           ],
           withComponentInputBinding()
         ),
-        ...importTestingProviders({ api, months }),
+        ...importTestingProviders({ api, months, accounts: { list: vi.fn(async () => accounts) } }),
+        { provide: PayoutCandidatesApi, useValue: { list: payouts } },
       ],
     })
     prepare()
@@ -121,6 +136,53 @@ describe('ImportResultPage', () => {
         offline.root.querySelector('[data-testid="import.result.error"] [data-icon="wifi-off"]')
       ).not.toBeNull()
     )
+  })
+
+  it('test_payouts_this_import_brought_from_a_wallet_point_to_its_payslips', async () => {
+    const { root } = await open(
+      () =>
+        api.batch.mockResolvedValue(
+          anImportBatch({
+            status: 'completed',
+            counts: { ...anImportBatch().counts, transferLeg: 1 },
+          })
+        ),
+      { wallet: true }
+    )
+
+    await vi.waitFor(() =>
+      expect(text(root, '[data-testid="import.result.payoutHint"]')).toBe(
+        'This import brought in a payout from Payroll wallet. Record its payslip so ' +
+          'Payroll wallet does not show a negative balance. Record payslips'
+      )
+    )
+    expect(payouts).toHaveBeenCalledWith(3)
+
+    const action = [
+      ...root.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="import.result.payoutHint"] button'
+      ),
+    ].find((button) => button.textContent?.trim() === 'Record payslips')
+    action?.click()
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/settings/accounts/3/payslips'))
+  })
+
+  it('test_an_import_without_transfers_does_not_look_for_payouts', async () => {
+    const { root } = await open(
+      () =>
+        api.batch.mockResolvedValue(
+          anImportBatch({
+            status: 'completed',
+            counts: { ...anImportBatch().counts, transferLeg: 0 },
+          })
+        ),
+      { wallet: true }
+    )
+    await vi.waitFor(() => expect(text(root, '[data-testid="import.result.headline"]')).toBe('2'))
+
+    expect(payouts).not.toHaveBeenCalled()
+    expect(root.querySelector('[data-testid="import.result.payoutHint"]')).toBeNull()
   })
 
   it('test_a_batch_still_staged_goes_back_to_its_review', async () => {

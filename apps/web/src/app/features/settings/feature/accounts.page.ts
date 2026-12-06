@@ -1,5 +1,5 @@
 import { Component, Injector, OnInit, computed, inject, signal } from '@angular/core'
-import { RouterLink } from '@angular/router'
+import { Router, RouterLink } from '@angular/router'
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco'
 import type { Account, AccountCard } from '../../../core/api/api-types'
 import { failureMessage } from '../../../core/api/error-messages'
@@ -8,6 +8,7 @@ import { loadFailureIcon, loadFailureOf, type LoadFailure } from '../../../core/
 import { canAddAccount } from '../../../core/auth/entitlements'
 import { SessionStore } from '../../../core/auth/session.store'
 import { AccountsApi } from '../../../core/household/accounts.api'
+import { PayoutCandidatesApi } from '../../../core/ledger/payout-candidates.api'
 import { ToastStore } from '../../../core/ui/toast.store'
 import {
   ownerChoiceOf,
@@ -19,6 +20,7 @@ import { formatMoney } from '../../../domain/money'
 import { firstName } from '../../../domain/people'
 import { IconComponent } from '../../../shared/icons/icon.component'
 import { AmountDisplayComponent } from '../../../shared/ui/amount-display/amount-display.component'
+import { BannerComponent } from '../../../shared/ui/banner/banner.component'
 import { APP_LOCALE } from '../../../shared/ui/app-locale.token'
 import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
 import { ButtonComponent } from '../../../shared/ui/button/button.component'
@@ -70,7 +72,10 @@ interface AccountRow {
  * owner (you, the partner or joint) and, on joint accounts, the cards each
  * person carries (so imports know who paid). A save shows the balance the
  * API answers with, so a new opening balance moves it at once. A wallet
- * account (an umbrella service's) links to its payslips. A list that did
+ * account (an umbrella service's) links to its payslips, and while it has
+ * payouts no payslip explains yet (after a bank import, the transfer to the
+ * bank without its payslip leaves the wallet below zero) a hint under it
+ * says so and leads to them (under, so the card never moves when it comes). A list that did
  * not load says so with "Try again", never the empty state's invitation to
  * add (which would duplicate accounts).
  */
@@ -78,6 +83,7 @@ interface AccountRow {
   selector: 'app-accounts-page',
   imports: [
     AmountDisplayComponent,
+    BannerComponent,
     ButtonComponent,
     CardComponent,
     EmptyStateComponent,
@@ -194,6 +200,17 @@ interface AccountRow {
               </button>
             }
           </app-card>
+          @if (unexplained().get(row.account.id); as count) {
+            <app-banner
+              data-testid="accounts.payoutHint"
+              [message]="
+                'settings.accounts.payoutHint.message'
+                  | transloco: { count, account: row.account.name }
+              "
+              [actionLabel]="'settings.accounts.payoutHint.action' | transloco"
+              (action)="openPayslips(row.account)"
+            />
+          }
         } @empty {
           <app-empty-state
             icon="wallet"
@@ -238,6 +255,8 @@ interface AccountRow {
 export default class AccountsPage implements OnInit {
   private readonly session = inject(SessionStore)
   private readonly accountsApi = inject(AccountsApi)
+  private readonly payouts = inject(PayoutCandidatesApi)
+  private readonly router = inject(Router)
   private readonly sheets = inject(BottomSheetService)
   private readonly toasts = inject(ToastStore)
   private readonly transloco = inject(TranslocoService)
@@ -248,6 +267,8 @@ export default class AccountsPage implements OnInit {
   private readonly kindLabels = translateSignal(Object.values(KIND_KEYS))
 
   protected readonly accounts = signal<Account[]>([])
+  /** Payouts without a payslip, per wallet account id (only wallets with some). */
+  protected readonly unexplained = signal<ReadonlyMap<number, number>>(new Map())
   protected readonly loading = signal(true)
   /** Why the list did not load (no connection, or the server); null when it did. */
   protected readonly failure = signal<LoadFailure | null>(null)
@@ -302,12 +323,34 @@ export default class AccountsPage implements OnInit {
     this.loading.set(true)
     this.failure.set(null)
     try {
-      this.accounts.set(await this.accountsApi.list())
+      const accounts = await this.accountsApi.list()
+      this.accounts.set(accounts)
+      void this.countPayouts(accounts)
     } catch (error) {
       this.failure.set(loadFailureOf(error))
     } finally {
       this.loading.set(false)
     }
+  }
+
+  /** The payslips screen of a wallet account. */
+  protected openPayslips(account: Account): void {
+    void this.router.navigate(['/settings/accounts', account.id, 'payslips'])
+  }
+
+  /**
+   * How many payouts each active wallet has without a payslip. A hint, not
+   * the list: a failed read just leaves that wallet without one.
+   */
+  private async countPayouts(accounts: Account[]): Promise<void> {
+    const wallets = accounts.filter((account) => account.isActive && account.kind === 'wallet')
+    const counts = await Promise.all(
+      wallets.map(async (wallet) => {
+        const payouts = await this.payouts.list(wallet.id).catch(() => [])
+        return [wallet.id, payouts.length] as const
+      })
+    )
+    this.unexplained.set(new Map(counts.filter(([, count]) => count > 0)))
   }
 
   protected create(): void {

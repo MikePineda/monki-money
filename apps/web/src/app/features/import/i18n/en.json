@@ -224,6 +224,10 @@
     "missing": "{amount} away from the bank’s balance. Movements before {date} are missing: import an older export to fill the gap.",
     "differs": "{amount} away from the bank’s balance.",
     "unknown": "There was no bank balance to compare with.",
+    "payoutHint": {
+      "message": "{count, plural, one {This import brought in a payout from {account}. Record its payslip so {account} does not show a negative balance.} other {This import brought in # payouts from {account}. Record their payslips so {account} does not show a negative balance.}}",
+      "action": "Record payslips"
+    },
     "error": "The result could not be loaded.",
     "viewMonth": "View month",
     "another": "Import another file"
