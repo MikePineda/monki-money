@@ -407,6 +407,7 @@ describe('RecurringPage', () => {
     await vi.waitFor(() =>
       expect(text(root, '[data-testid="recurring.empty"]')).toContain('about three payments')
     )
+    expect(root.querySelector('[data-testid="recurring.empty"] app-mascot')).toBeNull()
 
     root.querySelector<HTMLButtonElement>('[data-testid="recurring.empty.detect"]')?.click()
     await settle()

@@ -60,6 +60,7 @@ type View =
         <app-empty-state
           data-testid="invite.invalid"
           icon="circle-alert"
+          mascot="oops"
           [title]="'auth.invite.invalid.title' | transloco"
           [body]="'auth.invite.invalid.body' | transloco"
         />
@@ -71,6 +72,7 @@ type View =
         <app-empty-state
           data-testid="invite.expired"
           icon="circle-alert"
+          mascot="oops"
           [title]="'auth.invite.expired.title' | transloco"
           [body]="'auth.invite.expired.body' | transloco"
         />

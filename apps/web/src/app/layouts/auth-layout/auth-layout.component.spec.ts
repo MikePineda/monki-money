@@ -53,6 +53,19 @@ describe('AuthLayoutComponent', () => {
     expect(root.querySelector('app-toast-outlet')).not.toBeNull()
   })
 
+  it('test_the_header_locks_up_the_decorative_mark_with_the_product_name', async () => {
+    const { root } = await open()
+
+    const lockup = root.querySelector('[data-testid="auth.brand"]')
+    const mark = lockup?.querySelector('svg')
+    expect(lockup?.textContent?.trim()).toBe('monkimoney')
+    expect(mark?.getAttribute('aria-hidden')).toBe('true')
+    // The mark is Eme's head: the tile, the "m" and its two eyes.
+    expect(mark?.querySelectorAll('rect')).toHaveLength(1)
+    expect(mark?.querySelectorAll('path')).toHaveLength(1)
+    expect(mark?.querySelectorAll('circle')).toHaveLength(2)
+  })
+
   it('test_the_language_switch_shows_the_current_language', async () => {
     const { root } = await open()
 

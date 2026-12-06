@@ -25,6 +25,7 @@ import { APP_LOCALE } from '../../../shared/ui/app-locale.token'
 import { AmountKeypadHarness } from '../../../shared/ui/amount-keypad/amount-keypad.harness'
 import { TextFieldHarness } from '../../../shared/ui/text-field/text-field.harness'
 import { GoalsApi, type GoalProjection } from '../data-access/goals.api'
+import { GoalDetailStore } from '../goal-detail.store'
 import GoalDetailPage from './goal-detail.page'
 
 @Component({ template: '<p data-testid="stub">list</p>' })
@@ -231,6 +232,53 @@ describe('GoalDetailPage', () => {
     await harness.fixture.whenStable()
 
     expect(api.update).toHaveBeenCalledWith(1, { status: 'reached' })
+  })
+
+  it('test_a_goal_at_its_target_celebrates_with_eme_in_the_card', async () => {
+    const { root } = await open({ projection: aReachedProjection() })
+
+    const eme = root.querySelector('[data-testid="goal.atTarget"] app-mascot')
+    expect(eme?.querySelector('svg')?.getAttribute('data-pose')).toBe('celebrating')
+    // A card: the small size, decorative beside the heading that says it.
+    expect(eme?.querySelector('svg')?.getAttribute('width')).toBe('48')
+    expect(eme?.getAttribute('aria-hidden')).toBe('true')
+    expect(eme?.classList).toContain('mascot-enter')
+    expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
+  })
+
+  it('test_reaching_the_target_on_screen_gives_the_haptic_pulse_once', async () => {
+    const vibrate = vi.fn()
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
+    try {
+      const { harness, root } = await open()
+      expect(root.querySelector('app-mascot')).toBeNull()
+      expect(vibrate).not.toHaveBeenCalled()
+
+      api.projection.mockImplementation(async () => aReachedProjection())
+      const store = harness.routeDebugElement?.injector.get(GoalDetailStore)
+      await store?.addContribution({ amountCents: 500_000, date: '2026-11-20', memo: null })
+      await vi.waitFor(() =>
+        expect(root.querySelector('[data-testid="goal.atTarget"] app-mascot')).not.toBeNull()
+      )
+      await harness.fixture.whenStable()
+
+      expect(vibrate).toHaveBeenCalledTimes(1)
+      expect(vibrate).toHaveBeenCalledWith(10)
+    } finally {
+      Reflect.deleteProperty(navigator, 'vibrate')
+    }
+  })
+
+  it('test_opening_a_goal_already_at_its_target_stays_quiet', async () => {
+    const vibrate = vi.fn()
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
+    try {
+      await open({ projection: aReachedProjection() })
+
+      expect(vibrate).not.toHaveBeenCalled()
+    } finally {
+      Reflect.deleteProperty(navigator, 'vibrate')
+    }
   })
 
   it('test_a_goal_still_saving_keeps_mark_as_reached_with_the_other_actions', async () => {

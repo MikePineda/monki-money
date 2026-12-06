@@ -26,6 +26,8 @@ import { ChipComponent } from '../shared/ui/chip/chip.component'
 import { EmptyStateComponent } from '../shared/ui/empty-state/empty-state.component'
 import { IconButtonComponent } from '../shared/ui/icon-button/icon-button.component'
 import { ListRowComponent } from '../shared/ui/list-row/list-row.component'
+import { MascotComponent } from '../shared/ui/mascot/mascot.component'
+import { MASCOT_POSES, MASCOT_SIZES, type MascotSize } from '../shared/ui/mascot/mascot-poses'
 import { MonthPickerComponent } from '../shared/ui/month-picker/month-picker.component'
 import { ProgressTrackComponent } from '../shared/ui/progress-track/progress-track.component'
 import { SectionHeaderComponent } from '../shared/ui/section-header/section-header.component'
@@ -116,6 +118,7 @@ const SWATCHES: readonly { group: string; swatches: readonly Swatch[] }[] = [
  * t(kit.data.groceries, kit.data.rent, kit.data.utilities, kit.data.eatingOut, kit.data.transport)
  * t(kit.data.health, kit.data.phone, kit.data.coffee, kit.data.other, kit.data.shared, kit.data.you)
  * t(kit.sheet.accountTitle, kit.sheet.categoryTitle, kit.toast.saved, kit.toast.undo)
+ * t(kit.mascot.light, kit.mascot.dark)
  */
 // translateSignal() prefixes the component's scope alias ("kit."), so the
 // keys it receives are relative to the scope.
@@ -140,6 +143,12 @@ const ACCOUNT_LABELS: Record<string, string> = {
   savings: 'NAB Savings',
   hnry: 'Hnry',
 }
+
+/** The mascot gallery renders one panel per theme, scoped with data-theme. */
+const MASCOT_THEMES = [
+  { theme: 'light', labelKey: 'kit.mascot.light' },
+  { theme: 'dark', labelKey: 'kit.mascot.dark' },
+] as const
 
 const KIT_KEYS = {
   shared: 'kit.data.shared',
@@ -168,6 +177,7 @@ const KIT_KEYS = {
     EmptyStateComponent,
     IconButtonComponent,
     ListRowComponent,
+    MascotComponent,
     MonthPickerComponent,
     ProgressTrackComponent,
     RouterLink,
@@ -198,6 +208,11 @@ export default class KitPage {
   private readonly injector = inject(Injector)
 
   protected readonly swatches = SWATCHES
+  protected readonly mascotThemes = MASCOT_THEMES
+  protected readonly mascotPoses = MASCOT_POSES
+  protected readonly mascotSizes = Object.keys(MASCOT_SIZES) as MascotSize[]
+  /** Bumped to remount the animated mascot and replay its entrance. */
+  protected readonly mascotReplay = signal(0)
 
   private readonly themeLabels = translateSignal(THEME_KEYS)
   protected readonly themeOptions = computed<SegmentOption<ThemePreference>[]>(() => {

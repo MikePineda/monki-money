@@ -101,6 +101,7 @@ const KEYS = {
     } @else if (store.failed() && store.active().length === 0) {
       <app-empty-state
         icon="wifi-off"
+        mascot="sleeping"
         [title]="'categories.error.title' | transloco"
         [body]="'categories.error.body' | transloco"
       >

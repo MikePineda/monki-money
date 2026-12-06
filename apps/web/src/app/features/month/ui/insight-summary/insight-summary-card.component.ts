@@ -18,6 +18,7 @@ import type { IconName } from '../../../../shared/icons/icon-names'
 import { APP_LOCALE } from '../../../../shared/ui/app-locale.token'
 import { BottomSheetService } from '../../../../shared/ui/bottom-sheet/bottom-sheet.service'
 import { ButtonComponent } from '../../../../shared/ui/button/button.component'
+import { MascotComponent } from '../../../../shared/ui/mascot/mascot.component'
 import { CardComponent } from '../../../../shared/ui/card/card.component'
 import { IconButtonComponent } from '../../../../shared/ui/icon-button/icon-button.component'
 import { MarkdownLiteComponent } from '../../../../shared/ui/markdown-lite/markdown-lite.component'
@@ -79,6 +80,7 @@ const CLOCK_TICK_MS = 60_000
     CardComponent,
     IconButtonComponent,
     IconComponent,
+    MascotComponent,
     MarkdownLiteComponent,
     SkeletonComponent,
     TranslocoPipe,
@@ -117,7 +119,10 @@ const CLOCK_TICK_MS = 60_000
         }
         @case ('generating') {
           <div data-testid="month.summary.generating" role="status" class="flex flex-col gap-2">
-            <p class="text-caption text-ink-3">{{ 'insights.generating' | transloco }}</p>
+            <div class="flex items-center gap-3">
+              <app-mascot pose="searching" size="sm" />
+              <p class="text-caption text-ink-3">{{ 'insights.generating' | transloco }}</p>
+            </div>
             <app-skeleton width="80%" height="24px" />
             <app-skeleton height="16px" />
             <app-skeleton height="16px" />

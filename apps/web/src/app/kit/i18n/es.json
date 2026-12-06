@@ -28,6 +28,8 @@
     "feedback": "Avisos y banners",
     "progress": "Progreso",
     "empty": "Estado vacío y esqueleto",
+    "mascot": "Mascota",
+    "mascotHint": "Eme: cada pose en sm, md y lg, en claro y oscuro.",
     "tabBar": "Barra de pestañas"
   },
   "type": {
@@ -139,6 +141,13 @@
     "title": "Aún no hay movimientos en octubre.",
     "body": "Agrega el primero o importa el CSV de tu banco.",
     "action": "Agregar movimiento"
+  },
+  "mascot": {
+    "light": "Tema claro",
+    "dark": "Tema oscuro",
+    "replay": "Repetir entrada",
+    "emptyTitle": "Ningún movimiento coincide con «uber».",
+    "emptyBody": "Prueba con otra palabra o quita los filtros."
   },
   "tabs": {
     "label": "Principal (demo)",

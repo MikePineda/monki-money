@@ -14,6 +14,7 @@
     "lint:i18n": "transloco-keys-manager find --emit-error-on-extra-keys",
     "format": "prettier --write src \"*.json\"",
     "icons": "node scripts/build-icon-sprite.mjs",
+    "mascot": "node scripts/build-mascot-sprite.mjs",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit"
   },
   "dependencies": {
