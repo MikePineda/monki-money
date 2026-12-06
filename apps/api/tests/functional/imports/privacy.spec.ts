@@ -83,7 +83,15 @@ test.group('Imports: privacy', (group) => {
     const [row] = rowsStartingWith(detail.body().data.rows, 'ONLINE A1000000001')
     assert.include(row.transfer, { accountId: home.savings.id, legTransactionId: secretId })
 
-    const confirm = await client.post(`/api/v1/imports/${batchId}/confirm`).actingAs(home.owner)
+    // A row typed by hand proves nothing: the person confirms the pairing.
+    const confirm = await client
+      .post(`/api/v1/imports/${batchId}/confirm`)
+      .json({
+        decisions: [
+          { rowId: row.id, resolution: 'transfer_leg', transferAccountId: home.savings.id },
+        ],
+      })
+      .actingAs(home.owner)
     confirm.assertStatus(200)
 
     const reused = await Transaction.findOrFail(secretId)

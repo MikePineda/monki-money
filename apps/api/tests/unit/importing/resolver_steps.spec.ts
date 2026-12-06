@@ -76,6 +76,7 @@ const linkedTransfer = stagedRow({
   bankDate: '2026-07-31',
   date: '2026-07-31',
   details: 'ONLINE A1000000001 Linked Acc Trns SAMPLE HOUSEHO',
+  transferReference: 'A1000000001',
   descriptionNormalized: 'Linked Acc Trns SAMPLE HOUSEHO',
   nabCategory: 'Internal transfers',
   nabMerchant: null,
@@ -111,7 +112,13 @@ test.group('Importing / resolver', () => {
   })
 
   test('test_internal_transfer_with_a_known_other_leg_is_a_transfer_leg', async ({ assert }) => {
-    const leg = transferLeg({ accountId: SAVINGS, amountCents: 75000, date: '2026-08-01' })
+    // The savings bank row of the same transfer, already in the ledger: same reference.
+    const leg = transferLeg({
+      accountId: SAVINGS,
+      amountCents: 75000,
+      date: '2026-08-01',
+      bankRow: { reference: 'A1000000001', internalTransfer: true },
+    })
     const [resolved] = await resolve([linkedTransfer], context({ transferLegs: [leg] }))
     assert.equal(resolved.resolution, 'transfer_leg')
     assert.equal(resolved.transfer?.counterpartAccountId, SAVINGS)
@@ -340,10 +347,17 @@ test.group('Importing / resolver', () => {
     assert.equal(asked.transfer?.counterpartAccountId, SAVINGS, 'proposed, not decided')
     assert.isTrue(asked.needsReview)
     assert.include(asked.reasons, 'transfer_rule_unproven')
-    // The leg it names is there: the bank proves it, a transfer as before.
-    const leg = transferLeg({ accountId: SAVINGS, amountCents: -13750, date: '2026-10-20' })
+    // The leg it names is there, the bank's own internal transfer of that
+    // account: the bank proves it, a transfer as before.
+    const leg = transferLeg({
+      accountId: SAVINGS,
+      amountCents: -13750,
+      date: '2026-10-20',
+      bankRow: { reference: null, internalTransfer: true },
+    })
     const [proven] = await resolve([credit], ctx({ transferLegs: [leg] }))
     assert.equal(proven.resolution, 'transfer_leg')
+    assert.equal(proven.transfer?.oppositeLeg, leg)
     // A rule a person typed keeps filing it (case c).
     const [typed] = await resolve(
       [credit],
@@ -368,7 +382,7 @@ test.group('Importing / resolver', () => {
     assert.equal(claimed.resolution, 'auto_matched')
     assert.isFalse(claimed.needsReview)
     assert.notInclude(claimed.reasons, 'transfer_rule_unproven')
-    // The everyday side, already imported, files it (case a).
+    // The everyday side, already imported, files its debit (case a).
     const debit = { ...credit, accountId: EVERYDAY, amountCents: -13750 }
     const [everyday] = await resolve([debit], ctx())
     assert.equal(everyday.resolution, 'transfer_leg')
@@ -416,41 +430,83 @@ test.group('Importing / resolver', () => {
       ],
       ['linked holder', { linkedHolders: [holder] }],
     ]
+    const debit = { ...credit, amountCents: -7700 }
     for (const [door, overrides] of doors) {
-      // Never imported, though it has an opening balance date: asks.
-      const [first] = await resolve(
-        [credit],
-        context({ accounts, importedAccountIds: new Set([EVERYDAY]), ...overrides })
-      )
-      assert.equal(first.resolution, 'needs_confirmation', door)
-      assert.include(first.reasons, 'transfer_rule_unproven', door)
+      for (const row of [debit, credit]) {
+        const where = `${door} ${row.amountCents < 0 ? 'debit' : 'credit'}`
+        // Never imported, though it has an opening balance date: asks.
+        const [first] = await resolve(
+          [row],
+          context({ accounts, importedAccountIds: new Set([EVERYDAY]), ...overrides })
+        )
+        assert.equal(first.resolution, 'needs_confirmation', where)
+        assert.include(first.reasons, 'transfer_rule_unproven', where)
+        // Any kind other than everyday asks, imported or not.
+        for (const kind of ['savings', 'wallet', 'cash', 'other'] as const) {
+          const other = accounts.map((account) =>
+            account.id === NEW ? { ...account, kind } : account
+          )
+          const [asked] = await resolve(
+            [row],
+            context({
+              accounts: other,
+              importedAccountIds: new Set([EVERYDAY, NEW]),
+              ...overrides,
+            })
+          )
+          assert.equal(asked.resolution, 'needs_confirmation', `${where} ${kind}`)
+        }
+      }
       // The household's very first account: nothing can be filed elsewhere (case b).
-      const [alone] = await resolve(
-        [credit],
-        context({ accounts, importedAccountIds: new Set([NEW]), ...overrides })
-      )
+      const first = context({ accounts, importedAccountIds: new Set([NEW]), ...overrides })
+      const [alone] = await resolve([debit], first)
       assert.equal(alone.resolution, 'transfer_leg', door)
       // An everyday account already imported files as it always did (case a).
-      const [later] = await resolve(
-        [credit],
-        context({ accounts, importedAccountIds: new Set([EVERYDAY, NEW]), ...overrides })
-      )
-      assert.equal(later.resolution, 'transfer_leg', door)
-      // Any kind other than everyday asks, imported or not.
-      for (const kind of ['savings', 'wallet', 'cash', 'other'] as const) {
-        const other = accounts.map((account) =>
-          account.id === NEW ? { ...account, kind } : account
-        )
-        const [asked] = await resolve(
-          [credit],
-          context({
-            accounts: other,
-            importedAccountIds: new Set([EVERYDAY, NEW]),
-            ...overrides,
-          })
-        )
-        assert.equal(asked.resolution, 'needs_confirmation', `${door} ${kind}`)
+      const later = context({
+        accounts,
+        importedAccountIds: new Set([EVERYDAY, NEW]),
+        ...overrides,
+      })
+      const [filed] = await resolve([debit], later)
+      assert.equal(filed.resolution, 'transfer_leg', door)
+      // A credit from an account at the file's bank may be filed already: it asks in both.
+      for (const ctx of [first, later]) {
+        const [asked] = await resolve([credit], ctx)
+        assert.equal(asked.resolution, 'needs_confirmation', `${door} credit`)
+        assert.include(asked.reasons, 'transfer_rule_unproven', `${door} credit`)
+        assert.equal(asked.transfer?.counterpartAccountId, SAVINGS, `${door} credit`)
       }
+    }
+    // A credit from an account at another institution (a wallet) files as before.
+    const wallet = householdAccount({ id: HNRY, institution: 'Hnry', kind: 'wallet' })
+    const fromWallet = {
+      ...credit,
+      details: 'Hnry - INV-0042 Client Pty',
+      descriptionNormalized: 'Hnry - INV-0042 Client Pty',
+      merchantKey: 'hnry',
+      merchantFullKey: 'hnry inv client pty',
+      nabCategory: 'Transfers in',
+    }
+    const hnryRule = merchantRule({
+      id: 4,
+      matchType: 'regex',
+      pattern: '^Hnry\\b',
+      categoryId: null,
+      transferAccountId: HNRY,
+      createdBy: 'system',
+      origin: 'system',
+    })
+    for (const imported of [new Set([NEW]), new Set([EVERYDAY, NEW])]) {
+      const [alone] = await resolve(
+        [fromWallet],
+        context({
+          accounts: [...accounts, wallet],
+          rules: [hnryRule],
+          importedAccountIds: imported,
+        })
+      )
+      assert.equal(alone.resolution, 'transfer_leg', 'credit from the wallet')
+      assert.equal(alone.transfer?.counterpartAccountId, HNRY)
     }
   })
 
@@ -497,6 +553,91 @@ test.group('Importing / resolver', () => {
       context({ ...ctx, rules: [{ ...moved, retargetedFromAccountId: null }] })
     )
     assert.equal(alone.resolution, 'transfer_leg')
+  })
+
+  test('test_pairing_with_a_ledger_row_files_alone_only_with_proof', async ({ assert }) => {
+    // Saver X (5) shows a credit from holder MORROW AJ, whose transfers were
+    // confirmed to savings. A ledger row of the opposite amount sits nearby.
+    const X = 5
+    const accounts = [
+      householdAccount({ id: EVERYDAY, kind: 'transaction' }),
+      householdAccount({ id: SAVINGS }),
+      householdAccount({ id: HNRY, institution: 'Hnry', kind: 'wallet' }),
+      householdAccount({ id: X }),
+    ]
+    const credit = stagedRow({
+      accountId: X,
+      amountCents: 3377,
+      date: '2026-04-10',
+      bankDate: '2026-04-10',
+      details: 'ONLINE H0000000001 Linked Acc Trns MORROW AJ',
+      descriptionNormalized: 'Linked Acc Trns MORROW AJ',
+      merchantKey: 'linked acc trns',
+      merchantFullKey: 'linked acc trns morrow aj',
+      nabCategory: 'Internal transfers',
+      nabMerchant: null,
+      cardSuffix: null,
+      transferReference: 'H0000000001',
+    })
+    const ctx = (leg: ReturnType<typeof transferLeg>) =>
+      context({
+        accounts,
+        linkedHolders: [{ holderKey: 'linked acc trns morrow aj', accountId: SAVINGS }],
+        importedAccountIds: new Set([EVERYDAY]),
+        transferLegs: [leg],
+      })
+    const leg = (overrides: Parameters<typeof transferLeg>[0]) =>
+      transferLeg({ amountCents: -3377, date: '2026-04-11', transactionId: 77, ...overrides })
+
+    const asks: Array<[string, ReturnType<typeof transferLeg>]> = [
+      ['an expense typed in the wallet', leg({ accountId: HNRY })],
+      ['a row typed by hand in savings', leg({ accountId: SAVINGS })],
+      [
+        "another account's internal transfer",
+        leg({ accountId: EVERYDAY, bankRow: { reference: null, internalTransfer: true } }),
+      ],
+      [
+        'a bank row that is not a transfer',
+        leg({ accountId: SAVINGS, bankRow: { reference: null, internalTransfer: false } }),
+      ],
+      [
+        'another reference',
+        leg({ accountId: SAVINGS, bankRow: { reference: 'H0000000999', internalTransfer: true } }),
+      ],
+    ]
+    for (const [label, ledgerLeg] of asks) {
+      const [asked] = await resolve([credit], ctx(ledgerLeg))
+      assert.equal(asked.resolution, 'needs_confirmation', label)
+      assert.isTrue(asked.needsReview, label)
+      assert.include(asked.reasons, 'transfer_rule_unproven', label)
+      // The pairing stays proposed: only a person's pick of that account takes the row.
+      assert.equal(asked.transfer?.oppositeLeg, ledgerLeg, label)
+    }
+
+    const files: Array<[string, ReturnType<typeof transferLeg>]> = [
+      [
+        'the same reference, wherever it sits',
+        leg({
+          accountId: EVERYDAY,
+          bankRow: { reference: 'H0000000001', internalTransfer: false },
+        }),
+      ],
+      [
+        "the holder's account's own internal transfer",
+        leg({ accountId: SAVINGS, bankRow: { reference: null, internalTransfer: true } }),
+      ],
+    ]
+    for (const [label, ledgerLeg] of files) {
+      const [alone] = await resolve([credit], ctx(ledgerLeg))
+      assert.equal(alone.resolution, 'transfer_leg', label)
+      assert.notInclude(alone.reasons, 'transfer_rule_unproven', label)
+    }
+    // A row of the same upload in another account is two bank rows of one file.
+    const [staged] = await resolve(
+      [credit],
+      ctx(leg({ accountId: EVERYDAY, transactionId: null, externalHash: 'h1' }))
+    )
+    assert.equal(staged.resolution, 'transfer_leg')
   })
 
   test('test_rule_payer_overrides_the_card_payer', async ({ assert }) => {

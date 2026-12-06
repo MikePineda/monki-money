@@ -314,11 +314,20 @@ async function production(client: ApiClient, assert: any) {
   const { rows } = await showRows(client, home.owner, batch.id)
   const typed = rows.filter((row) => row.description.startsWith(FREE_MEMO_PREFIX))
   assert.lengthOf(typed, 6)
+  // Money back from savings: a credit from an account at the bank only
+  // proposes it, even on the household's first upload; the person confirms.
+  const fromSavings = rows.filter(
+    (row) =>
+      row.resolution === 'needs_confirmation' &&
+      row.amountCents > 0 &&
+      row.transfer?.accountId === home.savings.id
+  )
+  assert.lengthOf(fromSavings, 1)
   const done = await confirm(
     client,
     home.owner,
     batch.id,
-    typed.map((row) => ({
+    [...typed, ...fromSavings].map((row) => ({
       rowId: row.id,
       resolution: 'transfer_leg',
       transferAccountId: home.savings.id,
@@ -354,13 +363,28 @@ async function ledgerSum(accountId: number) {
   return rows.reduce((total, row) => total + row.amountCents, 0)
 }
 
-/** Re-export of the everyday account, staged and confirmed as proposed. */
+/**
+ * Re-export of the everyday account, staged and confirmed as proposed. A
+ * pairing with a savings row no reference proves (a savings export that
+ * writes no `ONLINE` reference and no category) is proposed: a person
+ * confirms it.
+ */
 async function catchUpEveryday(client: ApiClient, assert: any, home: Production) {
   const upload = await uploadCsv(client, home.owner, EVERYDAY.export(RE_EXPORT.from, RE_EXPORT.to))
   upload.assertStatus(201)
   const batch = upload.body().data[0]
   const { rows } = await showRows(client, home.owner, batch.id)
-  const done = await confirm(client, home.owner, batch.id, acceptMatches(rows))
+  const paired = rows.filter(
+    (row) => row.resolution === 'needs_confirmation' && row.transfer?.legTransactionId
+  )
+  const done = await confirm(client, home.owner, batch.id, [
+    ...acceptMatches(rows),
+    ...paired.map((row) => ({
+      rowId: row.id,
+      resolution: 'transfer_leg',
+      transferAccountId: row.transfer.accountId,
+    })),
+  ])
   done.assertStatus(200)
   assert.isTrue(done.body().data.reconciliation.balanced, 'the re-export reconciles')
   return { batch, rows }

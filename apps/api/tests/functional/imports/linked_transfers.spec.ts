@@ -751,10 +751,22 @@ test.group('Imports: transfers to linked accounts', (group) => {
       createdByUserId: home.owner.id,
     }).create()
 
-    const { row } = await stage(client, home.owner, laterExport())
+    const { batch, row } = await stage(client, home.owner, laterExport())
 
+    // A row typed by hand is no bank proof: proposed, a person confirms it.
     const bali = row('ONLINE A2000000011 Bali trip')
-    assert.include(bali, { resolution: 'transfer_leg', needsReview: false })
+    assert.include(bali, { resolution: 'needs_confirmation', needsReview: true })
+    assert.include(bali.reasons, 'transfer_rule_unproven')
     assert.include(bali.transfer, { accountId: holiday.id, legTransactionId: deposit.id })
+    const confirmed = await client
+      .post(`/api/v1/imports/${batch.id}/confirm`)
+      .json({
+        decisions: [{ rowId: bali.id, resolution: 'transfer_leg', transferAccountId: holiday.id }],
+      })
+      .actingAs(home.owner)
+    confirmed.assertStatus(200)
+    await deposit.refresh()
+    assert.equal(deposit.kind, 'transfer', 'the typed deposit is the other leg')
+    assert.isNotNull(deposit.transferId)
   })
 })

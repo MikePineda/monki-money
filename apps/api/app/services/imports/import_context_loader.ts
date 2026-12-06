@@ -9,6 +9,9 @@ import { addDays } from '#domain/importing/iso_days'
 import { canonicalInstitution } from '#domain/importing/institutions'
 import type { PayerContext } from '#domain/importing/paid_by'
 import { TRANSFER_LEG_WINDOW_DAYS } from '#domain/importing/transfer_detector'
+import { bankTransferSignal } from '#domain/importing/linked_accounts'
+import { decodeHtmlEntities } from '#importers/html_entities'
+import { internalTransferReference } from '#importers/nab/transfer_reference'
 import { DAYS_AFTER_POSTING, DAYS_BEFORE_PURCHASE } from '#domain/importing/matcher'
 import CandidatesRepository, { type MatchCandidate } from '#repositories/candidates_repository'
 import LinkedHolders from '#services/imports/linked_holders'
@@ -244,7 +247,9 @@ export default class ImportContextLoader {
    * of a transfer: standalone expenses/income (a row already linked to a
    * transfer has its other leg). Another member's private row is never
    * offered: turning it into a leg would expose and rewrite it. Neither is a
-   * payslip's row: its amount belongs to the payslip.
+   * payslip's row: its amount belongs to the payslip. Each carries what its
+   * own account's bank row says (`bankRow`), the proof `TransferProofStep`
+   * reads before a row pairs with it.
    */
   protected async ledgerLegs(
     household: HouseholdRef,
@@ -266,13 +271,52 @@ export default class ImportContextLoader {
       .select('id', 'account_id', 'amount_cents', 'date')
       .orderBy('date')
       .orderBy('id')
+    const bankRows = await this.ownBankRows(
+      household,
+      rows.map((row) => row.id)
+    )
     return rows.map((row) => ({
       accountId: row.accountId,
       amountCents: row.amountCents,
       date: row.date,
       transactionId: row.id,
       externalHash: null,
+      bankRow: bankRows.get(row.id) ?? null,
     }))
+  }
+
+  /**
+   * The bank row each ledger row came from in its own account (a row the
+   * bank still shows as pending loses to its posted copy): its reference
+   * and whether the bank called it an internal transfer.
+   */
+  protected async ownBankRows(
+    household: HouseholdRef,
+    transactionIds: readonly number[]
+  ): Promise<Map<number, { reference: string | null; internalTransfer: boolean }>> {
+    const found = new Map<number, { reference: string | null; internalTransfer: boolean }>()
+    for (let offset = 0; offset < transactionIds.length; offset += 1000) {
+      const rows = await ImportRow.query()
+        .withScopes((scopes) => scopes.forHousehold(household))
+        .join('transactions', (join) =>
+          join
+            .on('transactions.id', '=', 'import_rows.transaction_id')
+            .andOn('transactions.account_id', '=', 'import_rows.account_id')
+        )
+        .whereIn('import_rows.transaction_id', transactionIds.slice(offset, offset + 1000))
+        .whereNot('import_rows.resolution', 'superseded')
+        .orderBy('import_rows.is_pending', 'desc')
+        .orderBy('import_rows.id')
+        .select('import_rows.*')
+      for (const row of rows) {
+        const details = decodeHtmlEntities(row.descriptionRaw)
+        found.set(row.transactionId!, {
+          reference: internalTransferReference(details),
+          internalTransfer: bankTransferSignal({ details, nabCategory: row.nabCategory }) !== null,
+        })
+      }
+    }
+    return found
   }
 }
 

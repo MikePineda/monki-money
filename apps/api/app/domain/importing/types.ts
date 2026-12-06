@@ -190,6 +190,14 @@ export interface TransferLeg {
   transactionId: number | null
   /** Staged row of another batch of the same upload, when the leg is being imported too. */
   externalHash: string | null
+  /**
+   * A ledger leg's own bank row, when its account's bank showed it (null or
+   * absent: typed by hand, a receipt, a leg created by another import): the
+   * reference it carries and whether the bank called it an internal
+   * transfer. `TransferProofStep` reads it to decide whether pairing with
+   * the leg is proven.
+   */
+  bankRow?: { reference: string | null; internalTransfer: boolean } | null
 }
 
 /** A household account as transfer detection sees it (the importing one included). */

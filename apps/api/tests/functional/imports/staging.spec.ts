@@ -406,10 +406,19 @@ test.group('Imports: staging', (group) => {
     const batch = upload.body().data[0]
     const detail = await client.get(`/api/v1/imports/${batch.id}`).actingAs(home.owner)
     const [row] = rowsStartingWith(detail.body().data.rows, 'ONLINE A1000000001')
-    assert.equal(row.resolution, 'transfer_leg')
+    // A row typed by hand proves nothing: the pairing is proposed, a person confirms it.
+    assert.equal(row.resolution, 'needs_confirmation')
+    assert.include(row.reasons, 'transfer_rule_unproven')
     assert.include(row.transfer, { accountId: home.savings.id, legTransactionId: savingsLeg.id })
 
-    const confirm = await client.post(`/api/v1/imports/${batch.id}/confirm`).actingAs(home.owner)
+    const confirm = await client
+      .post(`/api/v1/imports/${batch.id}/confirm`)
+      .json({
+        decisions: [
+          { rowId: row.id, resolution: 'transfer_leg', transferAccountId: home.savings.id },
+        ],
+      })
+      .actingAs(home.owner)
 
     confirm.assertStatus(200)
     await savingsLeg.refresh()

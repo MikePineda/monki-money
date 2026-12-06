@@ -702,7 +702,7 @@ export default class ImportConfirmer {
     const decisions: Array<LearningDecision & { explicit: boolean }> = []
     const holders: LinkedHolderAccount[] = []
     const hits: number[] = []
-    const confirmedRules: number[] = []
+    const answers: Array<{ ruleId: number; accountId: number }> = []
     const detailsOf = (row: ImportRow) => ({
       details: decodeHtmlEntities(row.descriptionRaw),
       nabCategory: row.nabCategory,
@@ -716,8 +716,10 @@ export default class ImportConfirmer {
     for (const { row, effective, action } of applied) {
       const ruleId = action === 'transfer' ? row.transferRuleId : row.suggestionRuleId
       if (ruleId !== null) hits.push(ruleId)
-      // A person settled a row the rule proposed: a rule a claim moved files alone again.
-      if (row.transferRuleId !== null && effective.decided) confirmedRules.push(row.transferRuleId)
+      // A person filed a row the rule proposed under an account: the answer to a claim's move.
+      if (row.transferRuleId !== null && effective.decided && action === 'transfer') {
+        answers.push({ ruleId: row.transferRuleId, accountId: effective.transferAccountId! })
+      }
       if (action !== 'create' && action !== 'transfer') continue
       if (!effective.decided && row.suggestionNeedsReview && action === 'create') continue
       if (action === 'transfer' && isGuessedTransfer(row, effective)) continue
@@ -751,15 +753,58 @@ export default class ImportConfirmer {
     }
 
     decisions.sort((a, b) => Number(a.explicit) - Number(b.explicit))
+    const moved = await this.movedRules(household, answers, trx)
     await this.learner.learnFromImport(household, actor, decisions, trx)
     await this.holders.remember(household, holders, trx)
     await this.learner.recordHits(hits, trx)
-    if (confirmedRules.length > 0) {
+    await this.settleMovedRules(moved, answers, trx)
+  }
+
+  /** The rules a claim moved (`retargeted_from_account_id`) among those `answers` name, as they were. */
+  protected async movedRules(
+    household: Household,
+    answers: ReadonlyArray<{ ruleId: number }>,
+    trx: TransactionClientContract
+  ) {
+    if (answers.length === 0) return []
+    return MerchantRule.query({ client: trx })
+      .where('household_id', household.id)
+      .whereIn(
+        'id',
+        answers.map((answer) => answer.ruleId)
+      )
+      .whereNotNull('retargeted_from_account_id')
+      .whereNotNull('transfer_account_id')
+  }
+
+  /**
+   * A rule a claim moved stops asking only when a person files one of its
+   * rows under one of the two accounts it offered: the new one keeps the
+   * move, the old one undoes it. Ignoring the row, filing it as spending,
+   * a third account, a bulk accept (it never sets an account on these rows)
+   * or a duplicate answer nothing, and the rule keeps asking. The last
+   * answer of the batch wins.
+   */
+  protected async settleMovedRules(
+    moved: readonly MerchantRule[],
+    answers: ReadonlyArray<{ ruleId: number; accountId: number }>,
+    trx: TransactionClientContract
+  ) {
+    for (const rule of moved) {
+      const answer = answers.findLast(
+        ({ ruleId, accountId }) =>
+          ruleId === rule.id &&
+          (accountId === rule.transferAccountId || accountId === rule.retargetedFromAccountId)
+      )
+      if (!answer) continue
       await MerchantRule.query({ client: trx })
-        .where('household_id', household.id)
-        .whereIn('id', confirmedRules)
-        .whereNotNull('retargeted_from_account_id')
-        .update({ retargeted_from_account_id: null, updated_at: new Date() })
+        .where('household_id', rule.householdId)
+        .where('id', rule.id)
+        .update({
+          transfer_account_id: answer.accountId,
+          retargeted_from_account_id: null,
+          updated_at: new Date(),
+        })
     }
   }
 

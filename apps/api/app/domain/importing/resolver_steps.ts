@@ -5,7 +5,12 @@ import {
   suggestionInputFor,
 } from '#domain/importing/suggesters/category_suggester'
 import { detectTransfer } from '#domain/importing/transfer_detector'
-import { knownLinkedHolderKeys } from '#domain/importing/linked_accounts'
+import {
+  holderCounterparts,
+  knownLinkedHolderKeys,
+  linkedHolderKey,
+  sameInstitution,
+} from '#domain/importing/linked_accounts'
 import type {
   MatchResult,
   MerchantRule,
@@ -232,18 +237,36 @@ export class SuggestCategoryStep implements ResolverStep {
 
 /**
  * The transfer proof invariant, the last word on every row (after every
- * step has spoken, so no detection signal can bypass it): a row that would
- * CREATE a transfer (`transfer_leg` with no existing leg claimed: no
- * opposite leg, no match) files without a person only when
+ * step has spoken, so no detection signal can bypass it). It covers the
+ * two ways a `transfer_leg` row moves money between accounts on confirm:
  *
- * - (a) the row's account is an everyday one (`transaction`) already
- *   imported (a confirmed import batch), where the bank's defaults and
- *   learned rules were written, and the rule that names the other account,
- *   if any, was not moved by a claim since a person last confirmed it
- *   (`retargetedFromAccountId`);
- * - (b) the household has no confirmed import batch on any other account:
- *   nothing can have been filed elsewhere yet (its very first account);
- * - (c) a rule a person typed (`origin = 'user'`) decides it.
+ * 1. It PAIRS with a row already in the ledger (`oppositeLeg` with a
+ *    `transactionId`): confirming turns that row into the other leg. That
+ *    is a claim, filed without a person only when the reference proves it
+ *    (both bank rows carry the same one), or when the ledger row is the
+ *    bank's own internal transfer of the account the rule or the linked
+ *    holder names, still waiting for its other side, and no reference
+ *    disproves it. Any other pairing (a hand-typed expense, a row in
+ *    another account, an income) asks: the ledger row stays as it is
+ *    unless a person picks its account.
+ * 2. It CREATES a transfer (no existing leg claimed: no opposite leg, no
+ *    match). It files without a person only when
+ *    - (a) the row's account is an everyday one (`transaction`) already
+ *      imported (a confirmed import batch), where the bank's defaults and
+ *      learned rules were written, or
+ *    - (b) the household has no confirmed import batch on any other
+ *      account: nothing can have been filed elsewhere yet (its very first
+ *      account),
+ *    and the row is a DEBIT or its other account is not at the file's
+ *    bank (a wallet, cash, another bank: no reference can prove those). A
+ *    credit from an account at the same bank is the one an earlier import
+ *    may have filed already: it asks. In both cases the rule that names the
+ *    other account, if any, was not moved by a claim since a person last
+ *    chose its account (`retargetedFromAccountId`);
+ *    - (c) or a rule a person typed (`origin = 'user'`) decides it.
+ *
+ * A pairing with another row of the same upload (`externalHash`) is two
+ * bank rows of one file, each shown in its own batch: unchanged.
  *
  * Any other such row is `needs_confirmation` with `transfer_rule_unproven`,
  * whatever detected it (learned or system rule, linked holder, the bank's
@@ -254,13 +277,25 @@ export class SuggestCategoryStep implements ResolverStep {
  */
 export class TransferProofStep implements ResolverStep {
   run(rows: readonly ResolvedRow[], context: ResolverContext): ResolvedRow[] {
+    const holderKeys = knownLinkedHolderKeys(
+      context.rules,
+      context.linkedHolders ?? [],
+      rows.map((resolved) => resolved.row)
+    )
     return rows.map((resolved) => {
-      if (!createsTransfer(resolved)) return resolved
+      if (!isTransferProposal(resolved)) return resolved
       const transfer = resolved.transfer!
       const rule =
         transfer.signal === 'rule'
           ? (context.rules.find((candidate) => candidate.id === transfer.ruleId) ?? null)
           : null
+      const leg = transfer.oppositeLeg
+      if (leg !== null && leg.transactionId === null) return resolved
+      if (leg !== null) {
+        return pairingProven(resolved.row, leg, rule, context, holderKeys)
+          ? resolved
+          : asked(resolved, transfer)
+      }
       const movedFrom = rule?.retargetedFromAccountId ?? null
       if (movedFrom !== null && rule?.createdBy !== 'user') {
         return asked(resolved, {
@@ -270,24 +305,66 @@ export class TransferProofStep implements ResolverStep {
             .sort((a, b) => a - b),
         })
       }
-      return filesAlone(resolved.row, rule, context) ? resolved : asked(resolved, transfer)
+      return filesAlone(resolved.row, transfer, rule, context)
+        ? resolved
+        : asked(resolved, transfer)
     })
   }
 }
 
-/** `transfer_leg` that claims no existing leg: confirming it creates a transfer. */
-function createsTransfer(resolved: ResolvedRow): boolean {
+/** `transfer_leg` that claims no match: confirming creates a transfer or pairs with its leg. */
+function isTransferProposal(resolved: ResolvedRow): boolean {
   return (
     resolved.resolution === 'transfer_leg' &&
     resolved.transfer !== null &&
-    resolved.transfer.oppositeLeg === null &&
     resolved.matchTransactionId === null
   )
 }
 
+/**
+ * Case 1 of `TransferProofStep`: the ledger row `leg` is this row's other
+ * side. The same reference on both bank rows proves it, a different one
+ * disproves it; without both references, only the bank's own internal
+ * transfer row in the account the rule or the linked holder names counts.
+ */
+function pairingProven(
+  row: StagedRow,
+  leg: TransferLeg,
+  rule: MerchantRule | null,
+  context: ResolverContext,
+  holderKeys: ReadonlySet<string>
+): boolean {
+  const own = row.transferReference ?? null
+  const theirs = leg.bankRow?.reference ?? null
+  if (own !== null && theirs !== null) return own === theirs
+  if (!leg.bankRow?.internalTransfer) return false
+  return namedAccounts(row, rule, context, holderKeys).includes(leg.accountId)
+}
+
+/** The accounts the row's rule (when it decides) or its linked holder name. */
+function namedAccounts(
+  row: StagedRow,
+  rule: MerchantRule | null,
+  context: ResolverContext,
+  holderKeys: ReadonlySet<string>
+): number[] {
+  if (rule?.transferAccountId !== null && rule?.transferAccountId !== undefined) {
+    return [rule.transferAccountId]
+  }
+  const holderKey = linkedHolderKey(row, holderKeys)
+  return holderKey === null ? [] : holderCounterparts(holderKey, row.accountId, context).accountIds
+}
+
 /** Cases (a), (b) and (c) of `TransferProofStep`. */
-function filesAlone(row: StagedRow, rule: MerchantRule | null, context: ResolverContext): boolean {
+function filesAlone(
+  row: StagedRow,
+  transfer: TransferDetection,
+  rule: MerchantRule | null,
+  context: ResolverContext
+): boolean {
   if (rule?.createdBy === 'user') return true
+  const sameBank = sameInstitution(context.accounts, row.accountId, transfer.counterpartAccountId!)
+  if (row.amountCents > 0 && sameBank) return false
   const importedElsewhere = [...context.importedAccountIds].some((id) => id !== row.accountId)
   if (!importedElsewhere) return true
   const own = context.accounts.find((account) => account.id === row.accountId)
