@@ -685,6 +685,37 @@ test.group(
       )
     })
 
+    test('test_a_wrong_pick_at_confirm_keeps_its_own_error', async ({ client, assert }) => {
+      const home = await production(client, assert)
+      const s2 = await newSavingsAccount(client, home.owner, 'Bills saver')
+      const [parked] = await parkedLeg(home, SEPT_HOLIDAY)
+      const { batch, rows } = await stageLines(client, home, s2, [
+        savingsLine('s2', SEPT_HOLIDAY.date, 9_331, 'INTERNET TRANSFER Holiday', 9_331),
+      ])
+      const [row] = rows
+      const everydayRow = await Transaction.query()
+        .where('account_id', home.everyday.id)
+        .where('kind', 'expense')
+        .firstOrFail()
+      const otherAmount = (await parkedLeg(home, TRANSFERS[0]))[0]
+      assert.notEqual(otherAmount.amountCents, 9_331)
+
+      for (const [pick, rule] of [
+        [everydayRow.id, 'sameAccount'],
+        [otherAmount.id, 'amountMismatch'],
+      ] as const) {
+        const refused = await confirm(client, home.owner, batch.id, [
+          { rowId: row.id, resolution: 'auto_matched', matchTransactionId: pick },
+        ])
+
+        refused.assertStatus(422)
+        assert.notEqual(refused.body().code, 'E_IMPORT_MATCH_UNAVAILABLE', rule)
+        refused.assertBodyContains({ errors: [{ field: 'matchTransactionId', rule }] })
+      }
+      await parked.refresh()
+      assert.equal(parked.accountId, home.savings.id, 'nothing applied')
+    })
+
     test('test_private_inactive_other_bank_and_payslip_legs_are_never_offered', async ({
       client,
       assert,

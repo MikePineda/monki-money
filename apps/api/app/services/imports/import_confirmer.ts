@@ -139,7 +139,7 @@ export default class ImportConfirmer {
 
       for (const decision of input.decisions ?? []) {
         const row = await this.decisions.rowOf(batch, decision.rowId, trx)
-        await namingTheRow(row, () =>
+        await this.namingTheRow(row, trx, () =>
           this.decisions.apply(household, actor, batch, row, decision, trx)
         )
       }
@@ -172,7 +172,7 @@ export default class ImportConfirmer {
       const tally: Tally = { created: 0, matched: 0, ignored: 0, transfers: 0 }
       const retargets: Retarget[] = []
       for (const entry of selected) {
-        await namingTheRow(entry.row, async () => {
+        await this.namingTheRow(entry.row, trx, async () => {
           if (entry.row.decidedAt !== null) {
             await this.decisions.validate(household, entry.row, trx)
           }
@@ -745,6 +745,69 @@ export default class ImportConfirmer {
     await this.learner.recordHits(hits, trx)
   }
 
+  /**
+   * Runs a step of the confirm for `row`. A match that is no longer there
+   * to take answers `E_IMPORT_MATCH_UNAVAILABLE` naming the row, instead of
+   * a bare field error for the whole batch: a deleted transaction
+   * (`database.exists`), or a leg another import already took (now in
+   * another account, linked to that account's bank row). A person's pick
+   * of the wrong account or amount keeps its own field error. The
+   * transaction rolls everything back.
+   */
+  protected async namingTheRow<Result>(
+    row: ImportRow,
+    trx: TransactionClientContract,
+    step: () => Promise<Result>
+  ) {
+    try {
+      return await step()
+    } catch (error) {
+      if (
+        error instanceof FieldError &&
+        error.field === 'matchTransactionId' &&
+        (error.rule === 'database.exists' ||
+          (TAKEN_MATCH_RULES.has(error.rule) && (await this.takenByAnotherImport(row, trx))))
+      ) {
+        throw new ImportMatchUnavailable({
+          rowId: row.id,
+          row: row.rowIndex + 1,
+          date: row.date,
+          amountCents: row.amountCents,
+        })
+      }
+      throw error
+    }
+  }
+
+  /**
+   * The row's match is the leg staging proposed (or a person picked before
+   * this confirm), and that leg now sits in another account linked to that
+   * account's bank row (another import): claimed there, no longer here. A
+   * new pick at confirm is the person's own, never "taken".
+   */
+  protected async takenByAnotherImport(row: ImportRow, trx: TransactionClientContract) {
+    const matchId = effectiveRow(row).matchTransactionId
+    const saved = (row.$original.decision as ImportRow['decision'])?.matchTransactionId
+    if (matchId === null || (matchId !== row.matchTransactionId && matchId !== saved)) return false
+    const taken = await Transaction.query({ client: trx })
+      .where('transactions.household_id', row.householdId)
+      .where('transactions.id', matchId)
+      .where('transactions.kind', 'transfer')
+      .whereNot('transactions.account_id', row.accountId)
+      .whereExists((bankRow) => {
+        bankRow
+          .from('import_rows')
+          .where('import_rows.household_id', row.householdId)
+          .whereColumn('import_rows.transaction_id', 'transactions.id')
+          .whereColumn('import_rows.account_id', 'transactions.account_id')
+          .whereNot('import_rows.import_batch_id', row.importBatchId)
+          .whereNot('import_rows.resolution', 'superseded')
+      })
+      .select('transactions.id')
+      .first()
+    return taken !== null
+  }
+
   /** Linked holder keys the household knows, plus those NAB's own memo names in `rows`. */
   protected async knownHolderKeys(
     household: Household,
@@ -799,31 +862,5 @@ function payeeOf(row: ImportRow, effective: EffectiveRow) {
   return payee.trim().slice(0, 120) || null
 }
 
-/** How a match that was there when the row was decided reads once it is gone. */
-const GONE_MATCH_RULES = new Set(['database.exists', 'sameAccount', 'amountMismatch'])
-
-/**
- * Runs a step of the confirm for `row`. A match that is no longer there to
- * take (the leg another import moved, an edited or deleted transaction)
- * answers `E_IMPORT_MATCH_UNAVAILABLE` naming the row, instead of a bare
- * field error for the whole batch; the transaction rolls everything back.
- */
-async function namingTheRow<Result>(row: ImportRow, step: () => Promise<Result>) {
-  try {
-    return await step()
-  } catch (error) {
-    if (
-      error instanceof FieldError &&
-      error.field === 'matchTransactionId' &&
-      GONE_MATCH_RULES.has(error.rule)
-    ) {
-      throw new ImportMatchUnavailable({
-        rowId: row.id,
-        row: row.rowIndex + 1,
-        date: row.date,
-        amountCents: row.amountCents,
-      })
-    }
-    throw error
-  }
-}
+/** Refusals of a pick that may mean another import took the leg (`takenByAnotherImport`). */
+const TAKEN_MATCH_RULES = new Set(['sameAccount', 'amountMismatch'])
