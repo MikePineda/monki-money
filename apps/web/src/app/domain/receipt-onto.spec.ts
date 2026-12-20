@@ -35,8 +35,9 @@ describe('receipt onto a transaction', () => {
     expect(receiptTargetProblem({ ...ROW, isSplit: true })).toBe('split')
   })
 
-  it('test_a_pending_bank_hold_cannot_take_a_receipt_until_it_is_posted', () => {
-    expect(receiptTargetProblem({ ...ROW, status: 'pending' })).toBe('pending')
+  it('test_a_pending_bank_hold_can_take_a_receipt', () => {
+    // Its posted copy with the same amount upgrades it and keeps the lines.
+    expect(receiptTargetProblem({ ...ROW, status: 'pending' })).toBeNull()
   })
 
   it('test_a_receipt_in_another_currency_than_the_row_is_never_applied', () => {

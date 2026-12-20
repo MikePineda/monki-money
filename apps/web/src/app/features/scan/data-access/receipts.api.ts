@@ -33,6 +33,13 @@ export interface ReceiptTransactionInput {
   source: 'receipt'
 }
 
+/** `GET /receipts/matches`: the rows offered, and how far the bank data reaches. */
+export interface ReceiptMatches {
+  rows: Transaction[]
+  /** The latest bank date the reader may see (YYYY-MM-DD), null before any import. */
+  bankThrough: string | null
+}
+
 export interface PutOptions {
   onProgress?: (fraction: number | null) => void
   signal?: AbortSignal
@@ -81,18 +88,19 @@ export class ReceiptsApi {
   }
 
   /**
-   * Expenses already in the ledger this receipt probably belongs to
-   * (closest date first), in its currency when it was read (null = any).
+   * Expenses already in the ledger this receipt probably belongs to (the
+   * exact total first, then up to 3% above it), in its currency when it was
+   * read (null = any), and how far the bank data reaches.
    */
   async matches(
     totalCents: number,
     date: string,
     currencyCode: string | null,
     signal?: AbortSignal
-  ): Promise<Transaction[]> {
+  ): Promise<ReceiptMatches> {
     const query = currencyCode ? { totalCents, date, currencyCode } : { totalCents, date }
-    const { data } = await (await this.api()).request('receipts.matches', { query, signal })
-    return data
+    const { data, meta } = await (await this.api()).request('receipts.matches', { query, signal })
+    return { rows: data, bankThrough: meta.bankThrough }
   }
 
   /** Applies the receipt's breakdown to an existing transaction (one `PATCH`). */

@@ -59,7 +59,7 @@ export function receiptsApiMock(receipt: ReceiptDraft = aReceipt()): ReceiptsApi
       aTransaction({ id: 501, date: body.date, amountCents: -body.amountCents })
     ),
     transaction: vi.fn(async (id: number) => aTransaction({ id })),
-    matches: vi.fn(async () => []),
+    matches: vi.fn(async () => ({ rows: [], bankThrough: null })),
     apply: vi.fn(async (id: number, body: { splits?: unknown[]; categoryId?: number }) =>
       aTransaction({ id, isSplit: body.splits !== undefined, categoryId: body.categoryId ?? null })
     ),

@@ -22,8 +22,7 @@ import { MAX_SPLIT_LINES } from './split'
 export const OTHER_LINE_ID = 0
 
 /** Why a transaction cannot take a receipt's breakdown. */
-export type ReceiptTargetProblem =
-  'private' | 'transfer' | 'payslip' | 'notExpense' | 'split' | 'pending'
+export type ReceiptTargetProblem = 'private' | 'transfer' | 'payslip' | 'notExpense' | 'split'
 
 /** The fields of a ledger row the rule reads. */
 export interface ReceiptTarget {
@@ -41,10 +40,10 @@ export interface ReceiptTarget {
 
 /**
  * Null when the row can take a receipt: an expense of the household that
- * is not the partner's private row, a transfer leg, a payslip line,
+ * is not the partner's private row, a transfer leg, a payslip line or
  * already split (the API refuses these; a split row is changed in the
- * split editor) or a pending bank hold (its posted copy can come with
- * another amount and replace it: the receipt waits until it is posted).
+ * split editor). A pending bank hold can take one: its posted copy with the
+ * same amount upgrades it and keeps the lines.
  */
 export function receiptTargetProblem(row: ReceiptTarget): ReceiptTargetProblem | null {
   if (row.isMasked) {
@@ -62,7 +61,7 @@ export function receiptTargetProblem(row: ReceiptTarget): ReceiptTargetProblem |
   if (row.isSplit) {
     return 'split'
   }
-  return row.status === 'pending' ? 'pending' : null
+  return null
 }
 
 /**

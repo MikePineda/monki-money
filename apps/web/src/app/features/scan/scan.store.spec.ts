@@ -7,6 +7,7 @@ import { WINDOW } from '../../core/platform/window.token'
 import type { OptimizedImage } from '../../domain/image-optimizer'
 import type { ReceiptDraft } from '../../domain/receipt-draft'
 import { HOUSEHOLD_TIME_ZONE } from '../../core/platform/time-zone.token'
+import type { Transaction } from '../../core/api/api-types'
 import { aTransaction } from '../../../testing/ledger-fixtures'
 import { ReceiptsApi, type PresignedUpload, type PutOptions } from './data-access/receipts.api'
 import { ScanStore, type ScanStep } from './scan.store'
@@ -30,6 +31,11 @@ const RECEIPT: ReceiptDraft = {
   items: [{ description: 'Bananas 1kg', amountCents: 2345, quantity: 1 }],
   confidence: 0.9,
   key: 'receipts/1/first.webp',
+}
+
+/** `GET /receipts/matches` as the API answers it. */
+function found(rows: Transaction[], bankThrough: string | null = '2026-09-20') {
+  return { rows, bankThrough }
 }
 
 function photo(type = 'image/jpeg', size = 3_000_000, name = 'IMG_0001.jpg'): File {
@@ -79,7 +85,7 @@ describe('ScanStore', () => {
       presign: vi.fn(async () => presigned(`receipts/1/key-${++keys}.webp`)),
       put: vi.fn(async (): Promise<UploadResponse> => ({ status: 200, body: null })),
       scan: vi.fn(async (key: string) => ({ ...RECEIPT, key })),
-      matches: vi.fn(async () => []),
+      matches: vi.fn(async () => found([])),
       transaction: vi.fn(async (id: number) => aTransaction({ id })),
     }
     optimizer = { optimize: vi.fn(async () => optimized) }
@@ -420,7 +426,7 @@ describe('ScanStore', () => {
     it('test_scan_offers_the_bank_row_instead_of_a_new_transaction', async () => {
       const store = setup()
       const bank = aTransaction({ id: 77, amountCents: -2345, source: 'import' })
-      api.matches.mockResolvedValueOnce([bank])
+      api.matches.mockResolvedValueOnce(found([bank]))
 
       await store.pick(photo())
 
@@ -438,7 +444,7 @@ describe('ScanStore', () => {
 
     it('test_save_as_new_goes_on_with_todays_review', async () => {
       const store = setup()
-      api.matches.mockResolvedValueOnce([aTransaction({ id: 77 }), aTransaction({ id: 78 })])
+      api.matches.mockResolvedValueOnce(found([aTransaction({ id: 77 }), aTransaction({ id: 78 })]))
 
       await store.pick(photo())
       store.saveAsNew()
@@ -447,7 +453,28 @@ describe('ScanStore', () => {
       expect(store.applyTo()).toBeNull()
     })
 
-    it('test_nothing_in_the_ledger_or_a_failed_lookup_offers_nothing', async () => {
+    it('test_nothing_in_the_ledger_says_how_far_the_bank_data_reaches', async () => {
+      const store = setup()
+      api.matches.mockResolvedValueOnce(found([], '2026-09-10'))
+
+      await store.pick(photo())
+
+      expect(store.step().step).toBe('review')
+      expect(store.candidates()).toEqual([])
+      expect(store.offering()).toBe(false)
+      expect(store.lookup()).toEqual({ state: 'notFound', bankThrough: '2026-09-10' })
+    })
+
+    it('test_nothing_found_before_any_import_says_no_date', async () => {
+      const store = setup()
+      api.matches.mockResolvedValueOnce(found([], null))
+
+      await store.pick(photo())
+
+      expect(store.lookup()).toEqual({ state: 'notFound', bankThrough: null })
+    })
+
+    it('test_a_failed_lookup_offers_nothing_and_says_the_month_was_not_checked', async () => {
       const store = setup()
       api.matches.mockRejectedValueOnce(httpError(503))
 
@@ -456,6 +483,55 @@ describe('ScanStore', () => {
       expect(store.step().step).toBe('review')
       expect(store.candidates()).toEqual([])
       expect(store.offering()).toBe(false)
+      expect(store.lookup()).toEqual({ state: 'failed' })
+    })
+
+    it('test_offered_rows_say_nothing_about_a_missing_match', async () => {
+      const store = setup()
+      api.matches.mockResolvedValueOnce(found([aTransaction({ id: 77 })]))
+
+      await store.pick(photo())
+
+      expect(store.lookup()).toEqual({ state: 'found' })
+    })
+
+    it('test_a_cancelled_lookup_that_answers_late_never_clears_the_next_scans_offer', async () => {
+      const store = setup()
+      let answerFirst: (value: ReturnType<typeof found>) => void = () => undefined
+      api.matches.mockImplementationOnce(
+        () => new Promise((resolve) => (answerFirst = resolve)) // ignores the abort
+      )
+      const bank = aTransaction({ id: 77, amountCents: -2345 })
+      api.matches.mockResolvedValueOnce(found([bank]))
+      const first = store.pick(photo())
+      await vi.waitFor(() => expect(api.matches).toHaveBeenCalledTimes(1))
+
+      await store.pick(photo())
+      answerFirst(found([], '2026-01-01'))
+      await first
+
+      expect(store.candidates()).toEqual([bank])
+      expect(store.offering()).toBe(true)
+      expect(store.lookup()).toEqual({ state: 'found' })
+    })
+
+    it('test_a_cancelled_lookup_that_fails_late_never_clears_the_next_scans_offer', async () => {
+      const store = setup()
+      let failFirst: (error: unknown) => void = () => undefined
+      api.matches.mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (failFirst = reject)) // ignores the abort
+      )
+      const bank = aTransaction({ id: 77, amountCents: -2345 })
+      api.matches.mockResolvedValueOnce(found([bank]))
+      const first = store.pick(photo())
+      await vi.waitFor(() => expect(api.matches).toHaveBeenCalledTimes(1))
+
+      await store.pick(photo())
+      failFirst(httpError(503))
+      await first
+
+      expect(store.candidates()).toEqual([bank])
+      expect(store.lookup()).toEqual({ state: 'found' })
     })
 
     it('test_a_receipt_without_a_readable_currency_asks_for_any_currency', async () => {
@@ -489,6 +565,7 @@ describe('ScanStore', () => {
         expect(store.step().step).toBe('review')
         expect(store.candidates()).toEqual([])
         expect(store.offering()).toBe(false)
+        expect(store.lookup()).toEqual({ state: 'failed' })
         expect(lookup?.aborted).toBe(true)
       } finally {
         vi.useRealTimers()
@@ -498,7 +575,7 @@ describe('ScanStore', () => {
     it('test_a_new_photo_forgets_the_previous_answer', async () => {
       const store = setup()
       const bank = aTransaction({ id: 77 })
-      api.matches.mockResolvedValue([bank])
+      api.matches.mockResolvedValue(found([bank]))
       await store.pick(photo())
       store.choose(bank)
 
@@ -520,6 +597,19 @@ describe('ScanStore', () => {
       expect(store.targetState()).toBe('ready')
       expect(store.applyTo()).toEqual(bank)
       expect(api.matches).not.toHaveBeenCalled()
+      expect(store.lookup()).toEqual({ state: 'none' })
+    })
+
+    it('test_a_pending_hold_can_take_a_receipt_from_its_sheet', async () => {
+      const store = setup()
+      const hold = aTransaction({ id: 78, source: 'import', status: 'pending', categoryId: null })
+      api.transaction.mockResolvedValueOnce(hold)
+
+      await store.bindTo(78)
+
+      expect(store.targetState()).toBe('ready')
+      expect(store.targetProblem()).toBeNull()
+      expect(store.target()).toEqual(hold)
     })
 
     it('test_a_row_that_cannot_take_a_receipt_says_why', async () => {
@@ -536,10 +626,6 @@ describe('ScanStore', () => {
       api.transaction.mockResolvedValueOnce(aTransaction({ isMasked: true }))
       await store.bindTo(7)
       expect(store.targetProblem()).toBe('private')
-
-      api.transaction.mockResolvedValueOnce(aTransaction({ status: 'pending' }))
-      await store.bindTo(10)
-      expect(store.targetProblem()).toBe('pending')
 
       api.transaction.mockRejectedValueOnce(httpError(404, { code: 'E_ROW_NOT_FOUND' }))
       await store.bindTo(8)

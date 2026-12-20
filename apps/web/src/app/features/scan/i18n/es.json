@@ -109,8 +109,7 @@
       "notExpense": "Un ticket solo puede ir en un gasto.",
       "split": "Este movimiento ya está dividido. Quita la división para agregarle un ticket.",
       "notFound": "Este movimiento ya no existe.",
-      "failed": "No se pudo cargar el movimiento.",
-      "pending": "Esta compra sigue pendiente en el banco. Escanea el ticket cuando ya esté aplicada."
+      "failed": "No se pudo cargar el movimiento."
     },
     "refused": {
       "private": "Es un movimiento privado de tu pareja. Solo tu pareja puede agregarle un ticket.",
@@ -128,7 +127,14 @@
     "many": "Esto ya está en tu mes. ¿El ticket es de alguno de estos?",
     "add": "Agregar el desglose",
     "saveAsNew": "Guardar como nuevo",
-    "noPayee": "Sin comercio"
+    "noPayee": "Sin comercio",
+    "pending": "Pendiente en el banco",
+    "surcharge": "{amount} más que el ticket, quizá una comisión de la tarjeta. Va en su propia línea."
+  },
+  "lookup": {
+    "notFound": "Nada en tu mes coincide con este ticket. Tus datos del banco llegan al {date}, así que una compra posterior todavía no está aquí. Puedes guardarlo ya: si una importación posterior trae el mismo monto en la misma cuenta, se enlaza con este o te pide confirmar.",
+    "notFoundNoDate": "Nada en tu mes coincide con este ticket. Puedes guardarlo ya: si una importación posterior trae el mismo monto en la misma cuenta, se enlaza con este o te pide confirmar.",
+    "failed": "No se pudo revisar tu mes para esta compra, así que quizá ya esté ahí. Puedes guardarlo de todos modos o revisar Movimientos primero."
   },
   "toast": {
     "saved": "Ticket guardado",

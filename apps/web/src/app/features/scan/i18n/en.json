@@ -109,8 +109,7 @@
       "notExpense": "A receipt can only go on an expense.",
       "split": "This transaction is already split. Undo the split first to add a receipt.",
       "notFound": "This transaction is not there anymore.",
-      "failed": "The transaction could not be loaded.",
-      "pending": "This purchase is still pending at the bank. Scan the receipt once it is posted."
+      "failed": "The transaction could not be loaded."
     },
     "refused": {
       "private": "This is your partner's private transaction. Only they can add a receipt to it.",
@@ -128,7 +127,14 @@
     "many": "These are already in your month. Is the receipt one of them?",
     "add": "Add the breakdown",
     "saveAsNew": "Save as new",
-    "noPayee": "No payee"
+    "noPayee": "No payee",
+    "pending": "Pending at the bank",
+    "surcharge": "{amount} more than the receipt, maybe a card surcharge. It goes on its own line."
+  },
+  "lookup": {
+    "notFound": "Nothing in your month matches this receipt. Your bank data reaches {date}, so a purchase after that is not here yet. You can save it now: if a later import brings the same amount on the same account, it is linked to this one or you are asked to confirm.",
+    "notFoundNoDate": "Nothing in your month matches this receipt. You can save it now: if a later import brings the same amount on the same account, it is linked to this one or you are asked to confirm.",
+    "failed": "Your month could not be checked for this purchase, so it may already be there. You can still save it, or check Transactions first."
   },
   "toast": {
     "saved": "Receipt saved",
