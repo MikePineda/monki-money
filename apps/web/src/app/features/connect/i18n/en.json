@@ -3,7 +3,9 @@
   "loading": "Loading the request",
   "who": {
     "known": "{name} wants to read your monkimoney.",
+    "knownWrite": "{name} wants to read and add to your monkimoney.",
     "local": "A program on this device wants to read your monkimoney.",
+    "localWrite": "A program on this device wants to read and add to your monkimoney.",
     "unknown": "monkimoney cannot confirm who is asking. Only continue if you started this yourself."
   },
   "started": "Only continue if you started this yourself.",
@@ -11,12 +13,14 @@
   "account": "Signed in as {email}",
   "canSee": {
     "title": "It will be able to see",
+    "titleWrite": "It will be able to see and add",
     "ledger": "Your household's movements, balances and goals",
     "shared": "Your own private movements in full; of your partner's, only the date, amount, account and who paid, never what it was for",
     "readOnly": "Read only: it cannot add, change or delete anything",
     "readAndAdd": "Read and add: it can never delete anything or move money"
   },
   "provider": "What it reads goes to that assistant's provider, under its terms. You can disconnect it any time in Settings.",
+  "providerWrite": "What it reads or adds goes through that assistant's provider, under its terms. You can disconnect it any time in Settings.",
   "approve": "Allow read access",
   "approveWrite": "Allow read and add",
   "cancel": "Cancel",

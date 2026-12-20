@@ -82,7 +82,8 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
  *   (`/scan?transaction=<id>`) and adds the receipt's lines to it as its
  *   split. With unsaved edits the button is disabled and says to save or
  *   undo them first;
- * - a row an assistant added says so in a quiet line ("Added with Claude").
+ * - a row an assistant added says so in a quiet caption under the title
+ *   ("Added with Claude").
  * Field errors from a 422 stay under their fields; the list updates
  * optimistically behind the sheet.
  */
@@ -110,6 +111,12 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
             <app-skeleton class="mx-4" height="48px" />
           }
           @case ('entry') {
+            <!-- Quiet metadata, right under the title: who added the row. -->
+            @if (row()?.addedWith; as name) {
+              <p class="mx-4 text-caption text-ink-3" data-testid="transactions.edit.addedWith">
+                {{ 'transactions.edit.addedWith' | transloco: { name } }}
+              </p>
+            }
             @if (row()?.payslipId) {
               <app-banner
                 class="mx-4"
@@ -134,14 +141,6 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
               [splitCount]="row()?.isSplit ? (row()?.splits?.length ?? 0) : 0"
               (splitRequested)="openSplit()"
             />
-            @if (row()?.addedWith; as name) {
-              <p
-                class="mx-4 -mt-2 text-caption text-ink-3"
-                data-testid="transactions.edit.addedWith"
-              >
-                {{ 'transactions.edit.addedWith' | transloco: { name } }}
-              </p>
-            }
             @if (canTakeReceipt()) {
               <button
                 appButton

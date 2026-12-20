@@ -32,8 +32,8 @@
   },
   "write": "También puede registrar y clasificar",
   "writeSheet": {
-    "title": "¿Dejar que {name} registre y clasifique?",
-    "body": "Puede agregar gastos e ingresos, guardar el desglose de un ticket y cambiar categorías y etiquetas. Nunca puede borrar, mover dinero ni cambiar montos.",
+    "title": "¿Permitir registrar y clasificar?",
+    "body": "{name} podrá agregar gastos e ingresos, guardar el desglose de un ticket y cambiar categorías y etiquetas. Nunca podrá borrar, mover dinero ni cambiar montos.",
     "confirm": "Permitir registrar y clasificar",
     "cancel": "Dejar solo lectura"
   }

@@ -3,7 +3,9 @@
   "loading": "Cargando la solicitud",
   "who": {
     "known": "{name} quiere leer tu monkimoney.",
+    "knownWrite": "{name} quiere leer y registrar en tu monkimoney.",
     "local": "Un programa en este dispositivo quiere leer tu monkimoney.",
+    "localWrite": "Un programa en este dispositivo quiere leer y registrar en tu monkimoney.",
     "unknown": "monkimoney no puede confirmar quién lo pide. Continúa solo si tú lo iniciaste."
   },
   "started": "Continúa solo si tú lo iniciaste.",
@@ -11,12 +13,14 @@
   "account": "Sesión de {email}",
   "canSee": {
     "title": "Podrá ver",
+    "titleWrite": "Podrá ver y registrar",
     "ledger": "Los movimientos, saldos y metas de tu hogar",
     "shared": "Tus movimientos privados completos; de los de tu pareja, solo fecha, monto, cuenta y quién pagó, nunca en qué fue",
     "readOnly": "Solo lectura: no puede agregar, cambiar ni borrar nada",
     "readAndAdd": "Lectura y registro: nunca puede borrar nada ni mover dinero"
   },
   "provider": "Lo que lea llega al proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
+  "providerWrite": "Lo que lea o registre pasa por el proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
   "approve": "Permitir lectura",
   "approveWrite": "Permitir lectura y registro",
   "cancel": "Cancelar",

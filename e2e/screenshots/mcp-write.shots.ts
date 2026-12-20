@@ -157,8 +157,8 @@ for (const theme of THEMES) {
       await page.goto(`/transactions/${id}`)
       const trace = page.getByTestId('transactions.edit.addedWith')
       await expect(trace).toHaveText('Registrado con Claude')
-      // The trace sits under the form, below the fold: scroll the sheet to it.
-      await trace.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+      // The trace sits right under the sheet's title: no scrolling needed.
+      await expect(trace).toBeInViewport()
       await shot(page, 'transaction-added-with')
     })
   })

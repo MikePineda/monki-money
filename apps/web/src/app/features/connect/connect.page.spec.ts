@@ -284,6 +284,19 @@ describe('ConnectPage', () => {
     )
   })
 
+  it('test_in_spanish_the_switch_on_says_it_will_read_and_add', async () => {
+    const { find, harness } = await setup({ lang: 'es' })
+
+    find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
+    await harness.fixture.whenStable()
+
+    expect(find('who')?.textContent?.trim()).toBe(
+      'Claude quiere leer y registrar en tu monkimoney.'
+    )
+    expect(find('canSee')?.textContent?.trim()).toBe('Podrá ver y registrar')
+    expect(find('provider')?.textContent).toContain('Lo que lea o registre')
+  })
+
   it('test_the_switch_to_add_and_categorise_starts_off_and_approve_asks_for_read_only', async () => {
     const { find } = await setup()
     const toggle = find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
@@ -298,6 +311,12 @@ describe('ConnectPage', () => {
       'Read only: it cannot add, change or delete anything'
     )
     expect(find('approve')?.textContent?.trim()).toBe('Allow read access')
+    expect(find('who')?.textContent?.trim()).toBe('Claude wants to read your monkimoney.')
+    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see')
+    expect(find('access')?.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('lock')
+    expect(find('provider')?.textContent?.trim()).toBe(
+      "What it reads goes to that assistant's provider, under its terms. You can disconnect it any time in Settings."
+    )
 
     find('approve')?.click()
 
@@ -317,6 +336,14 @@ describe('ConnectPage', () => {
     expect(scopes).not.toContain('Read only')
     expect(scopes).toContain('Read and add: it can never delete anything or move money')
     expect(find('approve')?.textContent?.trim()).toBe('Allow read and add')
+    expect(find('who')?.textContent?.trim()).toBe(
+      'Claude wants to read and add to your monkimoney.'
+    )
+    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see and add')
+    expect(find('access')?.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('pencil')
+    expect(find('provider')?.textContent?.trim()).toBe(
+      "What it reads or adds goes through that assistant's provider, under its terms. You can disconnect it any time in Settings."
+    )
 
     find('approve')?.click()
 
