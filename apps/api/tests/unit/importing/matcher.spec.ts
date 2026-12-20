@@ -318,6 +318,56 @@ test.group('Importing / matcher', () => {
     assert.equal(proven.transactionId, 310)
   })
 
+  test('test_an_old_unrelated_leg_never_takes_the_unique_points_from_a_candidate_in_the_window', ({
+    assert,
+  }) => {
+    // Typed by hand the same day with another text; the leg is six days older.
+    const purchase = stagedRow({ date: '2026-10-10', bankDate: '2026-10-10' })
+    const typed = candidate({ id: 500, date: '2026-10-10', payee: 'Zephyr' })
+    const oldLeg = candidate({ id: 501, date: '2026-10-04', payee: null, transferLeg: true })
+
+    const alone = matchRow(purchase, [typed])
+    const beside = matchRow(purchase, [typed, oldLeg])
+
+    assert.equal(alone.resolution, 'needs_confirmation')
+    assert.include(beside, { resolution: 'needs_confirmation', transactionId: 500 })
+    assert.equal(beside.score, alone.score)
+    assert.equal(
+      beside.candidates.find((scored) => scored.transactionId === 501)?.points.unique,
+      0,
+      'the leg outside the window is not the only candidate'
+    )
+  })
+
+  test('test_weekly_equal_transfers_dated_a_day_apart_still_match_alone', ({ assert }) => {
+    const row = transferCredit({
+      details: 'Linked Acc Trns MORROW AJ',
+      suggestedPaidByUserId: null,
+    })
+    const leg = (id: number, date: string) =>
+      parkedLeg({ id, date, parkedInAccountId: undefined, paidByUserId: null })
+    const legs = [leg(400, '2026-09-05'), leg(401, '2026-08-29'), leg(402, '2026-09-12')]
+
+    const result = matchRow(row, legs)
+
+    assert.include(result, { resolution: 'auto_matched', transactionId: 400, score: 85 })
+  })
+
+  test('test_a_late_leg_nothing_else_competes_with_is_still_offered_to_a_person', ({ assert }) => {
+    const row = transferCredit({
+      details: 'Linked Acc Trns MORROW AJ',
+      suggestedPaidByUserId: null,
+    })
+    const late = (id: number, date: string) =>
+      parkedLeg({ id, date, parkedInAccountId: undefined, paidByUserId: null })
+
+    assert.include(matchRow(row, [late(400, '2026-08-31')]), {
+      resolution: 'needs_confirmation',
+      transactionId: 400,
+      score: 55,
+    })
+  })
+
   test('test_matcher_upgrades_pending_import_when_posted_row_arrives', ({ assert }) => {
     // Two exports of the same purchase: pending first, posted (new type, details, date) later.
     const [pending, posted] = stageRows(

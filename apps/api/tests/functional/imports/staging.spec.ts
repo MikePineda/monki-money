@@ -601,6 +601,16 @@ test.group('Imports: staging', (group) => {
         ImportRow.query().where('account_id', accountId).firstOrFail()
       const everydayRow = await rowOf(home.everyday.id)
       const savingsRow = await rowOf(home.savings.id)
+      // Only one side carries the reference: nothing files before a person speaks.
+      for (const row of [everydayRow, savingsRow]) {
+        assert.equal(row.resolution, 'needs_confirmation')
+        const untouched = await client
+          .post(`/api/v1/imports/${row.importBatchId}/confirm`)
+          .json({})
+          .actingAs(home.owner)
+        untouched.assertStatus(422)
+        untouched.assertBodyContains({ code: 'E_IMPORT_ROWS_UNDECIDED' })
+      }
       const order =
         scenario.first === 'everyday'
           ? [
@@ -683,6 +693,63 @@ test.group('Imports: staging', (group) => {
 
     refused.assertStatus(422)
     assert.equal(await countOf(Transaction.query().where('household_id', home.household.id)), 0)
+  })
+
+  test('test_an_old_transfer_of_the_same_amount_never_files_a_typed_expense_twice', async ({
+    client,
+    assert,
+  }) => {
+    const home = await nabHousehold()
+    const transfer = await client
+      .post('/api/v1/transfers')
+      .json({
+        fromAccountId: home.everyday.id,
+        toAccountId: home.savings.id,
+        date: '2026-10-04',
+        amountCents: 5_000,
+      })
+      .actingAs(home.owner)
+    transfer.assertStatus(201)
+    const typed = await client
+      .post('/api/v1/transactions')
+      .json({
+        kind: 'expense',
+        accountId: home.everyday.id,
+        date: '2026-10-10',
+        amountCents: 5_000,
+        payee: 'Zephyr',
+      })
+      .actingAs(home.owner)
+    typed.assertStatus(201)
+
+    const upload = await uploadCsv(
+      client,
+      home.owner,
+      nabCsv([
+        nabLine({
+          date: '10 Oct 26',
+          amount: '-50.00',
+          details: 'V1111 10/10 CORNER STORE NORTHVALE 74000000000',
+          category: 'Groceries',
+        }),
+      ])
+    )
+
+    upload.assertStatus(201)
+    const [batch] = upload.body().data
+    const row = await ImportRow.query().where('import_batch_id', batch.id).firstOrFail()
+    assert.equal(row.resolution, 'needs_confirmation', 'the typed expense may be this purchase')
+    assert.equal(row.matchTransactionId, typed.body().data.id)
+    const untouched = await client
+      .post(`/api/v1/imports/${batch.id}/confirm`)
+      .json({})
+      .actingAs(home.owner)
+    untouched.assertStatus(422)
+    untouched.assertBodyContains({ code: 'E_IMPORT_ROWS_UNDECIDED' })
+    const expenses = Transaction.query()
+      .where('account_id', home.everyday.id)
+      .where('kind', 'expense')
+    assert.equal(await countOf(expenses), 1)
   })
 
   test('test_hnry_row_becomes_transfer_from_hnry_account', async ({ client, assert }) => {

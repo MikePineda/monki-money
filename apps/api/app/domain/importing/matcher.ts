@@ -12,7 +12,7 @@ import type { CandidateTx, MatchResult, ScoredCandidate, StagedRow } from '#doma
  * (distance to the purchase or the posting date, whichever is closer);
  * payee vs bank text similarity up to +40 (a transfer leg: +40 to a row
  * with the bank's transfer signal, +20 to any other); same card or payer +5; only
- * candidate +15. Tiers: >= 80 auto_matched, 50-79 needs_confirmation,
+ * candidate +15 (`uniqueCandidate`). Tiers: >= 80 auto_matched, 50-79 needs_confirmation,
  * < 50 new; two candidates >= 80 are ambiguous (needs_confirmation).
  *
  * A transfer leg is never linked without a person unless the bank proves
@@ -178,14 +178,29 @@ function scoreCandidate(
   }
 }
 
+/**
+ * The only candidate, if there is one. A leg looked at only because of the
+ * slack (outside the date window, nothing proves it) never competes with
+ * one inside the window or proven: an old transfer of the same amount says
+ * nothing about today's purchase. It counts when there is no other.
+ */
+function uniqueCandidate(row: MatchableRow, eligible: readonly CandidateTx[]): CandidateTx | null {
+  const close = eligible.filter(
+    (candidate) => inWindow(row, candidate) || referenceCheck(row, candidate) === 'equal'
+  )
+  const counted = close.length > 0 ? close : eligible
+  return counted.length === 1 ? counted[0] : null
+}
+
 const provenFirst = (a: ScoredCandidate, b: ScoredCandidate) =>
   Number(b.proven === true) - Number(a.proven === true)
 
 /** Best match for one row among `candidates` (filtered with `isMatchCandidate`). */
 export function matchRow(row: MatchableRow, candidates: readonly CandidateTx[]): MatchResult {
   const eligible = candidates.filter((candidate) => isMatchCandidate(row, candidate))
+  const unique = uniqueCandidate(row, eligible)
   const scored = eligible
-    .map((candidate) => scoreCandidate(row, candidate, eligible.length === 1))
+    .map((candidate) => scoreCandidate(row, candidate, candidate === unique))
     .sort((a, b) => provenFirst(a, b) || b.score - a.score || a.transactionId - b.transactionId)
 
   const [best, runnerUp] = scored
