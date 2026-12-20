@@ -293,6 +293,17 @@ A `cf-mitigated: challenge` header or an HTML body on any of the curls above
 means Cloudflare is challenging the endpoint (see "Certificate and
 Cloudflare").
 
+**Write tools.** They run only for connections the person switched to
+"It can also add and categorise" (Settings > Connections), at most 60
+calls per hour per connection (`mcp_write_<grantId>` in `rate_limits`).
+What an assistant created or changed is in `assistant_writes` (never the
+contents):
+
+```sql
+SELECT created_at, client_name, tool, action, transaction_id
+FROM assistant_writes WHERE household_id = <id> ORDER BY id DESC LIMIT 50;
+```
+
 **Logs.** Access and refresh tokens, codes and request ids never reach the
 logs: the logger masks every `mm_at_`, `mm_rt_`, `mm_ac_`, `mm_rq_` value and
 any `authorization` header (`app/services/logging/redact_secrets.ts`). The
