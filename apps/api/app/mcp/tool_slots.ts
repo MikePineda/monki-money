@@ -3,8 +3,14 @@ import { ToolError } from '#mcp/tool_errors'
 /** Tool calls one grant may have running at once. */
 export const MAX_RUNNING_PER_GRANT = 3
 
-/** Calls that may wait for one of those slots; one more is told to try again. */
+/** Calls of one grant that may wait for a slot; one more is told to try again. */
 export const MAX_WAITING_PER_GRANT = 10
+
+/** Tool calls the whole process runs at once, whatever the grant. */
+export const MAX_RUNNING_GLOBAL = 16
+
+/** Calls the whole process lets wait; one more is told to try again. */
+export const MAX_WAITING_GLOBAL = 200
 
 interface Slots {
   running: number
@@ -12,39 +18,92 @@ interface Slots {
 }
 
 /**
- * Bounds what one connection can make the process hold in memory: a report
+ * Bounds what the connections can make the process hold in memory: a report
  * loads the household's rows, and the rate limit counts calls per minute,
- * not calls at the same time. Assistants do send a few calls together, so
- * the extra ones wait their turn instead of failing. Counted around the
- * work itself: a client that hangs up does not free the slot early.
+ * not calls at the same time. Two bounds apply: MAX_RUNNING_PER_GRANT per
+ * grant and MAX_RUNNING_GLOBAL for the process. Assistants do send a few
+ * calls together, so the extra ones wait their turn instead of failing,
+ * up to MAX_WAITING_PER_GRANT per grant and MAX_WAITING_GLOBAL in all.
+ *
+ * Fair: a freed slot goes to the grants with waiting calls in turn
+ * (round-robin), one call each, so a grant with many waiting calls cannot
+ * starve another. Within a grant, calls start in the order they came.
+ * Counted around the work itself: a client that hangs up does not free the
+ * slot early.
  */
 export class ToolSlots {
   readonly #byGrant = new Map<number, Slots>()
+  /** Grants with waiting calls, the next to be served first. */
+  #turns: number[] = []
+  #running = 0
+  #waiting = 0
 
   /** Grants with a call running or waiting (nothing is kept for the others). */
   get grants() {
     return this.#byGrant.size
   }
 
+  /** Calls running in the process. */
+  get running() {
+    return this.#running
+  }
+
+  /** Calls waiting in the process. */
+  get waiting() {
+    return this.#waiting
+  }
+
   async run<T>(grantId: number, work: () => Promise<T>): Promise<T> {
     const slots = this.#byGrant.get(grantId) ?? { running: 0, waiting: [] }
-    this.#byGrant.set(grantId, slots)
 
-    if (slots.running < MAX_RUNNING_PER_GRANT) {
-      slots.running += 1
+    if (slots.running < MAX_RUNNING_PER_GRANT && this.#running < MAX_RUNNING_GLOBAL) {
+      this.#byGrant.set(grantId, slots)
+      this.#start(slots)
     } else {
       if (slots.waiting.length >= MAX_WAITING_PER_GRANT) throw ToolError.busy()
-      // Whoever finishes hands its slot over, so `running` stays as it is.
-      await new Promise<void>((resolve) => slots.waiting.push(resolve))
+      if (this.#waiting >= MAX_WAITING_GLOBAL) throw ToolError.busy()
+      this.#byGrant.set(grantId, slots)
+      // `#dispatch` counts the call as running before it resolves this.
+      await new Promise<void>((resolve) => {
+        slots.waiting.push(resolve)
+        this.#waiting += 1
+        if (!this.#turns.includes(grantId)) this.#turns.push(grantId)
+      })
     }
 
     try {
       return await work()
     } finally {
-      const next = slots.waiting.shift()
-      if (next) next()
-      else slots.running -= 1
-      if (slots.running === 0) this.#byGrant.delete(grantId)
+      slots.running -= 1
+      this.#running -= 1
+      if (slots.running === 0 && slots.waiting.length === 0) this.#byGrant.delete(grantId)
+      this.#dispatch()
+    }
+  }
+
+  #start(slots: Slots) {
+    slots.running += 1
+    this.#running += 1
+  }
+
+  /**
+   * Hands free slots to waiting calls: the first grant in turn that is under
+   * its own cap gets one, then goes to the back of the line.
+   */
+  #dispatch() {
+    while (this.#running < MAX_RUNNING_GLOBAL) {
+      const index = this.#turns.findIndex(
+        (grantId) => this.#byGrant.get(grantId)!.running < MAX_RUNNING_PER_GRANT
+      )
+      if (index === -1) return
+
+      const [grantId] = this.#turns.splice(index, 1)
+      const slots = this.#byGrant.get(grantId)!
+      const next = slots.waiting.shift()!
+      this.#waiting -= 1
+      if (slots.waiting.length > 0) this.#turns.push(grantId)
+      this.#start(slots)
+      next()
     }
   }
 }

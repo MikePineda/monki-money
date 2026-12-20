@@ -65,7 +65,8 @@ const handler = createMcpHandler(
  *    calls as one request of the rate limit (400; the 2025-06-18 protocol
  *    removed batches).
  * 5. Per-grant rate limit, then the request is bridged to the handler. How
- *    many tools one grant runs at once is bounded in app/mcp/tool_slots.ts.
+ *    many tools one grant, and the whole process, run at once is bounded
+ *    in app/mcp/tool_slots.ts.
  *
  * A failure that is not the caller's answers 500 and is logged here (the
  * SDK swallows it): the error only, never the token or the arguments.
