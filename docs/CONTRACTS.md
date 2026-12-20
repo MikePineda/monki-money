@@ -267,14 +267,18 @@ amountCents (signed), currencyCode, payee, description, rawDescription,
 categoryId, isSplit, splits[{ id, categoryId, amountCents, memo, sortOrder }],
 transferId, paidByUserId (null = joint), status (pending|cleared), source
 (manual|import|receipt|telegram), needsReview, cardSuffix, clientId, isPrivate,
-isMasked, tags[], addedWith, createdByUserId, updatedByUserId, createdAt,
-updatedAt }`. `addedWith` (string | null) is the trusted name of the
+isMasked, tags[], addedWith, changedWith, createdByUserId, updatedByUserId,
+createdAt, updatedAt }`. `addedWith` (string | null) is the trusted name of the
 assistant connection that created the row through an MCP write tool
 ("Claude", or the connection's host; see "MCP write tools"), from
 `assistant_writes`; null when a person added it, for rows an assistant only
-changed, and always on a masked row. The list, the detail and every write
-answer carry it (one query per page, never one per row); transfer legs
-always say null.
+changed, and always on a masked row; transfer legs always say null.
+`changedWith` (`{ name, at }` | null) is the assistant connection that last
+changed the row and when: null when none did, when `addedWith` is set (the
+detail shows one line, and "added with" wins) and always on a masked row; a
+transfer's legs carry it when an assistant tagged the transfer. The list, the
+detail and every write answer carry both (one query each per page, never one
+per row).
 
 | Name                          | Method and path                      | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -928,7 +932,9 @@ per IP (many Claude users share Anthropic's egress addresses), `/mcp`
 "Per IP" keys an IPv4 address as it is and an IPv6 address on its /64
 (normalised; an IPv4-mapped `::ffff:a.b.c.d` counts as the IPv4 address;
 `ipRateKey`). Tool slots (`app/mcp/tool_slots.ts`): one grant runs at most 3
-tools at the same time and the process at most 16; a call over either cap
+tools at the same time and the process at most 8 (below the database pool of
+10: a write holds one connection while its checks ask for another, so two
+always stay free); a call over either cap
 waits (up to 10 per grant and 200 in the process; one more answers `isError`
 "Too many calls at once"), and freed slots go to the waiting grants in turn
 (round-robin, first come first served within a grant).
@@ -1040,7 +1046,11 @@ editing accounts, categories, rules, goals or people.
 **Scope gate.** Write tools are always listed, but run only when the
 grant's current scopes include `write` (the principal is resolved from the
 grant row on every `/mcp` call, so switching it off takes effect on the
-next call). Without it the call answers `isError` with "This connection can
+next call). A write already running reads the grant again inside its own
+database transaction, just before it commits (`AssistantWriteLog`, `FOR
+SHARE` on the grant, after the ledger rows): switched off or disconnected
+meanwhile, it rolls back with the same error, and once Settings has
+answered no write can land. Without it the call answers `isError` with "This connection can
 only read. To let it add and categorise, switch on "It can also add and
 categorise" in monkimoney, Settings > Connections." (logged `errorCode:
 'write_not_allowed'`), before anything runs and before the write cap counts.
@@ -1104,7 +1114,9 @@ shared rule (`receiptOntoProblem`) all the same. `overByCents`: how far the
 row is above the total (a card surcharge, at most 3%).
 
 **`save_receipt`** applies the shared receipt-onto rule
-(`packages/shared/src/receipt_onto.ts`), as the web scanner does: each line
+(`packages/shared/src/receipt_onto.ts`), as the web scanner does
+(`currencyCode` is required, three letters, like in every tool that takes
+one): each line
 becomes a split line; what the lines leave of the row's amount goes on one
 extra line with `otherCategoryId` and the memo "Other on this receipt" in
 the reader's language (without `otherCategoryId` it is refused, saying how
@@ -1127,7 +1139,8 @@ changed." }]`; other lines on a split row are refused as already split.
 **`add_transaction`** in order: the endpoint's validator; a `clientId` the
 household already used returns that row and adds nothing (a concurrent
 retry too: the unique index decides and the loser answers the winner's
-row); the account (another household's or missing: "Not found") and its
+row), unless the amount, kind, date or account differ: then `Invalid input`
+says the key was used for another movement and a new one is needed; the account (another household's or missing: "Not found") and its
 currency (`currencyCode` must be the account's, else `Invalid input`
 naming both); split lines that do not add up say by how many cents they
 are short or over; then, for an expense without `confirmedNotDuplicate`,
@@ -1138,9 +1151,14 @@ saved onto a row with `save_receipt` is found): a match adds nothing and answers
 duplicateOf }`. Otherwise `POST /transactions`' service with its defaults
 (payer from the account owner or the card, `cleared`, `manual` or
 `receipt` with `fromReceipt`), and the `created` trace in the insert's
-transaction. A later bank import links the row like any hand entry (same
-account and amount, within the date window): automatically when the bank
-text resembles the payee, otherwise proposed for a person to confirm.
+transaction. A later bank import treats the row like any hand entry: it
+recognises it only on the same account, for exactly the same amount and with
+a date from 3 days before the purchase to 1 day after the posting. Then the
+date and how much the payee resembles the bank text decide: close enough, it
+links the row by itself; less so, it proposes the link for a person to
+confirm. Anything else arrives as a new row next to the assistant's: a card
+surcharge left out of the amount, another account, a date off by days. That
+is why the tool asks for the amount actually charged and a confirmed account.
 
 The three receipt stories (onto an imported row; onto a surcharged pending
 hold that its posted copy later upgrades, lines kept; added before the bank

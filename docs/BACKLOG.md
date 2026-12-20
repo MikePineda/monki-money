@@ -59,3 +59,4 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-20 Receipts: Cancel on the surcharge warning discards the whole scan; go back to the offer instead.
 - 2026-12-20 Voice: the auth bodies still speak in the first person ("We sent a link", "te enviaremos", "Cerramos tu sesión"); the voice pass covered only the auth headings.
 - 2026-12-20 Recurring: an item detected before its payments were made private still shows the merchant to the partner, in the app and through the MCP `list_recurring`; hide the payee (or the item) when every payment behind it is the partner's private row.
+- 2026-12-20 Import: ask whether they are the same purchase when a manual or receipt row is within 3% of a bank row (a card surcharge).
