@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing'
 import type { Mock } from 'vitest'
+import { AccountsApi } from '../../../core/household/accounts.api'
 import { WINDOW } from '../../../core/platform/window.token'
 import { ToastStore } from '../../../core/ui/toast.store'
 import { todayIn } from '../../../domain/month'
@@ -475,6 +476,38 @@ describe('ReceiptReviewStore', () => {
       await store.save()
 
       expect(api.apply.mock.calls[0]?.[1]).not.toHaveProperty('payee')
+    })
+
+    it('test_a_one_line_receipt_on_a_flagged_pending_hold_keeps_the_warning', async () => {
+      const oneLine = aReceipt({
+        items: [{ description: 'Groceries', amountCents: 2345, quantity: 1 }],
+      })
+      const store = setup()
+      await store.start(oneLine, bankRow({ status: 'pending', needsReview: true, payee: 'Grocer' }))
+
+      await expect(store.save('Other on this receipt')).resolves.toBe(true)
+      expect(api.apply).toHaveBeenLastCalledWith(77, { categoryId: 20, needsReview: true })
+
+      // A posted row keeps the API's rule: categorizing is reviewing.
+      await store.start(oneLine, bankRow({ needsReview: true, payee: 'Grocer' }))
+      await store.save('Other on this receipt')
+      expect(api.apply).toHaveBeenLastCalledWith(77, { categoryId: 20 })
+    })
+
+    it('test_retry_after_a_failed_load_still_applies_to_the_row', async () => {
+      const store = setup()
+      const accounts = TestBed.inject(AccountsApi)
+      vi.mocked(accounts.list).mockRejectedValueOnce(httpError(503))
+      await store.start(aReceipt(), bankRow())
+      expect(store.loadState()).toBe('error')
+
+      await store.retry()
+
+      expect(store.loadState()).toBe('ready')
+      expect(store.target()?.id).toBe(77)
+      await store.save('Other on this receipt')
+      expect(api.apply).toHaveBeenCalledWith(77, expect.anything())
+      expect(api.save).not.toHaveBeenCalled()
     })
 
     it('test_lines_over_the_bank_amount_block_the_save', async () => {

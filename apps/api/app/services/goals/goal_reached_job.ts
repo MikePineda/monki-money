@@ -165,12 +165,12 @@ export default class GoalReachedJob implements ScheduledJob {
     }
   }
 
-  /** Members who turned the summary push off (no row = the default, on). */
+  /** Members who turned the goal push off (no row = the default, on). */
   protected async optedOut(userIds: number[]): Promise<Set<number>> {
     if (userIds.length === 0) return new Set()
     const rows = await UserNotificationSetting.query()
       .whereIn('user_id', userIds)
-      .where('summary_ready', false)
+      .where('goal_reached', false)
       .select('user_id')
     return new Set(rows.map((row) => row.userId))
   }

@@ -9,6 +9,7 @@ import Transaction from '#models/transaction'
 import AccountCard from '#models/account_card'
 import ImportBatch from '#models/import_batch'
 import SavingsGoal from '#models/savings_goal'
+import GoalContribution from '#models/goal_contribution'
 import MerchantRule from '#models/merchant_rule'
 import RecurringItem from '#models/recurring_item'
 import CategoryGroup from '#models/category_group'
@@ -746,6 +747,31 @@ export function exportTables(
             sortOrder: goal.sortOrder,
             createdByUserId: goal.createdByUserId,
             createdAt: isoTimestamp(goal.createdAt),
+          })
+        )
+    ),
+
+    table(
+      'goalContributions',
+      'goal_contributions.csv',
+      ['id', 'goalId', 'userId', 'amountCents', 'date', 'memo', 'createdAt'],
+      () =>
+        keyset(
+          pageSize,
+          (afterId, limit) =>
+            GoalContribution.query()
+              .withScopes((scopes) => scopes.forHousehold(household))
+              .where('id', '>', afterId)
+              .orderBy('id')
+              .limit(limit),
+          (contribution) => ({
+            id: contribution.id,
+            goalId: contribution.goalId,
+            userId: contribution.userId,
+            amountCents: contribution.amountCents,
+            date: contribution.date,
+            memo: contribution.memo,
+            createdAt: isoTimestamp(contribution.createdAt),
           })
         )
     ),

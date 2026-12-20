@@ -60,10 +60,6 @@ describe('SettingsPage', () => {
     // `GET /auth/me` names the members: the card reads them from the session.
     const members = signal<readonly MemberSummary[]>(COUPLE)
     households = {
-      members: vi.fn(async () => [
-        aMember(),
-        aMember({ id: 101, userId: 2, fullName: 'Alex Chen', role: 'member' }),
-      ]),
       invitations: vi.fn(async () => pending),
       leave: vi.fn(async () => undefined),
       // The answer of a handover: the roles swapped.
@@ -152,7 +148,6 @@ describe('SettingsPage', () => {
     expect(partner).toContain('Member')
     const marks = [...root.querySelectorAll('[data-testid="settings.members"] app-person-dot')]
     expect(marks.map((mark) => mark.getAttribute('data-person'))).toEqual(['a', 'b'])
-    expect(households['members']).not.toHaveBeenCalled()
   })
 
   it('test_the_card_rereads_the_session_so_a_partner_who_just_joined_shows', async () => {
@@ -168,7 +163,6 @@ describe('SettingsPage', () => {
     await open('member')
 
     expect(households['invitations']).not.toHaveBeenCalled()
-    expect(households['members']).not.toHaveBeenCalled()
   })
 
   it('test_the_owner_sees_the_pending_invitations_by_email', async () => {

@@ -1,6 +1,7 @@
 /**
  * Push notification preferences of one person (`PATCH /me/notifications`).
- * The summary push says the monthly summary is ready; the daily reminder
+ * The summary push says the monthly summary is ready; the goal push says a
+ * savings goal reached its target; the daily reminder
  * asks, once a day after `reminderTime` (household time zone) on the chosen
  * weekdays, whether anything was logged today, and only when nothing was.
  */
@@ -15,6 +16,8 @@ export const EVERY_WEEKDAY: readonly Weekday[] = Object.freeze([1, 2, 3, 4, 5, 6
 export interface NotificationSettings {
   /** "Your summary of {month} is ready" on the 1st. */
   summaryReady: boolean
+  /** "{goal} reached its target" when a savings goal gets there. */
+  goalReached: boolean
   /** "Did you log anything today?" when nothing was logged by `reminderTime`. */
   dailyReminder: boolean
   /** 24-hour 'HH:mm' in the household time zone. */
@@ -26,6 +29,7 @@ export interface NotificationSettings {
 /** What a person without a saved choice gets. */
 export const DEFAULT_NOTIFICATION_SETTINGS: Readonly<NotificationSettings> = Object.freeze({
   summaryReady: true,
+  goalReached: true,
   dailyReminder: false,
   reminderTime: '20:00',
   reminderWeekdays: [...EVERY_WEEKDAY],

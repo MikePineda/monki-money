@@ -19,6 +19,7 @@ export default class NotificationSettingsService {
     const now = new Date()
     const columns = {
       ...(changes.summaryReady === undefined ? {} : { summary_ready: changes.summaryReady }),
+      ...(changes.goalReached === undefined ? {} : { goal_reached: changes.goalReached }),
       ...(changes.dailyReminder === undefined ? {} : { daily_reminder: changes.dailyReminder }),
       ...(changes.reminderTime === undefined ? {} : { reminder_time: changes.reminderTime }),
       ...(changes.reminderWeekdays === undefined
@@ -31,6 +32,7 @@ export default class NotificationSettingsService {
       .insert({
         user_id: user.id,
         summary_ready: DEFAULT_NOTIFICATION_SETTINGS.summaryReady,
+        goal_reached: DEFAULT_NOTIFICATION_SETTINGS.goalReached,
         daily_reminder: DEFAULT_NOTIFICATION_SETTINGS.dailyReminder,
         reminder_time: DEFAULT_NOTIFICATION_SETTINGS.reminderTime,
         reminder_weekdays: JSON.stringify(DEFAULT_NOTIFICATION_SETTINGS.reminderWeekdays),
@@ -49,6 +51,7 @@ export default class NotificationSettingsService {
 export function settingsOf(row: UserNotificationSetting): NotificationSettings {
   return {
     summaryReady: row.summaryReady,
+    goalReached: row.goalReached,
     dailyReminder: row.dailyReminder,
     reminderTime: row.reminderTime,
     reminderWeekdays: sortedWeekdays(row.reminderWeekdays),

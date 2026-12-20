@@ -70,6 +70,7 @@ export const pushDeviceParamsValidator = vine.create({
 /** `PATCH /me/notifications`: any subset. */
 export const updateNotificationSettingsValidator = vine.create({
   summaryReady: vine.boolean({ strict: true }).optional(),
+  goalReached: vine.boolean({ strict: true }).optional(),
   dailyReminder: vine.boolean({ strict: true }).optional(),
   reminderTime: vine.string().use(reminderTimeRule()).optional(),
   reminderWeekdays: weekdays().optional(),

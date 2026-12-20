@@ -14,21 +14,33 @@ import { NotificationsSectionComponent } from './notifications-section.component
 
 const DEFAULTS: NotificationSettings = {
   summaryReady: true,
+  goalReached: true,
   dailyReminder: false,
   reminderTime: '20:00',
   reminderWeekdays: [1, 2, 3, 4, 5, 6, 7],
 }
 
-/** This phone (id 1), told yesterday, and an old laptop never told anything. */
+/**
+ * This phone (id 1), told yesterday and seen two hours ago, and an old laptop
+ * never told anything and last registered by an older release (never seen).
+ */
 const DEVICES: PushDevice[] = [
   {
     id: 1,
     browser: 'Safari',
     platform: 'iPhone',
     lastUsedAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
+    lastSeenAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     createdAt: '2026-10-01T10:00:00.000Z',
   },
-  { id: 2, browser: null, platform: null, lastUsedAt: null, createdAt: '2026-09-01T10:00:00.000Z' },
+  {
+    id: 2,
+    browser: null,
+    platform: null,
+    lastUsedAt: null,
+    lastSeenAt: null,
+    createdAt: '2026-09-01T10:00:00.000Z',
+  },
 ]
 
 const SETTLED_STATES = ['unsupported', 'unavailable', 'denied', 'enable', 'enabled']
@@ -382,6 +394,39 @@ describe('NotificationsSectionComponent', () => {
     expect(text(root, 'notifications.device.2')).toContain('Unknown device')
     expect(text(root, 'notifications.device.2')).toContain('No notification yet')
     expect(text(root, 'notifications.device.2')).not.toContain('This device')
+  })
+
+  it('test_a_device_says_when_it_was_last_seen_and_nothing_when_never', async () => {
+    const { root } = await render({ state: 'on', devices: DEVICES, deviceId: 1 })
+
+    await vi.waitFor(() => expect(text(root, 'notifications.device.1')).not.toBe(''))
+    expect(text(root, 'notifications.device.1')).toContain('Seen 2 hours ago')
+    expect(text(root, 'notifications.device.2')).toContain('No notification yet')
+    expect(text(root, 'notifications.device.2')).not.toContain('Seen')
+  })
+
+  it('test_the_last_seen_time_speaks_spanish', async () => {
+    const { root } = await render({ state: 'on', devices: DEVICES, deviceId: 1, lang: 'es' })
+
+    await vi.waitFor(() => expect(text(root, 'notifications.device.1')).not.toBe(''))
+    expect(text(root, 'notifications.device.1')).toContain('Visto hace 2 horas')
+  })
+
+  it('test_the_goal_push_has_its_own_switch', async () => {
+    const { fixture, root } = await render({
+      state: 'on',
+      settings: { ...DEFAULTS, summaryReady: false, goalReached: true },
+    })
+
+    const goal = () =>
+      root.querySelector<HTMLInputElement>('[data-testid="notifications.goalReached"] input')
+    expect(goal()?.checked).toBe(true)
+    expect(text(root, 'notifications.goalReached')).toContain('Goal reached')
+
+    toggle(root, 'notifications.goalReached')
+    await vi.waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ goalReached: false }))
+    await fixture.whenStable()
+    expect(goal()?.checked).toBe(false)
   })
 
   it('test_the_device_list_shows_even_where_this_browser_cannot_get_notifications', async () => {

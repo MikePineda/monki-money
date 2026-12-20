@@ -2,6 +2,7 @@ import type {
   ImportBatch,
   ImportBatchDetail,
   ImportRow,
+  LinkedHolder,
   MerchantRule,
 } from '../app/core/api/api-types'
 
@@ -161,4 +162,22 @@ export function aRule(overrides: Partial<MerchantRule> = {}): MerchantRule {
     updatedAt: '2026-10-01T00:00:00.000Z',
     ...overrides,
   } as MerchantRule
+}
+
+/**
+ * A linked holder (a synthetic name, as the bank writes it on an internal
+ * transfer) confirmed to NAB Savings (account 2) four times; `accounts[].id`
+ * is the pair a forget removes.
+ */
+export function aLinkedHolder(overrides: Partial<LinkedHolder> = {}): LinkedHolder {
+  return {
+    holderKey: 'linked acc trns morrow aj',
+    holderName: 'morrow aj',
+    confirmedCount: 4,
+    lastConfirmedAt: '2026-10-22T10:00:00.000Z',
+    accounts: [
+      { id: 31, accountId: 2, confirmedCount: 4, lastConfirmedAt: '2026-10-22T10:00:00.000Z' },
+    ],
+    ...overrides,
+  }
 }

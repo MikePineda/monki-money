@@ -77,11 +77,11 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
  * - a payslip's row says so, links to its account's payslips and keeps
  *   its amount, kind, account and date (the payslip owns them) and its
  *   existence (no delete: the payslip is deleted as a whole);
- * - a posted expense that is not split, a transfer leg or a payslip line
- *   offers "Scan receipt": the scanner opens for it
+ * - an expense that is not split, a transfer leg or a payslip line (a
+ *   pending hold included) offers "Scan receipt": the scanner opens for it
  *   (`/scan?transaction=<id>`) and adds the receipt's lines to it as its
- *   split. A pending hold waits until it is posted; with unsaved edits the
- *   button is disabled and says to save or undo them first.
+ *   split. With unsaved edits the button is disabled and says to save or
+ *   undo them first.
  * Field errors from a 422 stay under their fields; the list updates
  * optimistically behind the sheet.
  */
@@ -384,8 +384,8 @@ export class EditSheetComponent implements OnInit {
   })
 
   /**
-   * "Scan receipt": a posted, unsplit expense of the household (never a
-   * transfer, payslip line, private row or pending hold). Disabled while
+   * "Scan receipt": an unsplit expense of the household, posted or a
+   * pending hold (never a transfer, payslip line or private row). Disabled while
    * the form has unsaved edits, which leaving for the scanner would lose.
    */
   protected readonly canTakeReceipt = computed(() => {

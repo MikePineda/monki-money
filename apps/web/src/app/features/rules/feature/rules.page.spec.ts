@@ -2,19 +2,26 @@ import { TestBed } from '@angular/core/testing'
 import { provideRouter } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import type { Mock } from 'vitest'
-import { aRule } from '../../../../testing/import-fixtures'
+import { aLinkedHolder, aRule } from '../../../../testing/import-fixtures'
 import { importTestingProviders, importsApiMock } from '../../../../testing/import-testing'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
 import { httpError } from '../../../../testing/session-fixtures'
-import type { MerchantRule } from '../../../core/api/api-types'
+import type { LinkedHolder, MerchantRule } from '../../../core/api/api-types'
 import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
 import { RulesApi } from '../data-access/rules.api'
 import RulesPage from './rules.page'
 
 describe('RulesPage', () => {
-  let api: Record<'list' | 'create' | 'update' | 'remove' | 'apply', Mock>
+  let api: Record<
+    'list' | 'create' | 'update' | 'remove' | 'apply' | 'linkedHolders' | 'forgetLinkedHolder',
+    Mock
+  >
 
-  async function open(rules: MerchantRule[], list: Mock = vi.fn(async () => rules)) {
+  async function open(
+    rules: MerchantRule[],
+    list: Mock = vi.fn(async () => rules),
+    linkedHolders: Mock = vi.fn(async (): Promise<LinkedHolder[]> => [])
+  ) {
     api = {
       list,
       create: vi.fn(async (body: Record<string, unknown>) =>
@@ -27,6 +34,8 @@ describe('RulesPage', () => {
       })),
       remove: vi.fn(async () => undefined),
       apply: vi.fn(async () => 2),
+      linkedHolders,
+      forgetLinkedHolder: vi.fn(async () => undefined),
     }
     TestBed.configureTestingModule({
       imports: [i18nTesting()],
@@ -365,5 +374,134 @@ describe('RulesPage', () => {
     await save(settle)
 
     await vi.waitFor(() => expect(api.update).toHaveBeenCalledWith(9, { transferAccountId: 1 }))
+  })
+
+  describe('linked holders', () => {
+    const HOLDERS = (): LinkedHolder[] => [
+      aLinkedHolder({
+        confirmedCount: 5,
+        accounts: [
+          { id: 31, accountId: 2, confirmedCount: 4, lastConfirmedAt: '2026-10-22T10:00:00.000Z' },
+          { id: 32, accountId: 1, confirmedCount: 1, lastConfirmedAt: '2026-09-02T10:00:00.000Z' },
+        ],
+      }),
+    ]
+
+    function holderRows(root: ParentNode): string[] {
+      return [...root.querySelectorAll('[data-testid="rules.holders.account"]')].map(
+        (row) => row.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+      )
+    }
+
+    it('test_each_holder_lists_its_accounts_by_name', async () => {
+      const { root } = await open(
+        [aRule({ id: 1 })],
+        undefined,
+        vi.fn(async () => HOLDERS())
+      )
+
+      await vi.waitFor(() => expect(holderRows(root)).toHaveLength(2))
+      expect(text(root, '[data-testid="rules.holders"] h2')).toBe('Transfers by holder')
+      expect(text(root, '[data-testid="rules.holder"]')).toContain('MORROW AJ')
+      expect(holderRows(root)[0]).toContain('NAB Savings')
+      expect(holderRows(root)[0]).toContain('Confirmed 4 times')
+      expect(holderRows(root)[1]).toContain('NAB Everyday')
+      expect(holderRows(root)[1]).toContain('Confirmed once')
+    })
+
+    it('test_holders_show_even_with_no_rules', async () => {
+      const { root } = await open(
+        [],
+        undefined,
+        vi.fn(async () => HOLDERS())
+      )
+
+      await vi.waitFor(() => expect(holderRows(root)).toHaveLength(2))
+      expect(root.querySelector('[data-testid="rules.empty"]')).not.toBeNull()
+    })
+
+    it('test_no_holders_yet_says_where_they_come_from', async () => {
+      const { root } = await open([aRule({ id: 1 })])
+
+      await vi.waitFor(() =>
+        expect(text(root, '[data-testid="rules.holders.empty"]')).toContain(
+          'They appear when you confirm a transfer between your accounts in an import.'
+        )
+      )
+    })
+
+    it('test_holders_that_did_not_load_keep_the_rules_and_offer_to_try_again', async () => {
+      const linkedHolders = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValue(HOLDERS())
+      const { root, settle } = await open([aRule({ id: 1 })], undefined, linkedHolders)
+
+      await vi.waitFor(() =>
+        expect(root.querySelector('[data-testid="rules.holders.error"]')).not.toBeNull()
+      )
+      expect(root.querySelectorAll('[data-testid="rules.row"]')).toHaveLength(1)
+      expect(root.querySelector('[data-testid="rules.error"]')).toBeNull()
+
+      root.querySelector<HTMLButtonElement>('[data-testid="rules.holders.error"] button')?.click()
+      await settle()
+
+      await vi.waitFor(() => expect(holderRows(root)).toHaveLength(2))
+      expect(linkedHolders).toHaveBeenCalledTimes(2)
+    })
+
+    it('test_forgetting_an_account_asks_first_and_says_what_happens_next', async () => {
+      const { root, settle } = await open(
+        [],
+        undefined,
+        vi.fn(async () => HOLDERS())
+      )
+      await vi.waitFor(() => expect(holderRows(root)).toHaveLength(2))
+
+      const forget = root.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="rules.holders.forget"]'
+      )[1]
+      expect(forget.getAttribute('aria-label')).toBe('Forget NAB Everyday for MORROW AJ')
+      forget.click()
+      await settle()
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-testid="confirm.yes"]')).not.toBeNull()
+      )
+      const sheet = document.querySelector('app-confirm-sheet')?.textContent ?? ''
+      // NAB Savings is still there: the next transfer does not ask, it just skips this one.
+      expect(sheet).toContain('Transfers from MORROW AJ stop counting NAB Everyday')
+      expect(sheet).not.toContain('will ask')
+      expect(sheet).toContain('A merchant rule that already names NAB Everyday stays')
+      expect(api.forgetLinkedHolder).not.toHaveBeenCalled()
+
+      document.querySelector<HTMLButtonElement>('[data-testid="confirm.yes"]')?.click()
+
+      await vi.waitFor(() => expect(api.forgetLinkedHolder).toHaveBeenCalledWith(32))
+      await vi.waitFor(() => expect(holderRows(root)).toHaveLength(1))
+    })
+
+    it('test_forgetting_the_last_account_says_the_next_transfer_will_ask', async () => {
+      const { root, settle } = await open(
+        [],
+        undefined,
+        vi.fn(async () => [aLinkedHolder()])
+      )
+      await vi.waitFor(() => expect(holderRows(root)).toHaveLength(1))
+
+      root.querySelector<HTMLButtonElement>('[data-testid="rules.holders.forget"]')?.click()
+      await settle()
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-testid="confirm.yes"]')).not.toBeNull()
+      )
+      const sheet = document.querySelector('app-confirm-sheet')?.textContent ?? ''
+      expect(sheet).toContain('The next transfer from MORROW AJ will ask where it goes.')
+      expect(sheet).toContain('A merchant rule that already names NAB Savings stays')
+
+      document.querySelector<HTMLButtonElement>('[data-testid="confirm.yes"]')?.click()
+      await vi.waitFor(() => expect(api.forgetLinkedHolder).toHaveBeenCalledWith(31))
+      await vi.waitFor(() =>
+        expect(root.querySelector('[data-testid="rules.holders.empty"]')).not.toBeNull()
+      )
+    })
   })
 })

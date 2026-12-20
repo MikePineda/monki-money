@@ -15,10 +15,10 @@ export interface HouseholdPerson {
 /**
  * The household's members for screens that show who paid, read from the
  * session: `GET /auth/me` carries their names and colours, so nothing is
- * requested here (`GET /household/members`, with emails, is Settings'
- * own). People get colour only on marks; in text they are "You" or the
- * partner's first name, never a name from the code. A new session (login,
- * another household, logout) changes them at once.
+ * requested here (the web does not call `GET /household/members`). People
+ * get colour only on marks; in text they are "You" or the partner's first
+ * name, never a name from the code. A new session (login, another
+ * household, logout) changes them at once.
  */
 @Injectable({ providedIn: 'root' })
 export class MembersStore {

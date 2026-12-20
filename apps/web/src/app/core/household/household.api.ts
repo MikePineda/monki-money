@@ -42,11 +42,6 @@ export class HouseholdApi {
     return data
   }
 
-  async members() {
-    const { data } = await (await this.api()).request('household.members', {})
-    return data
-  }
-
   async invitations() {
     const { data } = await (await this.api()).request('household.invitations.index', {})
     return data

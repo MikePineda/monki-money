@@ -428,7 +428,11 @@ describe('ScanPage', () => {
 
     it('test_scan_offers_the_bank_row_instead_of_a_new_transaction', async () => {
       const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
-        mock.matches.mockResolvedValue([bankRow()])
+        mock.matches.mockResolvedValue({
+          rows: [bankRow()],
+          bankThrough: '2026-09-15',
+          alreadySplit: false,
+        })
       )
       await pick(photo())
       await offered(root)
@@ -461,7 +465,11 @@ describe('ScanPage', () => {
 
     it('test_save_as_new_goes_on_with_todays_review', async () => {
       const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
-        mock.matches.mockResolvedValue([bankRow()])
+        mock.matches.mockResolvedValue({
+          rows: [bankRow()],
+          bankThrough: '2026-09-15',
+          alreadySplit: false,
+        })
       )
       await pick(photo())
       await offered(root)
@@ -478,10 +486,14 @@ describe('ScanPage', () => {
 
     it('test_several_rows_are_listed_to_pick_from', async () => {
       const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
-        mock.matches.mockResolvedValue([
-          bankRow({ id: 77, payee: 'Corner Grocer' }),
-          bankRow({ id: 78, date: '2026-09-12' }),
-        ])
+        mock.matches.mockResolvedValue({
+          rows: [
+            bankRow({ id: 77, payee: 'Corner Grocer' }),
+            bankRow({ id: 78, date: '2026-09-12' }),
+          ],
+          bankThrough: '2026-09-15',
+          alreadySplit: false,
+        })
       )
       await pick(photo())
       await offered(root)
@@ -499,6 +511,160 @@ describe('ScanPage', () => {
 
       await vi.waitFor(() => expect(api.apply).toHaveBeenCalled())
       expect(api.apply.mock.calls[0]?.[0]).toBe(78)
+    })
+
+    it('test_a_pending_hold_is_offered_and_says_it_is_pending_at_the_bank', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue({
+          rows: [bankRow({ status: 'pending' })],
+          bankThrough: '2026-09-15',
+          alreadySplit: false,
+        })
+      )
+      await pick(photo())
+      await offered(root)
+
+      expect(text(root, '[data-testid="scan.match.pending"]')).toBe('Pending at the bank')
+      expect(el(root, 'scan.match.surcharge')).toBeNull()
+
+      el(root, 'scan.match.add').click()
+      await settle()
+      await vi.waitFor(() => expect(text(root, 'h1')).toBe('Add the breakdown'))
+      el(root, 'scan.review.save').click()
+      await settle()
+
+      await vi.waitFor(() => expect(api.apply).toHaveBeenCalled())
+      expect(api.apply.mock.calls[0]?.[0]).toBe(77)
+    })
+
+    it('test_a_row_above_the_total_says_the_difference_and_the_other_line_takes_it', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue({
+          rows: [bankRow({ amountCents: -2400 })],
+          bankThrough: '2026-09-15',
+          alreadySplit: false,
+        })
+      )
+      await pick(photo())
+      await offered(root)
+
+      expect(text(root, '[data-testid="scan.match.surcharge"]')).toBe(
+        '$0.55 more than the receipt, maybe a card surcharge. It goes on its own line.'
+      )
+      expect(el(root, 'scan.match.pending')).toBeNull()
+
+      el(root, 'scan.match.add').click()
+      await settle()
+      await vi.waitFor(() => expect(text(root, 'h1')).toBe('Add the breakdown'))
+      el(root, 'scan.onto.totalDiffers.continue').click()
+      await settle()
+      el(root, 'scan.review.save').click()
+      await settle()
+
+      await vi.waitFor(() => expect(api.apply).toHaveBeenCalled())
+      const [id, body] = api.apply.mock.calls[0] ?? []
+      expect(id).toBe(77)
+      expect(body.splits.at(-1)).toMatchObject({ amountCents: 55, memo: 'Other on this receipt' })
+      const sum = body.splits.reduce(
+        (total: number, line: { amountCents: number }) => total + line.amountCents,
+        0
+      )
+      expect(sum).toBe(2400)
+    })
+
+    it('test_nothing_found_says_how_far_the_bank_data_reaches_and_still_saves', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue({ rows: [], bankThrough: '2026-09-10', alreadySplit: false })
+      )
+      await pick(photo())
+      await reviewOpen(root)
+
+      const notice = el<HTMLElement>(root, 'scan.review.lookup')
+      expect(notice.getAttribute('data-state')).toBe('notFound')
+      expect(text(notice, 'p')).toMatch(
+        /^No expense without a breakdown matches this receipt\. Your bank data reaches Thu 10 Sept?\. Save it on the account you paid with and, when you import, check that it was linked\.$/
+      )
+      el(root, 'scan.review.save').click()
+      await settle()
+
+      await vi.waitFor(() => expect(api.save).toHaveBeenCalled())
+    })
+
+    it('test_nothing_found_before_any_import_mentions_no_date', async () => {
+      const { root, pick } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue({ rows: [], bankThrough: null, alreadySplit: false })
+      )
+      await pick(photo())
+      await reviewOpen(root)
+
+      const message = text(el<HTMLElement>(root, 'scan.review.lookup'), 'p')
+      expect(message).toBe(
+        'No expense without a breakdown matches this receipt. Save it on the account you paid with and, when you import, check that it was linked.'
+      )
+    })
+
+    it('test_a_matching_row_already_split_warns_before_saving_it_again', async () => {
+      const { root, pick } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue({ rows: [], bankThrough: '2026-09-15', alreadySplit: true })
+      )
+      await pick(photo())
+      await reviewOpen(root)
+
+      const notice = el<HTMLElement>(root, 'scan.review.lookup')
+      expect(notice.getAttribute('data-state')).toBe('alreadySplit')
+      expect(text(notice, 'p')).toBe(
+        "An expense like this already has its breakdown around these dates. If it is this receipt, don't save it again."
+      )
+      // Said, never blocked: it can be another purchase of the same amount.
+      expect(el(root, 'scan.review.save').disabled).toBe(false)
+    })
+
+    it('test_a_failed_lookup_says_the_month_could_not_be_checked_and_still_saves', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockRejectedValue(httpError(503))
+      )
+      await pick(photo())
+      await reviewOpen(root)
+
+      const notice = el<HTMLElement>(root, 'scan.review.lookup')
+      expect(notice.getAttribute('data-state')).toBe('failed')
+      expect(text(notice, 'p')).toBe(
+        'Your month could not be checked for this purchase, so it may already be there. You can still save it, or check Transactions first.'
+      )
+      expect(el(root, 'scan.review.save').disabled).toBe(false)
+      el(root, 'scan.review.save').click()
+      await settle()
+
+      await vi.waitFor(() => expect(api.save).toHaveBeenCalled())
+    })
+
+    it('test_save_as_new_after_an_offer_says_nothing_about_the_lookup', async () => {
+      const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue({
+          rows: [bankRow()],
+          bankThrough: '2026-09-15',
+          alreadySplit: false,
+        })
+      )
+      await pick(photo())
+      await offered(root)
+      el(root, 'scan.match.new').click()
+      await settle()
+      await reviewOpen(root)
+
+      expect(el(root, 'scan.review.lookup')).toBeNull()
+    })
+
+    it('test_a_pending_hold_opens_the_scanner_from_its_sheet', async () => {
+      const { root, pick } = await open(aReceipt(), '/scan?transaction=77', (mock) =>
+        mock.transaction.mockResolvedValue(bankRow({ status: 'pending' }))
+      )
+      await vi.waitFor(() => expect(el(root, 'scan.onto.for')).not.toBeNull())
+      expect(el(root, 'scan.onto.problem')).toBeNull()
+
+      await pick(photo())
+      await vi.waitFor(() => expect(text(root, 'h1')).toBe('Add the breakdown'))
+      expect(el(root, 'scan.review.lookup')).toBeNull()
     })
 
     it('test_a_transaction_opens_the_scanner_for_it_and_the_difference_gets_its_own_line', async () => {

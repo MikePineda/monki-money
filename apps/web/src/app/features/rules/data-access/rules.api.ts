@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core'
 import type { RuleMatchType } from '@monkimoney/shared'
 import { API } from '../../../core/api/api'
-import type { MerchantRule } from '../../../core/api/api-types'
+import type { LinkedHolder, MerchantRule } from '../../../core/api/api-types'
 
 /**
  * The body of `POST /rules` (all optional on `PATCH /rules/:id`). Exactly
@@ -21,7 +21,9 @@ export interface RuleInput {
 /**
  * Data access for merchant rules (`/rules`). Rules are learned by the
  * import and transaction flows (`applyToFuture`) or typed by a person on
- * the rules screen, which also edits, deletes and applies them.
+ * the rules screen, which also edits, deletes and applies them. The same
+ * screen lists the linked holders (`/household/linked-holders`): where each
+ * person the bank names on internal transfers was confirmed to go.
  */
 @Injectable({ providedIn: 'root' })
 export class RulesApi {
@@ -50,6 +52,17 @@ export class RulesApi {
 
   async remove(id: number): Promise<void> {
     await (await this.api()).request('rules.destroy', { params: { id } })
+  }
+
+  /** Every linked holder with its accounts, most confirmed first. */
+  async linkedHolders(): Promise<LinkedHolder[]> {
+    const { data } = await (await this.api()).request('household.linkedHolders.index', {})
+    return data
+  }
+
+  /** Forgets one (holder, account) pair (`LinkedHolder.accounts[].id`). */
+  async forgetLinkedHolder(id: number): Promise<void> {
+    await (await this.api()).request('household.linkedHolders.destroy', { params: { id } })
   }
 
   /** Categorizes the transactions in review the rule matches; resolves with how many. */

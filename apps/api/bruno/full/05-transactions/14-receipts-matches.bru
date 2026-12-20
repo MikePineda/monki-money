@@ -22,11 +22,12 @@ assert {
 }
 
 docs {
-  `receipts.matches`: `?totalCents=&date=&currencyCode=` → `Transaction[]`,
-  the expenses a scanned receipt probably belongs to: exactly that total,
-  dated within 3 days of `date`, in `currencyCode` when given, never a
-  transfer leg, a payslip line, a split row, a pending hold or the partner's
-  private row; closest date first, at most 5. The scanner offers
-  them before saving a new row; applying the receipt is `transactions.update`
-  with `splits`.
+  `receipts.matches`: `?totalCents=&date=&currencyCode=` →
+  `{ data: Transaction[], meta: { bankThrough, alreadySplit } }`, the expenses
+  a scanned receipt probably belongs to: exactly that total or up to 3% above
+  it (a card surcharge), dated within 3 days of `date`, in `currencyCode`
+  when given, pending bank holds included, never a transfer leg, a payslip
+  line, a split row or the partner's private row; exact totals first, then
+  the closest date, at most 5. The scanner offers them before saving a new
+  row; applying the receipt is `transactions.update` with `splits`.
 }
