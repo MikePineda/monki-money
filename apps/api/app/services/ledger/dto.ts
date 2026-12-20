@@ -1,3 +1,4 @@
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type {
   EntryKind,
   TransactionKind,
@@ -145,3 +146,32 @@ export interface CreateTransferInput {
 }
 
 export type UpdateTransferInput = Partial<Omit<CreateTransferInput, 'clientId'>>
+
+/**
+ * What a caller of a bulk edit may ask for on top of the endpoint's
+ * behaviour (the MCP write tools use it; the controllers pass nothing):
+ * a selected row the reader may not see answers like a missing id, a row
+ * the edit would leave exactly as it is stays untouched, and the hooks run
+ * inside the edit's own DB transaction, so whatever they write commits or
+ * rolls back with it.
+ */
+export interface BulkEditOptions {
+  /** A partner's private row answers 422 `ids` `database.exists`, like a missing id. */
+  hiddenAsMissing?: boolean
+  /** Leave a row out (`unchanged`) when the edit would change nothing on it. */
+  skipUnchanged?: boolean
+  /** Once the rows are locked (a selected transfer leg brings its other leg), before any change. */
+  locked?: (trx: TransactionClientContract, ids: number[]) => Promise<void>
+  /** After the change: the rows it wrote. */
+  written?: (trx: TransactionClientContract, ids: number[]) => Promise<void>
+}
+
+/** Why a bulk edit left a selected row as it was. */
+export type BulkSkipReason = 'transfer' | 'split' | 'private' | 'unchanged' | 'tooManyTags'
+
+/** What a bulk edit did with each selected row (`null`: it changed it). */
+export interface BulkEditResult {
+  updated: number
+  skipped: number
+  outcomes: Array<{ id: number; skipped: BulkSkipReason | null }>
+}
