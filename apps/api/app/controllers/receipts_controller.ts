@@ -28,19 +28,25 @@ export default class ReceiptsController {
 
   /**
    * GET /receipts/matches?totalCents=&date=&currencyCode=: the expenses already in the
-   * ledger this receipt probably belongs to (closest date first, at most 5).
+   * ledger this receipt probably belongs to (exact total first, then up to 3% above;
+   * at most 5), and `meta.bankThrough`, the latest bank date the reader may see
+   * (null before any import), so the review can say why nothing was found.
    */
   async matching(ctx: HttpContext) {
     const payload = await ctx.request.validateUsing(receiptMatchesValidator)
     const user = ctx.auth.getUserOrFail()
+    const reader = await privacyViewer(ctx.household, user)
 
-    const rows = await this.matches.find(
-      ctx.household,
-      await privacyViewer(ctx.household, user),
-      payload
-    )
+    const [rows, bankThrough] = await Promise.all([
+      this.matches.find(ctx.household, reader, payload),
+      this.matches.bankThrough(ctx.household, reader),
+    ])
     const viewer = await ledgerViewer(ctx.household, user, [])
+    const data = await ctx.serialize.withoutWrapping(
+      TransactionTransformer.transform(rows, viewer),
+      ctx.containerResolver
+    )
 
-    return ctx.serialize(TransactionTransformer.transform(rows, viewer))
+    return { data, meta: { bankThrough } }
   }
 }

@@ -10,17 +10,39 @@ export const RECEIPT_MATCH_WINDOW_DAYS = 3
 /** At most this many rows are offered. */
 export const RECEIPT_MATCH_LIMIT = 5
 
+/** A card surcharge may add at most this share of the receipt's total (percent). */
+export const RECEIPT_SURCHARGE_PERCENT = 3
+
+/**
+ * The most a row may be above `totalCents` and still be offered (whole
+ * cents, rounded down: 3% of $10.50 allows 31 cents).
+ */
+export function maxSurchargeCents(totalCents: number): number {
+  return Math.floor((totalCents * RECEIPT_SURCHARGE_PERCENT) / 100)
+}
+
 /**
  * The expenses already in the ledger a scanned receipt probably belongs
  * to, so the scanner can offer "add the breakdown to it" before saving a
- * second row: the same total (an expense of exactly `totalCents`), dated
- * within {@link RECEIPT_MATCH_WINDOW_DAYS} days of the receipt, not a
- * transfer leg, not a payslip line, not split yet, not a pending bank
- * hold (the posted copy can carry another amount and replace it: the
- * person scans once it is posted), in the receipt's currency when it is
- * known (a transaction takes its account's currency) and not the partner's
- * private row (which the reader could not change anyway). Closest date
- * first, then the newest row.
+ * second row:
+ *
+ * - an expense of exactly `totalCents`, or above it by at most
+ *   {@link RECEIPT_SURCHARGE_PERCENT}% (a card surcharge the receipt does
+ *   not show; never below the total), the review's "Other on this
+ *   receipt" line takes the difference;
+ * - dated within {@link RECEIPT_MATCH_WINDOW_DAYS} days of the receipt;
+ * - not a transfer leg, not a payslip line, not split yet, in the
+ *   receipt's currency when it is known (a transaction takes its account's
+ *   currency) and not the partner's private row (which the reader could
+ *   not change anyway).
+ *
+ * Pending bank holds are offered too: a hold upgraded by its posted copy
+ * with the same amount keeps its lines (the importer stamps the bank
+ * fields only).
+ *
+ * Every exact match comes before any surcharged one; then the closest
+ * date, a posted row before a hold, the smallest difference, the newest
+ * row. At most {@link RECEIPT_MATCH_LIMIT}.
  */
 export default class ReceiptMatches {
   async find(
@@ -31,23 +53,54 @@ export default class ReceiptMatches {
     const day = DateTime.fromISO(input.date, { zone: 'utc' })
     const from = day.minus({ days: RECEIPT_MATCH_WINDOW_DAYS }).toISODate()!
     const to = day.plus({ days: RECEIPT_MATCH_WINDOW_DAYS }).toISODate()!
+    const exact = -input.totalCents
+    const farthest = -(input.totalCents + maxSurchargeCents(input.totalCents))
 
     const rows = await Transaction.query()
       .withScopes((scopes) => scopes.forHousehold(household))
       .where('kind', 'expense')
-      .where('amount_cents', -input.totalCents)
+      .whereBetween('amount_cents', [farthest, exact])
       .whereBetween('date', [from, to])
       .whereNull('transfer_id')
       .whereNull('payslip_id')
       .where('is_split', false)
-      .whereNot('status', 'pending')
       .if(input.currencyCode, (query) => query.where('currency_code', input.currencyCode!))
+      .orderByRaw('(amount_cents <> ?)', [exact])
       .orderByRaw('ABS(date - ?::date)', [input.date])
+      .orderByRaw("(status = 'pending')")
+      .orderBy('amount_cents', 'desc')
       .orderBy('id', 'desc')
       // Enough to fill the page once the partner's private rows are left out.
       .limit(RECEIPT_MATCH_LIMIT * 4)
       .preload('splits')
 
     return rows.filter((row) => !isHiddenFrom(row, viewer)).slice(0, RECEIPT_MATCH_LIMIT)
+  }
+
+  /**
+   * How far the bank data reaches: the latest date among the household's
+   * imported rows (pending holds included) that `viewer` may see, or null
+   * when nothing was imported yet. A purchase after it cannot be in the
+   * ledger as a bank row yet.
+   */
+  async bankThrough(household: HouseholdRef, viewer: PrivacyViewer): Promise<string | null> {
+    const members = [...viewer.memberIds].filter((id) => id !== viewer.userId)
+    const owner = 'COALESCE(paid_by_user_id, created_by_user_id)'
+    const [row] = await Transaction.query()
+      .withScopes((scopes) => scopes.forHousehold(household))
+      .where('source', 'import')
+      // Not the partner's private rows: isHiddenFrom (app/domain/ledger/privacy.ts) in SQL.
+      .if(members.length > 0, (query) =>
+        query.where((visible) =>
+          visible
+            .where('is_private', false)
+            .orWhereRaw(`${owner} IS NULL`)
+            .orWhereRaw(`${owner} NOT IN (${members.map(() => '?').join(', ')})`, members)
+        )
+      )
+      .max('date as through')
+      .pojo<{ through: string | null }>()
+
+    return row?.through ?? null
   }
 }
