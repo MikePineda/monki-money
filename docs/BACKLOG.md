@@ -50,7 +50,6 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-06 Lockfile: `@angular-devkit/core` 22.3 wants `chokidar` ^6 as an optional peer, but npm keeps `chokidar` 5 at the root for `sass` and `hot-hook`, so `npm ls` reports it invalid and nests seven identical copies of `@angular-devkit/core`; it clears once `sass` and `hot-hook` move to `chokidar` 6.
 - 2026-12-06 Web build: the initial bundle is about 355 kB after Angular 22.3 and Tuyau 1.3, about 5 kB over the 350 kB warning budget (the error budget is 450 kB); trim it or raise the warning.
 - 2026-12-06 Regenerate the published Claude Design system and the Stitch design system (and the mocks that show a listed moment) from the amended `DESIGN.md` with the Eme section.
-- 2026-12-06 Category icon picker: add food glyphs (meat, fruit, drink); the picker has none, so custom food categories fall back to the tag.
 - 2026-12-06 Ledger: `PATCH /transactions/:id` with a `categoryId` on a stale pending hold still clears `needs_review`; splitting it keeps the flag since the receipt work. Decide whether categorising a hold should keep it too.
 - 2026-12-06 Receipt onto a transaction: the journey ran on mobile-chromium only in the cloud sessions; run it once on WebKit locally (camera input and the match offer).
 - 2026-12-06 Import: two accounts staged in one upload pair their rows by amount and day only (`stagedLeg`); make the pairing read the bank reference, and ask when the other row is not a transfer leg (today it can leave a phantom leg; `main` behaved the same before the transfer-proof work).
