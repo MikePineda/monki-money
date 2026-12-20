@@ -111,6 +111,8 @@ export default class extends BaseSchema {
       table.timestamp('updated_at', { useTz: true }).notNullable()
 
       table.index(['expires_at'])
+      // Authorize keeps at most 20 pending requests per client.
+      table.index(['oauth_client_id', 'expires_at'])
       table.index(['oauth_grant_id'])
     })
 
