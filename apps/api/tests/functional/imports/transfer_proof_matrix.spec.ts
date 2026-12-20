@@ -608,9 +608,7 @@ test.group('Imports: a row with no proof never files a new transfer by itself', 
     const untouched = await confirm(client, home.owner, batch.id)
     untouched.assertStatus(422)
     untouched.assertBodyContains({ code: 'E_IMPORT_ROWS_UNDECIDED' })
-    const done = await confirm(client, home.owner, batch.id, [
-      { rowId: row.id, resolution: 'new' },
-    ])
+    const done = await confirm(client, home.owner, batch.id, [{ rowId: row.id, resolution: 'new' }])
     done.assertStatus(200)
     assert.equal(await transferCount(home.household.id), transfersBefore)
     const after = await Transaction.findOrFail(expense.id)

@@ -643,21 +643,67 @@ export default class ImportConfirmer {
     return leg
   }
 
-  /** The other account's row of the same upload, still open and waiting as a transfer leg. */
+  /**
+   * The other account's bank row of the same upload that is this transfer's
+   * other leg, still open: the row staging paired with this one, or a row
+   * staging paired with this one from the other side. A person may have
+   * changed either row since staging, so it is checked here again:
+   *
+   * - it files as a transfer to this account (`transfer_leg`), or it still
+   *   waits undecided with that transfer proposed and pointing back: it
+   *   becomes the other leg (never a second transfer when its own batch is
+   *   confirmed later, whichever is confirmed first);
+   * - it points back but a person decided it is something else: filing
+   *   this transfer would add a leg beside that bank row, counting the
+   *   movement twice: 422 `transferAccountId`/`claimed`;
+   * - else: no bank row of the upload is this leg (null).
+   */
   protected async stagedLeg(
     row: ImportRow,
     otherAccountId: number,
     trx: TransactionClientContract
   ) {
-    if (row.transferLegHash === null) return null
-    return ImportRow.query({ client: trx })
+    const candidates = await ImportRow.query({ client: trx })
       .where('household_id', row.householdId)
       .where('account_id', otherAccountId)
-      .where('external_hash', row.transferLegHash)
-      .where('resolution', 'transfer_leg')
       .whereNull('confirmed_at')
+      .whereNotIn('resolution', ['duplicate', 'superseded'])
+      .where((paired) => {
+        paired.where('transfer_leg_hash', row.externalHash)
+        if (row.transferLegHash !== null) paired.orWhere('external_hash', row.transferLegHash)
+      })
+      .orderBy('id')
       .forUpdate()
-      .first()
+    for (const candidate of candidates) {
+      const effective = effectiveRow(candidate)
+      const pointsBack = candidate.transferLegHash === row.externalHash
+      const filesHere =
+        candidate.resolution === 'transfer_leg' && effective.transferAccountId === row.accountId
+      const waitsHere =
+        candidate.resolution === 'needs_confirmation' &&
+        !effective.decided &&
+        pointsBack &&
+        candidate.suggestedTransferAccountId === row.accountId &&
+        effective.matchTransactionId === null
+      if (filesHere || waitsHere) {
+        if (waitsHere) await this.settleAsLeg(candidate, trx)
+        return candidate
+      }
+      if (pointsBack) throw new FieldError('transferAccountId', 'claimed')
+    }
+    return null
+  }
+
+  /** An undecided bank row of the upload taken as a confirmed transfer's other leg. */
+  protected async settleAsLeg(row: ImportRow, trx: TransactionClientContract) {
+    row.useTransaction(trx)
+    row.merge({ resolution: 'transfer_leg' })
+    await row.save()
+    const batch = await ImportBatch.query({ client: trx })
+      .where('household_id', row.householdId)
+      .where('id', row.importBatchId)
+      .firstOrFail()
+    await this.bookkeeping.refreshCounts(batch, trx)
   }
 
   /** What the bank says about a movement, for the ledger row it becomes. */

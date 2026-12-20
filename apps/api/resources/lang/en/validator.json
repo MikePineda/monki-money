@@ -147,6 +147,7 @@
       "amountCents.notZero": "Enter an amount other than 0.00",
       "file.required": "Choose the CSV file exported from your bank",
       "transferAccountId.sameAccount": "Choose an account other than the imported one",
+      "transferAccountId.claimed": "The other account's bank movement is decided as something else. File it as this transfer too, or choose again",
       "matchTransactionId.sameAccount": "Choose a transaction of the imported account",
       "categoryId.required": "Choose a category or a transfer account",
       "pattern.taken": "Another rule already uses this pattern",

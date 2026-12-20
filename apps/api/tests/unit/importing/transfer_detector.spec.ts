@@ -659,4 +659,36 @@ test.group('Importing / transfer detector', () => {
       })
     )
   })
+
+  test('test_opposite_leg_prefers_the_same_reference_and_never_takes_another', ({ assert }) => {
+    const row = { ...linkedTransfer, transferReference: 'A1000000001' }
+    const sameDayOther = transferLeg({
+      accountId: SAVINGS,
+      amountCents: 75000,
+      date: '2026-07-31',
+      transactionId: 7,
+      bankRow: { reference: 'A1000000999', internalTransfer: true },
+    })
+    const dayAfterSame = transferLeg({
+      accountId: SAVINGS,
+      amountCents: 75000,
+      date: '2026-08-01',
+      transactionId: 8,
+      bankRow: { reference: 'A1000000001', internalTransfer: true },
+    })
+    const context = (legs: TransferContext['legs']): TransferContext => ({
+      rules: [],
+      legs,
+      accounts: ACCOUNTS,
+    })
+
+    assert.equal(
+      detectTransfer(row, context([sameDayOther, dayAfterSame]))?.oppositeLeg,
+      dayAfterSame
+    )
+    assert.isNull(detectTransfer(row, context([sameDayOther]))?.oppositeLeg ?? null)
+    // A leg without a reference is still found (the proof step decides whether it may file).
+    const unknown = { ...sameDayOther, bankRow: { reference: null, internalTransfer: true } }
+    assert.equal(detectTransfer(row, context([unknown]))?.oppositeLeg, unknown)
+  })
 })

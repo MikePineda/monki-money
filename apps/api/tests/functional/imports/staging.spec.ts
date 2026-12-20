@@ -482,6 +482,209 @@ test.group('Imports: staging', (group) => {
     assert.isTrue(rows.every((row) => row.transactionId !== null))
   })
 
+  test('test_two_accounts_of_one_upload_never_pair_across_different_references', async ({
+    client,
+    assert,
+  }) => {
+    const home = await nabHousehold({ savingsNumber: SAVINGS_NUMBER })
+    const csv = nabCsv([
+      nabLine({
+        date: '01 Oct 26',
+        amount: '-250.00',
+        type: 'TRANSFER DEBIT',
+        details: 'ONLINE C1000000010 Monthly saving',
+        balance: '1000.00',
+        category: 'Internal transfers',
+      }),
+      nabLine({
+        date: '01 Oct 26',
+        amount: '250.00',
+        account: SAVINGS_NUMBER,
+        type: 'TRANSFER CREDIT',
+        details: 'ONLINE C1000000099 Something else',
+        balance: '5250.00',
+        category: 'Internal transfers',
+      }),
+    ])
+
+    const upload = await uploadCsv(client, home.owner, csv)
+
+    upload.assertStatus(201)
+    const rows = await ImportRow.query().where('household_id', home.household.id)
+    assert.isTrue(
+      rows.every((row) => row.transferLegHash === null),
+      'different references prove two different transfers'
+    )
+    const credit = rows.find((row) => row.amountCents > 0)!
+    assert.equal(credit.resolution, 'needs_confirmation')
+  })
+
+  test('test_two_accounts_of_one_upload_prefer_the_leg_with_the_same_reference', async ({
+    client,
+    assert,
+  }) => {
+    const home = await nabHousehold({ savingsNumber: SAVINGS_NUMBER })
+    const csv = nabCsv([
+      nabLine({
+        date: '02 Oct 26',
+        amount: '-250.00',
+        type: 'TRANSFER DEBIT',
+        details: 'ONLINE C1000000020 Monthly saving',
+        balance: '1000.00',
+        category: 'Internal transfers',
+      }),
+      // Closer in date, but another transfer.
+      nabLine({
+        date: '02 Oct 26',
+        amount: '250.00',
+        account: SAVINGS_NUMBER,
+        type: 'TRANSFER CREDIT',
+        details: 'ONLINE C1000000021 Holiday',
+        balance: '5500.00',
+        category: 'Internal transfers',
+      }),
+      nabLine({
+        date: '01 Oct 26',
+        amount: '250.00',
+        account: SAVINGS_NUMBER,
+        type: 'TRANSFER CREDIT',
+        details: 'ONLINE C1000000020 Monthly saving',
+        balance: '5250.00',
+        category: 'Internal transfers',
+      }),
+    ])
+
+    const upload = await uploadCsv(client, home.owner, csv)
+
+    upload.assertStatus(201)
+    const rows = await ImportRow.query().where('household_id', home.household.id)
+    const debit = rows.find((row) => row.amountCents < 0)!
+    const twin = rows.find((row) => row.descriptionRaw.includes('C1000000020') && row !== debit)!
+    assert.equal(debit.transferLegHash, twin.externalHash)
+    assert.equal(twin.transferLegHash, debit.externalHash)
+    assert.equal(debit.resolution, 'transfer_leg')
+    assert.equal(twin.resolution, 'transfer_leg')
+  })
+
+  test('test_two_accounts_of_one_upload_ask_when_one_side_lacks_the_reference', async ({
+    client,
+    assert,
+  }) => {
+    const home = await nabHousehold({ savingsNumber: SAVINGS_NUMBER })
+    const upload = await uploadCsv(client, home.owner, oneSidedPair())
+
+    upload.assertStatus(201)
+    const rows = await ImportRow.query().where('household_id', home.household.id)
+    for (const row of rows) {
+      assert.equal(row.resolution, 'needs_confirmation', row.descriptionRaw)
+      assert.include(row.reasons, 'transfer_rule_unproven')
+    }
+    const [a, b] = rows
+    assert.equal(a.transferLegHash, b.externalHash, 'the pairing stays proposed')
+    assert.equal(b.transferLegHash, a.externalHash)
+  })
+
+  test('test_both_asked_legs_of_one_upload_make_one_transfer_whatever_the_confirm_order ({label})')
+    .with([
+      { label: 'everyday first, one decision', first: 'everyday', decideBoth: false },
+      { label: 'savings first, one decision', first: 'savings', decideBoth: false },
+      { label: 'everyday first, both decided', first: 'everyday', decideBoth: true },
+      { label: 'savings first, both decided', first: 'savings', decideBoth: true },
+    ] as const)
+    .run(async ({ client, assert }, scenario) => {
+      const home = await nabHousehold({ savingsNumber: SAVINGS_NUMBER })
+      const upload = await uploadCsv(client, home.owner, oneSidedPair())
+      upload.assertStatus(201)
+      const batches: any[] = upload.body().data
+      const batchOf = (accountId: number) => batches.find((batch) => batch.accountId === accountId)
+      const rowOf = (accountId: number) =>
+        ImportRow.query().where('account_id', accountId).firstOrFail()
+      const everydayRow = await rowOf(home.everyday.id)
+      const savingsRow = await rowOf(home.savings.id)
+      const order =
+        scenario.first === 'everyday'
+          ? [
+              { batch: batchOf(home.everyday.id), row: everydayRow, other: home.savings.id },
+              { batch: batchOf(home.savings.id), row: savingsRow, other: home.everyday.id },
+            ]
+          : [
+              { batch: batchOf(home.savings.id), row: savingsRow, other: home.everyday.id },
+              { batch: batchOf(home.everyday.id), row: everydayRow, other: home.savings.id },
+            ]
+      if (scenario.decideBoth) {
+        for (const step of order) {
+          const decided = await client
+            .patch(`/api/v1/imports/${step.batch.id}/rows/${step.row.id}`)
+            .json({ resolution: 'transfer_leg', transferAccountId: step.other })
+            .actingAs(home.owner)
+          decided.assertStatus(200)
+        }
+      }
+
+      const [first, second] = order
+      const firstConfirm = await client
+        .post(`/api/v1/imports/${first.batch.id}/confirm`)
+        .json({
+          decisions: [
+            { rowId: first.row.id, resolution: 'transfer_leg', transferAccountId: first.other },
+          ],
+        })
+        .actingAs(home.owner)
+      firstConfirm.assertStatus(200)
+      assert.equal(firstConfirm.body().data.transfers, 1)
+      const secondRow = await ImportRow.findOrFail(second.row.id)
+      assert.isNotNull(secondRow.transactionId, 'the first confirm linked the other bank row')
+
+      const secondConfirm = await client
+        .post(`/api/v1/imports/${second.batch.id}/confirm`)
+        .json({ decisions: [] })
+        .actingAs(home.owner)
+      secondConfirm.assertStatus(200)
+      assert.equal(secondConfirm.body().data.transfers, 0)
+      assert.equal(secondConfirm.body().data.status, 'completed')
+
+      const legs = await Transaction.query().where('household_id', home.household.id)
+      assert.lengthOf(legs, 2, 'one transfer, two legs')
+      assert.equal(legs[0].transferId, legs[1].transferId)
+      assert.isNotNull(legs[0].transferId)
+      const rows = await ImportRow.query().where('household_id', home.household.id)
+      assert.sameMembers(
+        rows.map((row) => row.transactionId),
+        legs.map((leg) => leg.id)
+      )
+    })
+
+  test('test_a_transfer_is_refused_when_the_other_bank_row_says_it_is_something_else', async ({
+    client,
+    assert,
+  }) => {
+    const home = await nabHousehold({ savingsNumber: SAVINGS_NUMBER })
+    const upload = await uploadCsv(client, home.owner, oneSidedPair())
+    upload.assertStatus(201)
+    const batches: any[] = upload.body().data
+    const savingsBatch = batches.find((batch) => batch.accountId === home.savings.id)
+    const everydayBatch = batches.find((batch) => batch.accountId === home.everyday.id)
+    const savingsRow = await ImportRow.query().where('account_id', home.savings.id).firstOrFail()
+    const everydayRow = await ImportRow.query().where('account_id', home.everyday.id).firstOrFail()
+    const income = await client
+      .patch(`/api/v1/imports/${savingsBatch.id}/rows/${savingsRow.id}`)
+      .json({ resolution: 'new' })
+      .actingAs(home.owner)
+    income.assertStatus(200)
+
+    const refused = await client
+      .post(`/api/v1/imports/${everydayBatch.id}/confirm`)
+      .json({
+        decisions: [
+          { rowId: everydayRow.id, resolution: 'transfer_leg', transferAccountId: home.savings.id },
+        ],
+      })
+      .actingAs(home.owner)
+
+    refused.assertStatus(422)
+    assert.equal(await countOf(Transaction.query().where('household_id', home.household.id)), 0)
+  })
+
   test('test_hnry_row_becomes_transfer_from_hnry_account', async ({ client, assert }) => {
     const home = await nabHousehold()
     const upload = await uploadCsv(client, home.owner, nabFixture('sample.csv'))
@@ -650,3 +853,26 @@ test.group('Imports: staging', (group) => {
     assert.lengthOf(staged.body().data, 1)
   })
 })
+
+/** One upload, both accounts: the everyday debit carries the bank reference, the savings credit does not. */
+function oneSidedPair() {
+  return nabCsv([
+    nabLine({
+      date: '01 Oct 26',
+      amount: '-250.00',
+      type: 'TRANSFER DEBIT',
+      details: 'ONLINE C1000000011 Monthly saving',
+      balance: '1000.00',
+      category: 'Internal transfers',
+    }),
+    nabLine({
+      date: '01 Oct 26',
+      amount: '250.00',
+      account: SAVINGS_NUMBER,
+      type: 'TRANSFER CREDIT',
+      details: 'Monthly saving',
+      balance: '5250.00',
+      category: 'Internal transfers',
+    }),
+  ])
+}

@@ -201,12 +201,17 @@ export default class ImportContextLoader {
       }),
     ])
 
+    // Bank rows too: their reference and signal are the proof `TransferProofStep` reads.
     const stagedLegs: TransferLeg[] = options.otherStaged.map((row) => ({
       accountId: row.accountId,
       amountCents: row.amountCents,
       date: row.date,
       transactionId: null,
       externalHash: row.externalHash,
+      bankRow: {
+        reference: row.transferReference ?? null,
+        internalTransfer: bankTransferSignal(row) !== null,
+      },
     }))
 
     const proven = await this.parked.provenSides(household, [

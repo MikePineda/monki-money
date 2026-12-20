@@ -241,7 +241,8 @@ export class SuggestCategoryStep implements ResolverStep {
  * two ways a `transfer_leg` row moves money between accounts on confirm:
  *
  * 1. It PAIRS with a row already in the ledger (`oppositeLeg` with a
- *    `transactionId`): confirming turns that row into the other leg. That
+ *    `transactionId`), or with another account's row of the same upload:
+ *    confirming turns that row into the other leg. That
  *    is a claim, filed without a person only when the reference proves it
  *    (both bank rows carry the same one), or when the ledger row is the
  *    bank's own internal transfer of the account the rule or the linked
@@ -265,8 +266,10 @@ export class SuggestCategoryStep implements ResolverStep {
  *    chose its account (`retargetedFromAccountId`);
  *    - (c) or a rule a person typed (`origin = 'user'`) decides it.
  *
- * A pairing with another row of the same upload (`externalHash`) is two
- * bank rows of one file, each shown in its own batch: unchanged.
+ * A pairing with another row of the same upload (`externalHash`) needs the
+ * same proof from that bank row (its reference and the bank's signal);
+ * the import service then asks on both rows unless each ended as the
+ * other's `transfer_leg` (`unpairedStagedLegs`).
  *
  * Any other such row is `needs_confirmation` with `transfer_rule_unproven`,
  * whatever detected it (learned or system rule, linked holder, the bank's
@@ -290,7 +293,6 @@ export class TransferProofStep implements ResolverStep {
           ? (context.rules.find((candidate) => candidate.id === transfer.ruleId) ?? null)
           : null
       const leg = transfer.oppositeLeg
-      if (leg !== null && leg.transactionId === null) return resolved
       if (leg !== null) {
         return pairingProven(resolved.row, leg, rule, context, holderKeys)
           ? resolved
@@ -373,7 +375,8 @@ function filesAlone(
   return own?.kind === 'transaction' && context.importedAccountIds.has(row.accountId)
 }
 
-function asked(resolved: ResolvedRow, transfer: TransferDetection): ResolvedRow {
+/** The row waits for a person, its proposed transfer kept (`transfer_rule_unproven`). */
+export function asked(resolved: ResolvedRow, transfer: TransferDetection): ResolvedRow {
   return {
     ...resolved,
     transfer,
@@ -383,6 +386,57 @@ function asked(resolved: ResolvedRow, transfer: TransferDetection): ResolvedRow 
       ? resolved.reasons
       : [...resolved.reasons, 'transfer_rule_unproven'],
   }
+}
+
+/**
+ * Rows of one upload that pair with another account's row of the same
+ * upload (`oppositeLeg.externalHash`) file only as two halves of one
+ * transfer: each a `transfer_leg` pointing at the other. Any other row
+ * pointing at a staged row, or pointed at by one it does not point back
+ * to, asks, until nothing changes. `plans` holds each account's rows;
+ * the answer has the same shape.
+ */
+export function unpairedStagedLegs(plans: readonly (readonly ResolvedRow[])[]): ResolvedRow[][] {
+  const next = plans.map((rows) => [...rows])
+  const byHash = () =>
+    new Map(next.flat().map((resolved) => [resolved.row.externalHash, resolved] as const))
+  const filing = (resolved: ResolvedRow) => resolved.resolution === 'transfer_leg'
+  const stagedHash = (resolved: ResolvedRow) => resolved.transfer?.oppositeLeg?.externalHash ?? null
+  let changed = true
+  while (changed) {
+    changed = false
+    const rows = byHash()
+    const pointedAt = new Map<string, ResolvedRow[]>()
+    for (const resolved of next.flat()) {
+      const hash = stagedHash(resolved)
+      if (hash !== null) pointedAt.set(hash, [...(pointedAt.get(hash) ?? []), resolved])
+    }
+    const halves = (resolved: ResolvedRow): boolean => {
+      const hash = stagedHash(resolved)
+      const other = hash === null ? undefined : rows.get(hash)
+      return (
+        other !== undefined &&
+        filing(other) &&
+        stagedHash(other) === resolved.row.externalHash &&
+        other.transfer?.counterpartAccountId === resolved.row.accountId &&
+        resolved.transfer?.counterpartAccountId === other.row.accountId
+      )
+    }
+    for (const rowsOfPlan of next) {
+      rowsOfPlan.forEach((resolved, index) => {
+        if (!filing(resolved) || resolved.matchTransactionId !== null) return
+        const pairs = stagedHash(resolved) !== null
+        const unanswered = (pointedAt.get(resolved.row.externalHash) ?? []).some(
+          (other) => stagedHash(resolved) !== other.row.externalHash
+        )
+        if ((pairs && !halves(resolved)) || unanswered) {
+          rowsOfPlan[index] = asked(resolved, resolved.transfer!)
+          changed = true
+        }
+      })
+    }
+  }
+  return next
 }
 
 /** The standard chain; the suggester decides which suggestion links run (LLM only when classifying). */

@@ -1,6 +1,11 @@
 import { test } from '@japa/runner'
 import { TAXONOMY } from '@monkimoney/shared'
-import { defaultResolverSteps, resolveRows } from '#domain/importing/resolver_steps'
+import {
+  defaultResolverSteps,
+  draftFor,
+  resolveRows,
+  unpairedStagedLegs,
+} from '#domain/importing/resolver_steps'
 import { stageRows } from '#domain/importing/staging'
 import {
   type CategorySuggester,
@@ -615,7 +620,9 @@ test.group('Importing / resolver', () => {
       assert.isTrue(asked.needsReview, label)
       assert.include(asked.reasons, 'transfer_rule_unproven', label)
       // The pairing stays proposed: only a person's pick of that account takes the row.
-      assert.equal(asked.transfer?.oppositeLeg, ledgerLeg, label)
+      // Another reference proves another transfer: that ledger row is not even proposed.
+      const proposed = label === 'another reference' ? null : ledgerLeg
+      assert.equal(asked.transfer?.oppositeLeg ?? null, proposed, label)
     }
 
     const files: Array<[string, ReturnType<typeof transferLeg>]> = [
@@ -648,7 +655,9 @@ test.group('Importing / resolver', () => {
     assert.equal(holders.resolution, 'transfer_leg', "the holder's account's own internal transfer")
     const [oneSided] = await resolve(
       [unreferenced],
-      ctx(leg({ accountId: SAVINGS, bankRow: { reference: 'H0000000001', internalTransfer: true } }))
+      ctx(
+        leg({ accountId: SAVINGS, bankRow: { reference: 'H0000000001', internalTransfer: true } })
+      )
     )
     assert.equal(oneSided.resolution, 'needs_confirmation', 'a reference on the ledger row only')
     assert.include(oneSided.reasons, 'transfer_rule_unproven')
@@ -702,5 +711,96 @@ test.group('Importing / resolver', () => {
       needs_confirmation: 0,
       duplicate: 0,
     })
+  })
+
+  test('test_a_pairing_within_one_upload_needs_the_same_proof_as_a_ledger_row', async ({
+    assert,
+  }) => {
+    const accounts = [
+      householdAccount({ id: EVERYDAY, kind: 'transaction' }),
+      householdAccount({ id: SAVINGS }),
+    ]
+    const debit = stagedRow({
+      accountId: EVERYDAY,
+      amountCents: -2500,
+      details: 'ONLINE C1000000011 Monthly saving',
+      descriptionNormalized: 'Monthly saving',
+      merchantKey: 'monthly saving',
+      merchantFullKey: 'monthly saving',
+      nabCategory: 'Internal transfers',
+      nabMerchant: null,
+      cardSuffix: null,
+      transferReference: 'C1000000011',
+    })
+    const staged = (bankRow: { reference: string | null; internalTransfer: boolean }) =>
+      context({
+        accounts,
+        transferLegs: [
+          transferLeg({
+            accountId: SAVINGS,
+            amountCents: 2500,
+            date: debit.date,
+            transactionId: null,
+            externalHash: 'h1',
+            bankRow,
+          }),
+        ],
+      })
+
+    const [same] = await resolve(
+      [debit],
+      staged({ reference: 'C1000000011', internalTransfer: true })
+    )
+    assert.equal(same.resolution, 'transfer_leg', 'the same reference')
+    const [oneSided] = await resolve([debit], staged({ reference: null, internalTransfer: true }))
+    assert.equal(oneSided.resolution, 'needs_confirmation', 'a reference on one side only')
+    assert.include(oneSided.reasons, 'transfer_rule_unproven')
+    assert.equal(oneSided.transfer?.oppositeLeg?.externalHash, 'h1', 'still proposed')
+  })
+
+  test('test_two_staged_rows_file_only_as_each_others_leg', ({ assert }) => {
+    const leg = (
+      accountId: number,
+      hash: string,
+      otherAccount: number,
+      otherHash: string | null
+    ) => ({
+      ...draftFor(
+        stagedRow({ accountId, externalHash: hash, amountCents: accountId === 1 ? -100 : 100 })
+      ),
+      resolution: 'transfer_leg' as const,
+      transfer: {
+        signal: 'bank_category' as const,
+        direction: accountId === 1 ? ('out' as const) : ('in' as const),
+        counterpartAccountId: otherAccount,
+        oppositeLeg:
+          otherHash === null
+            ? null
+            : transferLeg({
+                accountId: otherAccount,
+                transactionId: null,
+                externalHash: otherHash,
+              }),
+        ruleId: null,
+        guessed: false,
+      },
+    })
+    const a = leg(EVERYDAY, 'a', SAVINGS, 'b')
+    const b = leg(SAVINGS, 'b', EVERYDAY, 'a')
+
+    const [[paidA], [paidB]] = unpairedStagedLegs([[a], [b]])
+    assert.equal(paidA.resolution, 'transfer_leg')
+    assert.equal(paidB.resolution, 'transfer_leg')
+
+    // B asks: A, pointing at it, asks too.
+    const [[askedA]] = unpairedStagedLegs([[a], [{ ...b, resolution: 'needs_confirmation' }]])
+    assert.equal(askedA.resolution, 'needs_confirmation')
+    assert.include(askedA.reasons, 'transfer_rule_unproven')
+
+    // B points at A, A creates its own transfer: both ask.
+    const lone = leg(EVERYDAY, 'a', SAVINGS, null)
+    const [[askedLone], [askedB]] = unpairedStagedLegs([[lone], [b]])
+    assert.equal(askedLone.resolution, 'needs_confirmation')
+    assert.equal(askedB.resolution, 'needs_confirmation')
   })
 })
