@@ -53,7 +53,6 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-06 Voice pass: rewrite both catalogues (es-MX and en-AU) and the push notification copy in Eme's voice (direct, dry, brief, kind; fact first, then the next step).
 - 2026-12-06 Regenerate the published Claude Design system and the Stitch design system (and the mocks that show a listed moment) from the amended `DESIGN.md` with the Eme section.
 - 2026-12-06 Category icon picker: add food glyphs (meat, fruit, drink); the picker has none, so custom food categories fall back to the tag.
-- 2026-12-06 Scan (web): guard the 3 second match lookup in `scan.store.ts` with `if (!signal.aborted)` before it writes the candidates (and in its `catch`); a cancelled scan whose lookup ignores the abort can clear the next scan's offer.
 - 2026-12-06 Ledger: `PATCH /transactions/:id` with a `categoryId` on a stale pending hold still clears `needs_review`; splitting it keeps the flag since the receipt work. Decide whether categorising a hold should keep it too.
 - 2026-12-06 Receipt onto a transaction: the journey ran on mobile-chromium only in the cloud sessions; run it once on WebKit locally (camera input and the match offer).
 - 2026-12-06 Import: two accounts staged in one upload pair their rows by amount and day only (`stagedLeg`); make the pairing read the bank reference, and ask when the other row is not a transfer leg (today it can leave a phantom leg; `main` behaved the same before the transfer-proof work).
@@ -62,3 +61,6 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-06 Import: when a person files a moved rule's row under a third account the learner points the rule there and it keeps asking; settle the rule on that pick or leave it untouched.
 - 2026-12-06 Import: a credit from a same-bank savings account asks on every everyday import unless the savings export came first; let rules remember the account they were learned on so a confirmed pair can file alone again.
 - 2026-12-06 `import:nab`: a batch it staged can only be confirmed from the review screen (a second run is refused while a batch is staged); add `--confirm-staged <batch>` for backfills.
+- 2026-12-20 Receipts: stop offering a pending hold that is missing from a newer export covering its date (the bank dropped or changed it).
+- 2026-12-20 Receipts: `bankThrough` is the latest date over all accounts, so a purchase on an account imported less recently reads as covered; report the reach per account.
+- 2026-12-20 Receipts: Cancel on the surcharge warning discards the whole scan; go back to the offer instead.

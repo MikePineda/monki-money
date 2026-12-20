@@ -35,8 +35,9 @@ describe('receipt onto a transaction', () => {
     expect(receiptTargetProblem({ ...ROW, isSplit: true })).toBe('split')
   })
 
-  it('test_a_pending_bank_hold_cannot_take_a_receipt_until_it_is_posted', () => {
-    expect(receiptTargetProblem({ ...ROW, status: 'pending' })).toBe('pending')
+  it('test_a_pending_bank_hold_can_take_a_receipt', () => {
+    // Its posted copy with the same amount upgrades it and keeps the lines.
+    expect(receiptTargetProblem({ ...ROW, status: 'pending' })).toBeNull()
   })
 
   it('test_a_receipt_in_another_currency_than_the_row_is_never_applied', () => {
@@ -61,6 +62,7 @@ describe('receipt onto a transaction', () => {
       otherCategoryId: 22,
       otherMemo: 'Other on this receipt',
       payee: null,
+      holdNeedsReview: null,
     })
 
     expect(patch).toEqual({
@@ -79,6 +81,7 @@ describe('receipt onto a transaction', () => {
       otherCategoryId: null,
       otherMemo: 'Other',
       payee: 'Corner Grocer',
+      holdNeedsReview: null,
     })
 
     expect(patch.splits).toHaveLength(2)
@@ -93,8 +96,42 @@ describe('receipt onto a transaction', () => {
         otherCategoryId: null,
         otherMemo: 'Other',
         payee: null,
+        holdNeedsReview: null,
       })
     ).toEqual({ categoryId: 21 })
+  })
+
+  it('test_a_single_line_receipt_on_a_pending_hold_sends_its_review_flag_as_it_is', () => {
+    const hold = {
+      amountCents: 5000,
+      lines: [line(1, 5000, 21)],
+      otherCategoryId: null,
+      otherMemo: 'Other',
+      payee: null,
+    }
+
+    // The API clears the flag on any category unless the request says otherwise.
+    expect(ontoPatch({ ...hold, holdNeedsReview: true })).toEqual({
+      categoryId: 21,
+      needsReview: true,
+    })
+    expect(ontoPatch({ ...hold, holdNeedsReview: false })).toEqual({
+      categoryId: 21,
+      needsReview: false,
+    })
+  })
+
+  it('test_a_split_on_a_pending_hold_leaves_the_review_flag_to_the_api', () => {
+    const patch = ontoPatch({
+      amountCents: 5000,
+      lines: [line(1, 3000), line(2, 2000)],
+      otherCategoryId: null,
+      otherMemo: 'Other',
+      payee: null,
+      holdNeedsReview: true,
+    })
+
+    expect(patch).not.toHaveProperty('needsReview')
   })
 
   it('test_the_issues_name_what_blocks_the_save', () => {
@@ -113,6 +150,7 @@ describe('receipt onto a transaction', () => {
         otherCategoryId: null,
         otherMemo: 'Other',
         payee: null,
+        holdNeedsReview: null,
       })
     ).toThrow(RangeError)
   })

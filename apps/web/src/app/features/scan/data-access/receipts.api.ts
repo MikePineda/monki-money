@@ -33,6 +33,15 @@ export interface ReceiptTransactionInput {
   source: 'receipt'
 }
 
+/** `GET /receipts/matches`: the rows offered, and how far the bank data reaches. */
+export interface ReceiptMatches {
+  rows: Transaction[]
+  /** The latest bank date the reader may see (YYYY-MM-DD), null before any import. */
+  bankThrough: string | null
+  /** A row the reader may see matches but has its breakdown already. */
+  alreadySplit: boolean
+}
+
 export interface PutOptions {
   onProgress?: (fraction: number | null) => void
   signal?: AbortSignal
@@ -81,18 +90,26 @@ export class ReceiptsApi {
   }
 
   /**
-   * Expenses already in the ledger this receipt probably belongs to
-   * (closest date first), in its currency when it was read (null = any).
+   * Expenses already in the ledger this receipt probably belongs to (the
+   * exact total first, then up to 3% above it), in its currency when it was
+   * read (null = any), how far the bank data reaches and whether a match is
+   * split already. An older API (during a deploy or after a rollback) may
+   * answer without some or all of `meta`: the rows still count.
    */
   async matches(
     totalCents: number,
     date: string,
     currencyCode: string | null,
     signal?: AbortSignal
-  ): Promise<Transaction[]> {
+  ): Promise<ReceiptMatches> {
     const query = currencyCode ? { totalCents, date, currencyCode } : { totalCents, date }
-    const { data } = await (await this.api()).request('receipts.matches', { query, signal })
-    return data
+    const answer = await (await this.api()).request('receipts.matches', { query, signal })
+    const meta: Partial<typeof answer.meta> | undefined = answer.meta
+    return {
+      rows: answer.data,
+      bankThrough: meta?.bankThrough ?? null,
+      alreadySplit: meta?.alreadySplit ?? false,
+    }
   }
 
   /** Applies the receipt's breakdown to an existing transaction (one `PATCH`). */

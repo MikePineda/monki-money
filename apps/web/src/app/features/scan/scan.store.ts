@@ -15,7 +15,7 @@ import {
 import { todayIn } from '../../domain/month'
 import { receiptAmount, receiptDate, type ReceiptDraft } from '../../domain/receipt-draft'
 import { receiptTargetProblem, type ReceiptTargetProblem } from '../../domain/receipt-onto'
-import { ReceiptsApi } from './data-access/receipts.api'
+import { ReceiptsApi, type ReceiptMatches } from './data-access/receipts.api'
 
 /**
  * Why a scan stopped:
@@ -104,6 +104,21 @@ class OutsideUploadLimitsError extends Error {
 /** The scan was cancelled or replaced; whatever it was doing no longer matters. */
 class SupersededError extends Error {}
 
+/**
+ * What the match lookup ended with, for the review: rows were offered
+ * (`found`), the only match has its breakdown already (`alreadySplit`),
+ * none matched (`notFound`, with how far the bank data reaches, null
+ * before any import), or the lookup failed or ran out of
+ * time (`failed`: the month could not be checked). `none` when nothing was
+ * looked up (a scan for a given transaction, a receipt without a total).
+ */
+export type MatchLookup =
+  | { state: 'none' }
+  | { state: 'found' }
+  | { state: 'alreadySplit' }
+  | { state: 'notFound'; bankThrough: string | null }
+  | { state: 'failed' }
+
 /** The match lookup gets this long; then the review opens as "save as new". */
 export const MATCHES_TIMEOUT_MS = 3_000
 
@@ -152,6 +167,8 @@ export class ScanStore {
   readonly targetProblem = signal<TargetProblem | null>(null)
   /** Rows already in the ledger the scanned receipt probably belongs to. */
   readonly candidates = signal<Transaction[]>([])
+  /** How the lookup for `candidates` ended (the review says why nothing is offered). */
+  readonly lookup = signal<MatchLookup>({ state: 'none' })
   /** The answer to the candidates: one of them, a new transaction, or none yet. */
   readonly choice = signal<Transaction | 'new' | null>(null)
   /** The row the review applies the receipt to, if any. */
@@ -246,6 +263,7 @@ export class ScanStore {
     this.forgetPhoto()
     this.releaseReviewPhoto()
     this.candidates.set([])
+    this.lookup.set({ state: 'none' })
     this.choice.set(null)
     this.step.set({ step: 'idle' })
   }
@@ -290,10 +308,14 @@ export class ScanStore {
   /**
    * The rows this receipt probably belongs to (none when the scan is bound
    * to a transaction already, or when the lookup fails or takes longer than
-   * {@link MATCHES_TIMEOUT_MS}: then the review is today's).
+   * {@link MATCHES_TIMEOUT_MS}: then the review is today's and says the
+   * month could not be checked). Nothing is written once `signal` (the
+   * scan's) is aborted: a lookup that ignores the abort and answers late
+   * must not overwrite the next scan's offer.
    */
   private async findCandidates(receipt: ReceiptDraft, signal: AbortSignal): Promise<void> {
     this.candidates.set([])
+    this.lookup.set({ state: 'none' })
     this.choice.set(null)
     const totalCents = receiptAmount(receipt)
     if (this.target() !== null || totalCents <= 0) {
@@ -303,23 +325,29 @@ export class ScanStore {
     const stop = () => lookup.abort()
     signal.addEventListener('abort', stop, { once: true })
     let timer: ReturnType<typeof setTimeout> | undefined
-    const timedOut = new Promise<Transaction[]>((resolve) => {
+    const timedOut = new Promise<null>((resolve) => {
       timer = setTimeout(() => {
         lookup.abort()
-        resolve([])
+        resolve(null)
       }, MATCHES_TIMEOUT_MS)
     })
+    let answer: ReceiptMatches | null
     try {
       const date = receiptDate(receipt, todayIn(this.timeZone()))
       const currency = receipt.currencyCode?.trim().toUpperCase() || null
       const found = this.api.matches(totalCents, date, currency, lookup.signal)
-      this.candidates.set(await Promise.race([found, timedOut]))
+      answer = await Promise.race([found, timedOut])
     } catch {
-      this.candidates.set([])
+      answer = null
     } finally {
       clearTimeout(timer)
       signal.removeEventListener('abort', stop)
     }
+    if (signal.aborted) {
+      return
+    }
+    this.candidates.set(answer?.rows ?? [])
+    this.lookup.set(lookupOf(answer))
   }
 
   private async optimize(live: () => void): Promise<OptimizedImage> {
@@ -435,4 +463,17 @@ export class ScanStore {
       this.reviewPhoto.set(null)
     }
   }
+}
+
+/** The review's account of a lookup: null is a failed or timed-out one. */
+function lookupOf(answer: ReceiptMatches | null): MatchLookup {
+  if (answer === null) {
+    return { state: 'failed' }
+  }
+  if (answer.rows.length > 0) {
+    return { state: 'found' }
+  }
+  return answer.alreadySplit
+    ? { state: 'alreadySplit' }
+    : { state: 'notFound', bankThrough: answer.bankThrough }
 }

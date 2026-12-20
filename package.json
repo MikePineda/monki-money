@@ -48,5 +48,10 @@
     "lmdb": true,
     "msgpackr-extract": true
   },
-  "prettier": "@adonisjs/prettier-config"
+  "prettier": "@adonisjs/prettier-config",
+  "overrides": {
+    "@jsverse/transloco-keys-manager": {
+      "glob": "14.0.6"
+    }
+  }
 }
