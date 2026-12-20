@@ -196,10 +196,7 @@ test.group('Notification preferences', () => {
 
   test('test_a_patch_without_goal_reached_keeps_the_stored_choice', async ({ client }) => {
     const { owner } = await createHousehold()
-    await client
-      .patch('/api/v1/me/notifications')
-      .json({ goalReached: false })
-      .actingAs(owner)
+    await client.patch('/api/v1/me/notifications').json({ goalReached: false }).actingAs(owner)
 
     // An installed app that predates the switch sends only the fields it knows.
     const response = await client
@@ -223,7 +220,9 @@ test.group('Notification preferences', () => {
 
     response.assertStatus(422)
     response.assertBodyContains({
-      errors: [{ field: 'goalReached', message: 'The goal reached notification must be true or false' }],
+      errors: [
+        { field: 'goalReached', message: 'The goal reached notification must be true or false' },
+      ],
     })
   })
 
