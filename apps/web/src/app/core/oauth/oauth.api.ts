@@ -31,12 +31,17 @@ export class OauthApi {
     return data
   }
 
-  /** Answers where the browser goes next: the client's redirect URI with the code. */
-  async approve(requestId: string): Promise<string> {
+  /**
+   * Answers where the browser goes next: the client's redirect URI with the
+   * code. `write` is the consent switch: the grant also gets `write` (add
+   * and categorise) only when it is on.
+   */
+  async approve(requestId: string, write: boolean): Promise<string> {
     const { data } = await (
       await this.api()
     ).request('oauth.requests.approve', {
       params: { requestId },
+      body: { write },
     })
     return data.redirectUrl
   }
@@ -54,6 +59,14 @@ export class OauthApi {
   /** The person's own active connections, newest first. */
   async connections(): Promise<OauthConnection[]> {
     const { data } = await (await this.api()).request('oauth.connections.index', {})
+    return data
+  }
+
+  /** Switches `write` on or off on one of the person's connections; answers it updated. */
+  async setWrite(id: number, write: boolean): Promise<OauthConnection> {
+    const { data } = await (
+      await this.api()
+    ).request('oauth.connections.update', { params: { id }, body: { write } })
     return data
   }
 

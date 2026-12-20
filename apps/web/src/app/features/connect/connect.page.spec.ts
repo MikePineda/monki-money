@@ -160,7 +160,7 @@ describe('ConnectPage', () => {
     find('approve')?.click()
 
     await vi.waitFor(() => expect(leave).toHaveBeenCalledWith('https://claude.ai/cb?code=mm_ac_x'))
-    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID)
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, false)
     expect(sessionStorage.getItem(PENDING_CONNECT_KEY)).toBeNull()
     expect(find('approve')?.hasAttribute('disabled')).toBe(true)
   })
@@ -278,5 +278,49 @@ describe('ConnectPage', () => {
       'Tus movimientos privados completos; de los de tu pareja, solo fecha, monto, cuenta y quién pagó, nunca en qué fue'
     )
     expect(find('approve')?.textContent).toContain('Permitir lectura')
+    expect(find('write')?.textContent).toContain('También puede registrar y clasificar')
+    expect(find('writeHint')?.textContent).toContain(
+      'Nunca puede borrar, mover dinero ni cambiar montos.'
+    )
+  })
+
+  it('test_the_switch_to_add_and_categorise_starts_off_and_approve_asks_for_read_only', async () => {
+    const { find } = await setup()
+    const toggle = find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+
+    expect(toggle).not.toBeNull()
+    expect(toggle?.checked).toBe(false)
+    expect(find('write')?.textContent).toContain('It can also add and categorise')
+    expect(find('writeHint')?.textContent?.trim()).toBe(
+      "It can add expenses and income, save a receipt's breakdown, and change categories and tags. It can never delete, move money or change amounts."
+    )
+    expect(find('scopes')?.textContent).toContain(
+      'Read only: it cannot add, change or delete anything'
+    )
+    expect(find('approve')?.textContent?.trim()).toBe('Allow read access')
+
+    find('approve')?.click()
+
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled())
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, false)
+  })
+
+  it('test_switching_it_on_drops_read_only_and_approve_asks_to_add_too', async () => {
+    const { find, harness } = await setup()
+    const toggle = find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+
+    toggle?.click()
+    await harness.fixture.whenStable()
+
+    expect(toggle?.checked).toBe(true)
+    const scopes = find('scopes')?.textContent ?? ''
+    expect(scopes).not.toContain('Read only')
+    expect(scopes).toContain('Read and add: it can never delete anything or move money')
+    expect(find('approve')?.textContent?.trim()).toBe('Allow read and add')
+
+    find('approve')?.click()
+
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled())
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, true)
   })
 })

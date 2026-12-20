@@ -13,10 +13,12 @@
     "title": "It will be able to see",
     "ledger": "Your household's movements, balances and goals",
     "shared": "Your own private movements in full; of your partner's, only the date, amount, account and who paid, never what it was for",
-    "readOnly": "Read only: it cannot add, change or delete anything"
+    "readOnly": "Read only: it cannot add, change or delete anything",
+    "readAndAdd": "Read and add: it can never delete anything or move money"
   },
   "provider": "What it reads goes to that assistant's provider, under its terms. You can disconnect it any time in Settings.",
   "approve": "Allow read access",
+  "approveWrite": "Allow read and add",
   "cancel": "Cancel",
   "leaving": "Taking you back",
   "expired": {
@@ -37,5 +39,9 @@
     "title": "Your household is not active",
     "body": "Nothing can be connected while it is scheduled for deletion or suspended."
   },
-  "home": "Go to monkimoney"
+  "home": "Go to monkimoney",
+  "write": {
+    "label": "It can also add and categorise",
+    "hint": "It can add expenses and income, save a receipt's breakdown, and change categories and tags. It can never delete, move money or change amounts."
+  }
 }

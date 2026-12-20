@@ -1,4 +1,4 @@
-import { whoIsAsking } from './consent-copy'
+import { consentAccess, whoIsAsking } from './consent-copy'
 
 describe('whoIsAsking', () => {
   it('test_a_known_host_is_named_as_the_assistant', () => {
@@ -26,5 +26,21 @@ describe('whoIsAsking', () => {
       caution: true,
     })
     expect(JSON.stringify(copy)).not.toContain('Claude')
+  })
+})
+
+describe('consentAccess', () => {
+  it('test_without_the_switch_the_screen_says_read_only_and_asks_for_read_access', () => {
+    expect(consentAccess(false)).toEqual({
+      line: 'connect.canSee.readOnly',
+      approve: 'connect.approve',
+    })
+  })
+
+  it('test_with_the_switch_the_read_only_line_turns_into_read_and_add', () => {
+    expect(consentAccess(true)).toEqual({
+      line: 'connect.canSee.readAndAdd',
+      approve: 'connect.approveWrite',
+    })
   })
 })

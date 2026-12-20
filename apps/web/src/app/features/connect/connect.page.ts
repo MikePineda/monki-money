@@ -12,8 +12,9 @@ import type { IconName } from '../../shared/icons/icon-names'
 import { BannerComponent } from '../../shared/ui/banner/banner.component'
 import { ButtonComponent } from '../../shared/ui/button/button.component'
 import { CardComponent } from '../../shared/ui/card/card.component'
+import { CheckboxComponent } from '../../shared/ui/checkbox/checkbox.component'
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component'
-import { whoIsAsking } from './consent-copy'
+import { consentAccess, whoIsAsking } from './consent-copy'
 
 /** What stands between the person and approving: fixed elsewhere, then back here. */
 type Blocker = 'verify' | 'household' | 'inactive'
@@ -38,7 +39,6 @@ const BLOCKER_PATHS: Record<Exclude<Blocker, 'inactive'>, string> = {
 const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
   { icon: 'eye', key: 'connect.canSee.ledger' },
   { icon: 'users', key: 'connect.canSee.shared' },
-  { icon: 'lock', key: 'connect.canSee.readOnly' },
 ]
 
 /**
@@ -46,7 +46,9 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
  * the authorize endpoint sends the browser. It says who asks (judged by the
  * redirect URI: Claude, a program on this device, or a host the app cannot
  * vouch for, shown plainly), where the answer goes, and what the assistant
- * will be able to read, in plain words. A request is bound to no browser
+ * will be able to read, in plain words. A switch, off by default, also lets
+ * it add and categorise (the grant gets `write`); the last line and the
+ * approve button follow it so both stay true (consent-copy.ts). A request is bound to no browser
  * (anyone can send someone its link), so it always says to continue only if
  * the person started it. Approve and Cancel both end with a
  * full navigation to the client's redirect URI; nothing is ever approved
@@ -59,7 +61,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
  * No Eme here: this is a security decision, not a moment.
  *
  * Scoped keys used from TypeScript, declared for transloco-keys-manager:
- * t(connect.canSee.ledger, connect.canSee.shared, connect.canSee.readOnly)
+ * t(connect.canSee.ledger, connect.canSee.shared)
  */
 @Component({
   selector: 'app-connect-page',
@@ -67,6 +69,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
     BannerComponent,
     ButtonComponent,
     CardComponent,
+    CheckboxComponent,
     EmptyStateComponent,
     IconComponent,
     TranslocoPipe,
@@ -210,7 +213,24 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
               <span>{{ line.key | transloco }}</span>
             </li>
           }
+          <li class="flex items-start gap-3 text-body text-ink-1" data-testid="connect.access">
+            <app-icon name="lock" class="mt-0.5 shrink-0 text-ink-2" />
+            <span>{{ access().line | transloco }}</span>
+          </li>
         </ul>
+        <app-checkbox
+          class="mt-4 border-t border-line pt-2"
+          data-testid="connect.write"
+          [disabled]="busy() !== null || leaving()"
+          [(checked)]="write"
+        >
+          <span class="flex flex-col">
+            <span>{{ 'connect.write.label' | transloco }}</span>
+            <span class="text-caption text-ink-3" data-testid="connect.writeHint">{{
+              'connect.write.hint' | transloco
+            }}</span>
+          </span>
+        </app-checkbox>
         <p class="mt-4 text-caption text-ink-2" data-testid="connect.provider">
           {{ 'connect.provider' | transloco }}
         </p>
@@ -242,7 +262,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
             [loading]="busy() === 'approve'"
             (click)="decide('approve')"
           >
-            {{ 'connect.approve' | transloco }}
+            {{ access().approve | transloco }}
           </button>
           <button
             appButton
@@ -280,6 +300,9 @@ export default class ConnectPage implements OnInit {
   protected readonly busy = signal<'approve' | 'deny' | null>(null)
   /** Approved or cancelled: the browser is on its way to the client. */
   protected readonly leaving = signal(false)
+  /** The "add and categorise" switch: off unless the person turns it on. */
+  protected readonly write = signal(false)
+  protected readonly access = computed(() => consentAccess(this.write()))
 
   private readonly sessionBlocker = computed<Blocker | null>(() => {
     if (!this.session.isVerified()) {
@@ -343,7 +366,9 @@ export default class ConnectPage implements OnInit {
     this.failure.set(null)
     try {
       const redirectUrl =
-        decision === 'approve' ? await this.api.approve(requestId) : await this.api.deny(requestId)
+        decision === 'approve'
+          ? await this.api.approve(requestId, this.write())
+          : await this.api.deny(requestId)
       clearPendingConnect(this.window)
       this.leaving.set(true)
       this.leaveApp(redirectUrl)

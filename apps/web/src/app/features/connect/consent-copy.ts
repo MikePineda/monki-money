@@ -30,3 +30,25 @@ export function whoIsAsking(request: {
       return { key: 'connect.who.unknown', params: { host: request.redirectHost }, caution: true }
   }
 }
+
+/** The consent screen's wording that follows the "add and categorise" switch. */
+export interface ConsentAccess {
+  /** The last "it will be able to" line: read only, or read and add. */
+  line: string
+  /** The approve button: what the tap allows, exactly. */
+  approve: string
+}
+
+/**
+ * The lines that change with the switch, so each one stays true: off, the
+ * assistant can only read; on, it can also add and categorise but never
+ * delete or move money.
+ * Scoped keys, declared for transloco-keys-manager:
+ * t(connect.canSee.readOnly, connect.canSee.readAndAdd)
+ * t(connect.approve, connect.approveWrite)
+ */
+export function consentAccess(write: boolean): ConsentAccess {
+  return write
+    ? { line: 'connect.canSee.readAndAdd', approve: 'connect.approveWrite' }
+    : { line: 'connect.canSee.readOnly', approve: 'connect.approve' }
+}
