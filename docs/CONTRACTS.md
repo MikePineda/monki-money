@@ -933,8 +933,9 @@ per IP (many Claude users share Anthropic's egress addresses), `/mcp`
 (normalised; an IPv4-mapped `::ffff:a.b.c.d` counts as the IPv4 address;
 `ipRateKey`). Tool slots (`app/mcp/tool_slots.ts`): one grant runs at most 3
 tools at the same time and the process at most 8 (below the database pool of
-10: a write holds one connection while its checks ask for another, so two
-always stay free); a call over either cap
+10: a write holds one connection while its checks ask for another; the rest
+of the API shares the pool, so this lowers contention, it does not reserve
+connections); a call over either cap
 waits (up to 10 per grant and 200 in the process; one more answers `isError`
 "Too many calls at once"), and freed slots go to the waiting grants in turn
 (round-robin, first come first served within a grant).
@@ -1140,7 +1141,8 @@ changed." }]`; other lines on a split row are refused as already split.
 household already used returns that row and adds nothing (a concurrent
 retry too: the unique index decides and the loser answers the winner's
 row), unless the amount, kind, date or account differ: then `Invalid input`
-says the key was used for another movement and a new one is needed; the account (another household's or missing: "Not found") and its
+says the key already added a movement that differs now (a person may have
+edited it), and that a new key is only for a different purchase; the account (another household's or missing: "Not found") and its
 currency (`currencyCode` must be the account's, else `Invalid input`
 naming both); split lines that do not add up say by how many cents they
 are short or over; then, for an expense without `confirmedNotDuplicate`,

@@ -10,8 +10,9 @@ export const MAX_WAITING_PER_GRANT = 10
  * Tool calls the whole process runs at once, whatever the grant. Below the
  * database pool (10 connections, config/database.ts) on purpose: a write
  * holds one connection for its transaction while its checks ask for another,
- * so with every connection held by a tool none could finish. Two stay free
- * for those checks and for the rest of the API.
+ * so with every connection held by a tool none could finish. The other two
+ * are for those checks; the rest of the API shares them, so they are not
+ * guaranteed to be free.
  */
 export const MAX_RUNNING_GLOBAL = 8
 

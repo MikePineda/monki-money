@@ -42,7 +42,7 @@ async function projected(ctx: ToolContext, rows: Transaction[]) {
 
 /** A clientId that already added another movement: no row is shown or added. */
 export const CLIENT_ID_REUSED_MESSAGE =
-  'Invalid input: this clientId was already used for another movement (its amount, date or account differ). Nothing was added. Use a new clientId for this one.'
+  'Invalid input: this clientId already added a movement, and its amount, date or account are different now (a person may have edited it). Nothing was added. If this is a retry, stop: the movement is there. Use a new clientId only for a different purchase.'
 
 /**
  * The answer for a clientId already used: the row it added, nothing new.
