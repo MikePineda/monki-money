@@ -3,6 +3,7 @@ import {
   clearFilters,
   hasNarrowingFilters,
   initialFilters,
+  toIdsQuery,
   toListQuery,
   type TransactionFilters,
 } from './transaction-filters'
@@ -89,5 +90,27 @@ describe('hasNarrowingFilters and clearFilters', () => {
     }
 
     expect(clearFilters(filters)).toEqual(initialFilters(october))
+  })
+})
+
+describe('toIdsQuery', () => {
+  it('test_select_all_sends_the_list_filters_without_a_page', () => {
+    const filters: TransactionFilters = {
+      month: october,
+      accountId: 3,
+      paidBy: 'joint',
+      category: { type: 'uncategorized' },
+      q: ' rent ',
+      tag: 'Bali 2027',
+    }
+
+    expect(toIdsQuery(filters)).toEqual({
+      month: '2026-10',
+      accountId: [3],
+      paidBy: 'joint',
+      uncategorized: true,
+      q: 'rent',
+      tag: 'Bali 2027',
+    })
   })
 })

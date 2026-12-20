@@ -77,7 +77,8 @@
     "private": "Solo quien pagó puede cambiar un movimiento privado.",
     "bulkTagged": "{updated, plural, one {Etiquetas cambiadas en # movimiento} other {Etiquetas cambiadas en # movimientos}}{skipped, plural, =0 {.} one {; # quedó igual.} other {; # quedaron igual.}}",
     "bulkCategorized": "{updated, plural, one {# movimiento categorizado} other {# movimientos categorizados}}{skipped, plural, =0 {.} one {; # quedó igual.} other {; # quedaron igual.}}",
-    "payslipLine": "Esto es parte de un recibo de pago: borra el recibo para quitarlo."
+    "payslipLine": "Esto es parte de un recibo de pago: borra el recibo para quitarlo.",
+    "selectionRefreshed": "Algunos movimientos seleccionados ya no están. Selección actualizada; inténtalo de nuevo."
   },
   "edit": {
     "title": "Editar movimiento",
@@ -128,7 +129,9 @@
     "clear": "Quitar selección",
     "category": "Categoría",
     "tag": "Etiquetar",
-    "categoryTitle": "{count, plural, one {Categoría para # movimiento} other {Categoría para # movimientos}}"
+    "categoryTitle": "{count, plural, one {Categoría para # movimiento} other {Categoría para # movimientos}}",
+    "all": "{count, plural, one {Seleccionar # resultado} other {Seleccionar los #}}",
+    "firstOf": "Primeros {count} de {total} seleccionados"
   },
   "bulkTags": {
     "title": "{count, plural, one {Etiquetar # movimiento} other {Etiquetar # movimientos}}",
@@ -136,6 +139,7 @@
     "remove": "Quitar",
     "removeHint": "Toca una etiqueta para quitarla de todos los movimientos seleccionados.",
     "removeTag": "Quitar {tag}",
-    "apply": "Aplicar"
+    "apply": "Aplicar",
+    "removeHintAll": "Hay movimientos seleccionados fuera de pantalla, así que aparecen todas las etiquetas. Toca una para quitarla donde esté."
   }
 }

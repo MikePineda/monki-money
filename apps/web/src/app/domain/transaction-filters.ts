@@ -72,6 +72,15 @@ export function toListQuery(
   return query
 }
 
+/** `GET /transactions/ids` ("select all matching"): the list's filters, no page. */
+export type TransactionIdsQuery = Omit<TransactionListQuery, 'page' | 'perPage'>
+
+export function toIdsQuery(filters: TransactionFilters): TransactionIdsQuery {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose.
+  const { page, perPage, ...query } = toListQuery(filters, 1)
+  return query
+}
+
 /** True when anything besides the month narrows the list. */
 export function hasNarrowingFilters(filters: TransactionFilters): boolean {
   return (

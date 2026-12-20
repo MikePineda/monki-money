@@ -22,6 +22,7 @@ import { toSplitPayload, type SplitDraftLine } from '../../domain/split'
 import {
   hasNarrowingFilters,
   initialFilters,
+  toIdsQuery,
   toListQuery,
   type CategoryFilter,
   type PayerFilter,
@@ -31,6 +32,7 @@ import { groupByDay, recentPayees } from '../../domain/transaction-list'
 import {
   TransactionsApi,
   type BulkResult,
+  type SelectableIds,
   type TransactionCreateInput,
   type TransactionPatch,
 } from './data-access/transactions.api'
@@ -63,6 +65,12 @@ export interface TransferDetails {
 }
 
 type NarrowFilters = Omit<TransactionFilters, 'month'>
+
+/** "Select all" was applied: how many rows match, and whether only the first ones were taken. */
+interface AllPicked {
+  total: number
+  capped: boolean
+}
 
 /**
  * State of the transactions screen: the filters (the month is shared with
@@ -158,19 +166,14 @@ export class TransactionsStore {
 
   private loaded: { key: string; state: ListState } | null = null
 
+  /** A list over every month reloads after a change in any of them. */
+  private readonly revision = computed(() => {
+    const month = this.filters().month
+    return month === null ? this.months.ledgerRevision() : this.months.revisionOf(month)
+  })
+
   readonly list = resource<ListState, ListParams>({
-    params: () => {
-      const filters = this.filters()
-      return {
-        filters,
-        pages: this.pages(),
-        // A list over every month reloads after a change in any of them.
-        revision:
-          filters.month === null
-            ? this.months.ledgerRevision()
-            : this.months.revisionOf(filters.month),
-      }
-    },
+    params: () => ({ filters: this.filters(), pages: this.pages(), revision: this.revision() }),
     loader: ({ params, abortSignal }) => this.loadPages(params, abortSignal),
   })
 
@@ -256,6 +259,117 @@ export class TransactionsStore {
       memo: leg.description,
       tags: [...leg.tags],
     }
+  }
+
+  /* ----------------------------------------------------------- selection */
+
+  /** Multi-select: taps pick rows and the bulk bar acts on the picks. */
+  readonly selecting = signal(false)
+
+  private readonly filterKey = computed(() => JSON.stringify(toIdsQuery(this.filters())))
+  /** Picked ids: by hand, or every match after "select all". A filter change empties them. */
+  private readonly picked = linkedSignal<string, ReadonlySet<number>>({
+    source: this.filterKey,
+    computation: () => new Set(),
+  })
+  private readonly allPicked = linkedSignal<string, AllPicked | null>({
+    source: this.filterKey,
+    computation: () => null,
+  })
+
+  /**
+   * What "select all" would take (`GET /transactions/ids`), read while
+   * selecting: the first 500 rows a person can pick and how many match.
+   */
+  readonly selectable = resource<SelectableIds, { query: object; revision: number } | undefined>({
+    params: () =>
+      this.selecting()
+        ? { query: toIdsQuery(this.filters()), revision: this.revision() }
+        : undefined,
+    loader: ({ params, abortSignal }) => this.api.ids(params.query, abortSignal),
+  })
+
+  /**
+   * The ids a bulk change sends. Hand picks count while their row is in
+   * the list; after "select all" the picks reach rows not loaded yet.
+   */
+  readonly selectedIds = computed(() => {
+    const picked = this.picked()
+    if (this.allPicked()) {
+      return [...picked]
+    }
+    return [
+      ...new Set(
+        this.rows()
+          .filter((row) => picked.has(row.id))
+          .map((row) => row.id)
+      ),
+    ]
+  })
+  readonly selectedCount = computed(() => this.selectedIds().length)
+  /** The picked rows that are loaded (the only ones with data on screen). */
+  readonly selectedRows = computed(() => {
+    const picked = this.picked()
+    return this.rows().filter((row) => picked.has(row.id))
+  })
+  /** Every picked row is loaded: their tags and dates are all known. */
+  readonly selectionLoaded = computed(() => {
+    const loaded = new Set(this.rows().map((row) => row.id))
+    return this.selectedIds().every((id) => loaded.has(id))
+  })
+  /** How many "select all" would pick, while it would add anything; else null. */
+  readonly selectAllOffer = computed(() => {
+    if (!this.selecting() || !this.selectable.hasValue()) {
+      return null
+    }
+    const { ids, total } = this.selectable.value()
+    const picked = this.picked()
+    return total > 0 && ids.some((id) => !picked.has(id)) ? total : null
+  })
+  /** More rows match than one bulk change takes: only the first ones are picked. */
+  readonly selectionCap = computed(() => {
+    const all = this.allPicked()
+    return all?.capped ? { count: this.selectedCount(), total: all.total } : null
+  })
+
+  startSelecting(row?: Transaction): void {
+    this.picked.set(new Set(row && !row.isMasked ? [row.id] : []))
+    this.allPicked.set(null)
+    this.selecting.set(true)
+  }
+
+  stopSelecting(): void {
+    this.selecting.set(false)
+    this.picked.set(new Set())
+    this.allPicked.set(null)
+  }
+
+  /** Picks or drops a row; the partner's private rows cannot be picked. */
+  toggle(row: Transaction): void {
+    if (row.isMasked) {
+      return
+    }
+    this.picked.update((ids) => {
+      const next = new Set(ids)
+      if (!next.delete(row.id)) {
+        next.add(row.id)
+      }
+      return next
+    })
+  }
+
+  isPicked(id: number): boolean {
+    return this.picked().has(id)
+  }
+
+  /** Every match the API lists (at most 500), loaded or not. */
+  selectAll(): void {
+    if (!this.selectable.hasValue()) {
+      return
+    }
+    const { ids, total } = this.selectable.value()
+    this.picked.set(new Set(ids))
+    this.allPicked.set({ total, capped: total > ids.length })
   }
 
   /* ------------------------------------------------------------- changes */
@@ -350,13 +464,13 @@ export class TransactionsStore {
   /**
    * Adds and removes tags on the selected rows (a transfer changes both
    * legs) and says how many changed; null when the API refused it (the
-   * toast says why). The months of the rows reload.
+   * toast says why). The months of the rows reload and the selection ends.
    */
-  async bulkTags(
-    rows: readonly Transaction[],
-    changes: { add: readonly string[]; remove: readonly string[] }
-  ): Promise<BulkResult | null> {
-    return this.bulk(rows, () => this.api.bulkTags(ids(rows), changes), {
+  async bulkTags(changes: {
+    add: readonly string[]
+    remove: readonly string[]
+  }): Promise<BulkResult | null> {
+    return this.bulk((ids) => this.api.bulkTags(ids, changes), {
       /** t(transactions.toast.bulkTagged) */
       messageKey: 'transactions.toast.bulkTagged',
     })
@@ -366,11 +480,8 @@ export class TransactionsStore {
    * One category (null = none) on the selected rows; transfers, split rows
    * and the partner's private ones are left as they were.
    */
-  async bulkCategorize(
-    rows: readonly Transaction[],
-    categoryId: number | null
-  ): Promise<BulkResult | null> {
-    return this.bulk(rows, () => this.api.bulkCategorize(ids(rows), categoryId), {
+  async bulkCategorize(categoryId: number | null): Promise<BulkResult | null> {
+    return this.bulk((ids) => this.api.bulkCategorize(ids, categoryId), {
       /** t(transactions.toast.bulkCategorized) */
       messageKey: 'transactions.toast.bulkCategorized',
     })
@@ -461,14 +572,30 @@ export class TransactionsStore {
     }
   }
 
+  /**
+   * Sends the selection. Rows not loaded have no date on screen, so a change
+   * that reached them reloads every month. A row deleted meanwhile makes the
+   * API refuse the whole call (422 `ids`): the selection is read again and
+   * the person told, nothing changed (and there is nothing to undo).
+   */
   private async bulk(
-    rows: readonly Transaction[],
-    change: () => Promise<BulkResult>,
+    change: (ids: number[]) => Promise<BulkResult>,
     toast: { messageKey: string }
   ): Promise<BulkResult | null> {
+    const ids = this.selectedIds()
+    if (ids.length === 0) {
+      return null
+    }
+    const dates = this.selectedRows().map((row) => row.date)
+    const loaded = this.selectionLoaded()
     try {
-      const result = await change()
-      this.invalidate(...rows.map((row) => row.date))
+      const result = await change(ids)
+      if (loaded) {
+        this.invalidate(...dates)
+      } else {
+        this.months.invalidateAll()
+      }
+      this.stopSelecting()
       this.toasts.show({
         messageKey: toast.messageKey,
         params: { updated: result.updated, skipped: result.skipped },
@@ -476,8 +603,36 @@ export class TransactionsStore {
       })
       return result
     } catch (error) {
-      this.fail(error)
+      const failure = toApiError(error)
+      if (failure.kind === 'validation' && 'ids' in failure.fields) {
+        await this.refreshSelection()
+      } else {
+        this.fail(error)
+      }
       return null
+    }
+  }
+
+  /** Drops the picks that are gone (or no longer match) and says so. */
+  private async refreshSelection(): Promise<void> {
+    try {
+      const fresh = await this.api.ids(toIdsQuery(this.filters()))
+      const all = this.allPicked()
+      // A partial answer (over 500 matches) cannot tell which hand picks are gone:
+      // the list reload drops them from the loaded rows instead.
+      if (all || fresh.total <= fresh.ids.length) {
+        const still = new Set(fresh.ids)
+        this.picked.update((ids) => new Set([...ids].filter((id) => still.has(id))))
+      }
+      if (all) {
+        this.allPicked.set({ total: fresh.total, capped: fresh.total > fresh.ids.length })
+      }
+      this.selectable.set(fresh)
+      this.list.reload()
+      /** t(transactions.toast.selectionRefreshed) */
+      this.toasts.show({ messageKey: 'transactions.toast.selectionRefreshed', status: 'warning' })
+    } catch (error) {
+      this.fail(error)
     }
   }
 
@@ -541,10 +696,6 @@ export class TransactionsStore {
     const message = failureMessage(failure)
     this.toasts.show({ messageKey: message.key, params: message.params, status: 'critical' })
   }
-}
-
-function ids(rows: readonly Transaction[]): number[] {
-  return [...new Set(rows.map((row) => row.id))]
 }
 
 /** The row as it will look once the PATCH lands (amounts typed positive, signed by kind). */

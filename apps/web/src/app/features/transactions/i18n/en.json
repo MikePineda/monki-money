@@ -77,7 +77,8 @@
     "private": "Only the person who paid can change a private transaction.",
     "bulkTagged": "{updated, plural, one {Tags changed on # transaction} other {Tags changed on # transactions}}{skipped, plural, =0 {.} one {; # left as it was.} other {; # left as they were.}}",
     "bulkCategorized": "{updated, plural, one {# transaction categorised} other {# transactions categorised}}{skipped, plural, =0 {.} one {; # left as it was.} other {; # left as they were.}}",
-    "payslipLine": "This belongs to a payslip: delete the payslip to remove it."
+    "payslipLine": "This belongs to a payslip: delete the payslip to remove it.",
+    "selectionRefreshed": "Some selected transactions are gone. Selection updated; try again."
   },
   "edit": {
     "title": "Edit transaction",
@@ -128,7 +129,9 @@
     "clear": "Clear selection",
     "category": "Category",
     "tag": "Tag",
-    "categoryTitle": "{count, plural, one {Category for # transaction} other {Category for # transactions}}"
+    "categoryTitle": "{count, plural, one {Category for # transaction} other {Category for # transactions}}",
+    "all": "{count, plural, one {Select # match} other {Select all #}}",
+    "firstOf": "First {count} of {total} selected"
   },
   "bulkTags": {
     "title": "{count, plural, one {Tag # transaction} other {Tag # transactions}}",
@@ -136,6 +139,7 @@
     "remove": "Take off",
     "removeHint": "Tap a tag to take it off every selected transaction.",
     "removeTag": "Take {tag} off",
-    "apply": "Apply"
+    "apply": "Apply",
+    "removeHintAll": "Some selected transactions are not on screen, so every tag is listed. Tap one to take it off wherever it is."
   }
 }
