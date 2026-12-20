@@ -1,5 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import { FieldError } from '#exceptions/field_error'
+import { isUnstorableText } from '#exceptions/unstorable_text'
 import type { I18n } from '@adonisjs/i18n'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 
@@ -104,7 +105,8 @@ function detailsOf(error: unknown): Record<string, unknown> {
  *   key violations answer 409 too: `E_CATEGORY_IN_USE` / `E_ACCOUNT_IN_USE`
  *   when deleting the parent lost a race against an insert, else
  *   `E_CONFLICT`. Deadlocks and serialization failures answer 409
- *   `E_CONCURRENT_UPDATE` (retryable).
+ *   `E_CONCURRENT_UPDATE` (retryable). Text Postgres cannot hold (a NUL
+ *   byte) answers 400 `E_INVALID_TEXT`, unlogged like every other 400.
  * - 5xx: `E_INSIGHTS_UNAVAILABLE` / `E_LLM_UNAVAILABLE` /
  *   `E_STORAGE_UNAVAILABLE` (503, see PUBLIC_SERVER_ERROR_CODES) answer
  *   their translated `{ message, code }` everywhere; any other one shows the
@@ -136,6 +138,12 @@ export default class HttpExceptionHandler extends ExceptionHandler {
         message: translate('E_CONCURRENT_UPDATE', 'Concurrent update'),
         code: 'E_CONCURRENT_UPDATE',
       })
+    }
+
+    if (isUnstorableText(error)) {
+      return ctx.response
+        .status(400)
+        .send({ message: translate('E_INVALID_TEXT', 'Invalid text'), code: 'E_INVALID_TEXT' })
     }
 
     if (hasPgCode(error, PG_FOREIGN_KEY_VIOLATION)) {
@@ -208,12 +216,7 @@ export default class HttpExceptionHandler extends ExceptionHandler {
       ctx.logger.warn({ err: error }, (error as Error).message)
       return
     }
-    if (code === 'E_OAUTH' && (error as { status?: number }).status === 503) {
-      // An OAuth protocol answer (a 503 when registration is at its
-      // ceiling): expected, never a crash.
-      ctx.logger.warn({ err: error }, (error as Error).message)
-      return
-    }
+    if (isUnstorableText(error)) return
     return super.report(error, ctx)
   }
 }

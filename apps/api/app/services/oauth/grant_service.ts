@@ -47,6 +47,25 @@ export default class GrantService {
   }
 
   /**
+   * Ends every connection `userId` made for `householdId`, in the
+   * transaction that ends their membership: joining the same household
+   * again must not bring an old token back.
+   */
+  static async revokeForHousehold(
+    userId: number,
+    householdId: number,
+    trx: TransactionClientContract
+  ) {
+    const now = DateTime.now().toJSDate()
+    await trx
+      .from('oauth_grants')
+      .where('user_id', userId)
+      .where('household_id', householdId)
+      .whereNull('revoked_at')
+      .update({ revoked_at: now, updated_at: now })
+  }
+
+  /**
    * At most MAX_GRANTS_PER_USER active grants per person: approving one
    * more revokes the least recently used ones (never `keepId`, the grant
    * just approved).

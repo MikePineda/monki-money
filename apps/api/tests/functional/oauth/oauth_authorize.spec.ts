@@ -143,40 +143,40 @@ test.group('OAuth register (RFC 7591)', () => {
     assert.lengthOf(stored.clientName!, 200)
   })
 
-  test('test_registration_answers_503_when_too_many_clients_await_approval_in_a_day', async ({
+  test('test_a_flood_of_registrations_evicts_the_oldest_unapproved_clients_and_blocks_nobody', async ({
     client,
     assert,
   }) => {
+    const minutesAgo = (minutes: number) => DateTime.now().minus({ minutes }).toJSDate()
     const row = (n: number, extra: Record<string, unknown> = {}) => ({
       client_id: `mm_client_flood_${n}`,
       client_name: null,
       redirect_uris: JSON.stringify([CLAUDE_CALLBACK]),
       last_granted_at: null,
-      created_at: new Date(),
-      updated_at: new Date(),
+      created_at: minutesAgo(10),
+      updated_at: minutesAgo(10),
       ...extra,
     })
-    const day = DateTime.now().minus({ hours: 23 }).toJSDate()
-    // Approved clients and clients from before the last 24 hours do not count.
     await db
       .table('oauth_clients')
       .multiInsert([
         ...Array.from({ length: MAX_UNGRANTED_CLIENTS - 1 }, (_, n) => row(n)),
-        row(-1, { last_granted_at: day }),
+        row(-1, { created_at: minutesAgo(60) }),
+        row(-2, { created_at: minutesAgo(90), last_granted_at: minutesAgo(80) }),
       ])
-    await expectStatus(
-      client.post('/api/oauth/register').json({ redirect_uris: [CLAUDE_CALLBACK] }),
-      201
-    )
 
-    const full = await client.post('/api/oauth/register').json({ redirect_uris: [CLAUDE_CALLBACK] })
+    const { client_id: clientId } = await registerClient(client)
 
-    full.assertStatus(503)
-    full.assertBodyContains({ error: 'temporarily_unavailable' })
-    assert.equal(full.header('cache-control'), 'no-store')
-    assert.isDefined(full.header('retry-after'))
-    const count = await db.from('oauth_clients').count('* as total').first()
-    assert.equal(Number(count.total), MAX_UNGRANTED_CLIENTS + 1)
+    const waiting = await db
+      .from('oauth_clients')
+      .whereNull('last_granted_at')
+      .count('* as total')
+      .first()
+    assert.equal(Number(waiting.total), MAX_UNGRANTED_CLIENTS)
+    assert.isNotNull(await OauthClient.findBy('client_id', clientId))
+    assert.isNull(await OauthClient.findBy('client_id', 'mm_client_flood_-1'), 'the oldest')
+    // Someone approved it: never evicted, however old.
+    assert.isNotNull(await OauthClient.findBy('client_id', 'mm_client_flood_-2'))
   })
 })
 
@@ -335,6 +335,71 @@ test.group('OAuth authorize', (group) => {
       code: null,
     })
   })
+
+  test('test_a_malformed_request_of_a_loopback_client_goes_back_to_it', async ({
+    client,
+    assert,
+  }) => {
+    const redirectUri = 'http://127.0.0.1:49152/callback'
+    const { client_id: clientId } = await registerClient(client, { redirect_uris: [redirectUri] })
+
+    const response = await authorize(client, { clientId, redirectUri, challenge: null })
+
+    response.assertStatus(302)
+    assert.equal(errorRedirect(response.header('location')!).base, redirectUri)
+  })
+
+  test('test_a_malformed_request_of_an_unknown_client_never_leaves_our_site ({$self})')
+    .with([
+      { name: 'missing PKCE', params: { challenge: null } },
+      { name: 'implicit flow', params: { responseType: 'token' } },
+      { name: 'another resource', params: { resource: 'https://other.example/mcp' } },
+      { name: 'overlong state', params: { state: 's'.repeat(1001) } },
+    ])
+    .run(async ({ client, assert }, entry) => {
+      const redirectUri = 'https://tools.example.com/callback'
+      const { client_id: clientId } = await registerClient(client, { redirect_uris: [redirectUri] })
+
+      const response = await authorize(client, { clientId, redirectUri, ...entry.params })
+
+      response.assertStatus(400)
+      assert.isUndefined(response.header('location'))
+      response.assertBodyContains({ code: 'E_OAUTH_INVALID_REQUEST' })
+      assert.lengthOf(await OauthAuthorizationRequest.all(), 0)
+    })
+
+  test('test_a_well_formed_request_of_an_unknown_client_still_reaches_the_consent_screen', async ({
+    client,
+  }) => {
+    const redirectUri = 'https://tools.example.com/callback'
+    const { client_id: clientId } = await registerClient(client, { redirect_uris: [redirectUri] })
+
+    await parkRequest(client, { clientId, redirectUri })
+  })
+
+  test('test_a_browser_gets_a_plain_page_for_a_refused_request ({$self})')
+    .with([
+      { language: 'en-AU', text: 'This app sent an incomplete request' },
+      { language: 'es-MX', text: 'Esta app envió una solicitud incompleta' },
+    ])
+    .run(async ({ client, assert }, { language, text }) => {
+      const redirectUri = 'https://tools.example.com/callback'
+      const { client_id: clientId } = await registerClient(client, { redirect_uris: [redirectUri] })
+
+      const response = await authorize(client, { clientId, redirectUri, challenge: null })
+        .header('accept', 'text/html,application/xhtml+xml,*/*;q=0.8')
+        .header('accept-language', language)
+
+      response.assertStatus(400)
+      assert.match(response.header('content-type')!, /^text\/html/)
+      assert.include(response.header('content-security-policy')!, "default-src 'none'")
+      assert.equal(response.header('cache-control'), 'no-store')
+      assert.isUndefined(response.header('location'))
+      assert.isUndefined(response.header('set-cookie'))
+      assert.include(response.text(), text)
+      // Nothing the client chose is on the page, not even as text.
+      assert.notInclude(response.text(), 'tools.example.com')
+    })
 
   test('test_the_resource_may_carry_one_trailing_slash_or_be_left_out', async ({ client }) => {
     const { client_id: clientId } = await registerClient(client)

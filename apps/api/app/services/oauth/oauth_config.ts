@@ -16,6 +16,15 @@ export const OAUTH_LIFETIMES = {
   refresh: 60 * 24 * 60 * 60,
 } as const
 
+/**
+ * A refresh token presented again within this many seconds of its first use
+ * is a retry (a lost response, two parallel refreshes), not a theft.
+ */
+export const REFRESH_RETRY_SECONDS = 60
+
+/** Extra pairs the retries of one refresh token may get, however many arrive in that window. */
+export const MAX_REFRESH_RETRIES = 3
+
 /** Active grants a person may have; approving one more revokes the least recently used. */
 export const MAX_GRANTS_PER_USER = 10
 
@@ -23,9 +32,10 @@ export const MAX_GRANTS_PER_USER = 10
 export const UNGRANTED_CLIENT_HOURS = 24
 
 /**
- * At most this many clients registered in the last UNGRANTED_CLIENT_HOURS
- * that nobody approved yet; registration answers 503 above it (a ceiling on
- * what anonymous callers can make the database keep, whatever their IPs).
+ * At most this many clients that nobody approved yet; registering one more
+ * deletes the oldest (a ceiling on what anonymous callers can make the
+ * database keep, whatever their IPs). Evicting rather than refusing: a flood
+ * must not keep everyone else from connecting until the next day.
  */
 export const MAX_UNGRANTED_CLIENTS = 5000
 

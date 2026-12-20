@@ -1,13 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import OauthClient from '#models/oauth_client'
 import { OAuthProtocolError } from '#services/oauth/oauth_error'
-import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import {
   GRANTED_SCOPES,
   MAX_REDIRECT_URIS_BYTES,
   MAX_UNGRANTED_CLIENTS,
-  UNGRANTED_CLIENT_HOURS,
 } from '#services/oauth/oauth_config'
 import { redirectUriProblem } from '#domain/oauth/redirect_uri'
 
@@ -116,14 +114,13 @@ export default class ClientRegistry {
         ? rawName.trim().slice(0, CLIENT_NAME_MAX)
         : null
 
-    await this.assertRoomForAnotherClient()
-
     const client = await OauthClient.create({
       clientId: `mm_client_${randomBytes(18).toString('base64url')}`,
       clientName,
       redirectUris,
       lastGrantedAt: null,
     })
+    await this.evictOldestUngranted()
 
     return {
       client_id: client.clientId,
@@ -138,26 +135,25 @@ export default class ClientRegistry {
   }
 
   /**
-   * A global ceiling on clients registered in the last
-   * UNGRANTED_CLIENT_HOURS that nobody approved: per-IP limits stay
-   * generous (Claude users share egress addresses), so this is what bounds
-   * the rows anonymous callers can create. Pruning deletes them after that
-   * window, so the door reopens by itself.
+   * Keeps the newest MAX_UNGRANTED_CLIENTS clients nobody approved and
+   * deletes the rest: per-IP limits stay generous (Claude users share egress
+   * addresses), so this is what bounds the rows anonymous callers can
+   * create. A client needs its row only until its person approves, minutes
+   * later, so a flood from one address never reaches a fresh one.
    */
-  protected async assertRoomForAnotherClient() {
-    const since = DateTime.now().minus({ hours: UNGRANTED_CLIENT_HOURS }).toJSDate()
-    const row: { total: string | number } | null = await db
+  protected async evictOldestUngranted() {
+    await db
       .from('oauth_clients')
       .whereNull('last_granted_at')
-      .where('created_at', '>=', since)
-      .count('* as total')
-      .first()
-    if (Number(row?.total ?? 0) >= MAX_UNGRANTED_CLIENTS) {
-      throw new OAuthProtocolError(
-        'temporarily_unavailable',
-        'Too many clients are waiting for approval; try again later',
-        60 * 60
+      .whereIn('id', (query) =>
+        query
+          .from('oauth_clients')
+          .select('id')
+          .whereNull('last_granted_at')
+          .orderBy('created_at', 'desc')
+          .orderBy('id', 'desc')
+          .offset(MAX_UNGRANTED_CLIENTS)
       )
-    }
+      .delete()
   }
 }

@@ -173,4 +173,22 @@ test.group('MCP: call logging', (group) => {
     assert.exists(error?.context.err)
     await mcp.close()
   })
+
+  test('test_an_argument_the_database_cannot_store_is_invalid_input_not_a_failure', async ({
+    assert,
+  }) => {
+    const fixture = await createHousehold({ users: 1 })
+    const { lines, logger } = memoryLogger()
+    const mcp = await connectMcp(principalFor(fixture, fixture.owner), { logger })
+
+    const answer = await mcp.call('search_transactions', { text: 'a\u0000b' })
+
+    assert.isTrue(answer.isError)
+    assert.include(answer.text, 'Invalid input')
+    assert.lengthOf(
+      lines.filter((line) => line.level === 'error'),
+      0
+    )
+    await mcp.close()
+  })
 })

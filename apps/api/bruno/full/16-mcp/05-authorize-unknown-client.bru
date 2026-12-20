@@ -19,6 +19,6 @@ docs {
   `oauth_server.authorize`: checks `client_id` and `redirect_uri` first; a
   bad one answers 400 and never redirects. Otherwise it parks the request
   (15 minutes) and answers 302 to `/connect?request=<id>`; later errors
-  (PKCE, response_type, resource) go back to the client with `error`,
-  `state` and `iss`.
+  (PKCE, response_type, resource) go back to Claude or a loopback client
+  with `error`, `state` and `iss`; any other client gets a 400 here too.
 }

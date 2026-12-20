@@ -630,7 +630,7 @@ export class OauthGrantSchema extends BaseModel {
 }
 
 export class OauthTokenSchema extends BaseModel {
-  static $columns = ['createdAt', 'expiresAt', 'id', 'kind', 'oauthGrantId', 'tokenHash', 'usedAt'] as const
+  static $columns = ['createdAt', 'expiresAt', 'id', 'kind', 'oauthGrantId', 'retryCount', 'tokenHash', 'usedAt'] as const
   $columns = OauthTokenSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -642,6 +642,8 @@ export class OauthTokenSchema extends BaseModel {
   declare kind: string
   @column()
   declare oauthGrantId: number
+  @column()
+  declare retryCount: number
   @column()
   declare tokenHash: string
   @column.dateTime()

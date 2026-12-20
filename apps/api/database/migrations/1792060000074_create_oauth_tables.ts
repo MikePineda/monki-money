@@ -15,7 +15,8 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
  *   (15 minutes) and, once approved, its one-time code (5 minutes).
  * - `oauth_tokens`: access (1 hour) and refresh (60 days, rotated) tokens.
  *   A rotated refresh token keeps its row (`used_at`) so a replay is
- *   recognised and revokes the grant.
+ *   recognised: a retry within a minute gets another pair (`retry_count`
+ *   bounds how many), a later one revokes the grant.
  *
  * Request ids, codes and tokens are stored only as their SHA-256 (hex).
  * Everything cascades from users, households and clients, so deleting an
@@ -129,6 +130,7 @@ export default class extends BaseSchema {
       table.string('token_hash', 64).notNullable().unique()
       table.timestamp('expires_at', { useTz: true }).notNullable()
       table.timestamp('used_at', { useTz: true }).nullable()
+      table.integer('retry_count').notNullable().defaultTo(0)
       table.timestamp('created_at', { useTz: true }).notNullable()
 
       table.index(['oauth_grant_id'])

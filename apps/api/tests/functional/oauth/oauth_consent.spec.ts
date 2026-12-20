@@ -5,7 +5,7 @@ import db from '@adonisjs/lucid/services/db'
 import { hashSecret } from '#domain/oauth/secrets'
 import { UserFactory } from '#database/factories/user_factory'
 import { createHousehold } from '#tests/helpers/household'
-import { withoutGlobalTransaction } from '#tests/helpers/committed'
+import { untilSomeoneWaitsOnALock, withoutGlobalTransaction } from '#tests/helpers/committed'
 import OauthAuthorizationRequest from '#models/oauth_authorization_request'
 import {
   approve,
@@ -39,6 +39,12 @@ test.group('OAuth consent: reading a request', () => {
         uri: 'https://claude.com/api/mcp/auth_callback',
         clientName: 'Anything',
         expected: { displayName: 'Claude', trust: 'known', redirectHost: 'claude.com' },
+      },
+      {
+        name: 'another address on claude.ai',
+        uri: 'https://claude.ai/somewhere/else',
+        clientName: 'Claude',
+        expected: { displayName: 'claude.ai', trust: 'unknown', redirectHost: 'claude.ai' },
       },
       {
         name: 'loopback',
@@ -243,6 +249,37 @@ test.group('OAuth consent: deciding', () => {
       fixture.member.id,
     ])
     assert.lengthOf(grants, 1)
+  })
+
+  test('test_approving_while_leaving_the_household_makes_no_grant', async ({
+    client,
+    assert,
+    cleanup,
+  }) => {
+    const committed = await withoutGlobalTransaction(cleanup)
+    const fixture = committed.track(await createHousehold({ users: 2 }))
+    cleanup(async () => {
+      await db.from('oauth_clients').delete()
+    })
+    const requestId = await parked(client)
+
+    // The person is leaving: their membership is gone, not committed yet.
+    const trx = await db.transaction()
+    cleanup(async () => {
+      if (!trx.isCompleted) await trx.rollback()
+    })
+    await trx.from('household_members').where('user_id', fixture.member.id).delete()
+    const approving = client
+      .post(`/api/v1/oauth/requests/${requestId}/approve`)
+      .actingAs(fixture.member)
+      .then((response) => response)
+    await untilSomeoneWaitsOnALock()
+    await trx.commit()
+
+    const response = await approving
+    response.assertStatus(403)
+    response.assertBodyContains({ code: 'E_NO_HOUSEHOLD' })
+    assert.lengthOf(await OauthGrant.query().where('user_id', fixture.member.id), 0)
   })
 
   test('test_an_eleventh_grant_revokes_the_least_recently_used', async ({ client, assert }) => {

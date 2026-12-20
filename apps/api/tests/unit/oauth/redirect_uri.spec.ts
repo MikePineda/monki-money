@@ -58,17 +58,52 @@ test.group('OAuth redirect URIs: matching at authorize', () => {
 })
 
 test.group('OAuth redirect URIs: trust shown on the consent screen', () => {
-  test('test_claude_hosts_are_known', ({ assert }) => {
+  test('test_only_claudes_exact_callbacks_are_known', ({ assert }) => {
     assert.deepEqual(clientTrust('https://claude.ai/api/mcp/auth_callback', 'Anything'), {
       trust: 'known',
       host: 'claude.ai',
       displayName: 'Claude',
     })
-    assert.equal(clientTrust('https://claude.com/cb', null).trust, 'known')
-    // Exact hosts only: a subdomain or a look-alike is not Claude.
-    assert.equal(clientTrust('https://evil.claude.ai/cb', 'Claude').trust, 'unknown')
-    assert.equal(clientTrust('https://claude.ai.example.com/cb', 'Claude').trust, 'unknown')
+    assert.deepEqual(clientTrust('https://claude.com/api/mcp/auth_callback', null), {
+      trust: 'known',
+      host: 'claude.com',
+      displayName: 'Claude',
+    })
   })
+
+  test('test_any_other_address_on_claudes_hosts_is_unknown ({$self})')
+    .with([
+      'https://claude.ai/',
+      'https://claude.ai/cb',
+      'https://claude.ai/api/mcp/auth_callback/',
+      'https://claude.ai/api/mcp/auth_callback?next=x',
+      'https://claude.com/api/mcp/auth_callback2',
+      'https://evil.claude.ai/api/mcp/auth_callback',
+      'https://claude.ai.example.com/api/mcp/auth_callback',
+    ])
+    .run(({ assert }, uri) => {
+      const { trust, displayName } = clientTrust(uri, 'Claude')
+      assert.equal(trust, 'unknown')
+      assert.notEqual(displayName, 'Claude')
+    })
+
+  test('test_an_unknown_host_is_shown_with_its_port', ({ assert }) => {
+    assert.deepEqual(clientTrust('https://claude.ai:8443/api/mcp/auth_callback', 'Claude'), {
+      trust: 'unknown',
+      host: 'claude.ai:8443',
+      displayName: 'claude.ai:8443',
+    })
+  })
+
+  test('test_a_host_named_like_an_object_property_is_unknown ({$self})')
+    .with(['constructor', '__proto__', 'tostring', 'hasownproperty'])
+    .run(({ assert }, host) => {
+      assert.deepEqual(clientTrust(`https://${host}/cb`, 'Claude'), {
+        trust: 'unknown',
+        host,
+        displayName: host,
+      })
+    })
 
   test('test_loopback_is_a_program_on_this_device', ({ assert }) => {
     assert.deepEqual(clientTrust('http://127.0.0.1:4545/cb', 'Inspector'), {

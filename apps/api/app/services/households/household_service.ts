@@ -11,6 +11,7 @@ import HouseholdOwnershipTransfer from '#models/household_ownership_transfer'
 import { AuthorizationResponse, errors as bouncerErrors } from '@adonisjs/bouncer'
 import { FieldError } from '#exceptions/field_error'
 import HouseholdCreator from '#services/households/household_creator'
+import GrantService from '#services/oauth/grant_service'
 import PushSubscriptionService from '#services/push/push_subscription_service'
 import { canRestore, deletionDate } from '#domain/households/deletion_window'
 import type { NewHouseholdInput, UpdateHouseholdInput } from '#services/households/dto'
@@ -109,7 +110,8 @@ export default class HouseholdService {
    * whoever enters them (app/domain/ledger/payer.ts) instead of someone who
    * is gone. History is history: payer and creator of existing rows keep
    * pointing at them (their private rows become ordinary rows,
-   * app/domain/ledger/privacy.ts). The session stays valid; with no current
+   * app/domain/ledger/privacy.ts). The assistants they connected to this
+   * household lose access for good. The session stays valid; with no current
    * household the next household request answers E_NO_HOUSEHOLD.
    */
   async leave(membership: HouseholdMember, user: User) {
@@ -127,6 +129,7 @@ export default class HouseholdService {
       user.currentHouseholdId = null
       await user.save()
       await PushSubscriptionService.followPerson(user.id, null, trx)
+      await GrantService.revokeForHousehold(user.id, current.householdId, trx)
     })
   }
 

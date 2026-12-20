@@ -18,9 +18,11 @@ const queue = [appManifest]
 
 while (queue.length > 0) {
   const manifest = queue.pop()
-  const { name, dependencies = {}, optionalDependencies = {} } = JSON.parse(
-    readFileSync(manifest, 'utf8')
-  )
+  const {
+    name,
+    dependencies = {},
+    optionalDependencies = {},
+  } = JSON.parse(readFileSync(manifest, 'utf8'))
   for (const dependency of Object.keys(dependencies)) {
     if (dependency in optionalDependencies) continue
     let found

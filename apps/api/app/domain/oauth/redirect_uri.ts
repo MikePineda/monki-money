@@ -6,9 +6,10 @@
  *   2000 characters;
  * - authorize: the exact registered string, except loopback URIs, which
  *   match on any port (native apps pick a free port at run time);
- * - consent: the evidence of who the client is is the redirect HOST, never
- *   the name it registered with (a client names itself): an unknown host is
- *   shown as that host; only a loopback client keeps its own name.
+ * - consent: the evidence of who the client is is the redirect URI, never
+ *   the name it registered with (a client names itself): only Claude's own
+ *   callbacks are Claude, anything else remote is shown as its host, and
+ *   only a loopback client keeps its own name.
  */
 
 export type RedirectUriProblem = 'invalid' | 'scheme' | 'insecure' | 'fragment' | 'userinfo'
@@ -19,11 +20,14 @@ const MAX_LENGTH = 2000
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', 'localhost'])
 
-/** Exact hosts whose redirect proves the client is Claude. */
-const KNOWN_HOSTS: Record<string, string> = {
-  'claude.ai': 'Claude',
-  'claude.com': 'Claude',
-}
+/**
+ * The exact callbacks that prove the client is Claude. Not the hosts: other
+ * addresses on them (a page that forwards, another port) prove nothing.
+ */
+const KNOWN_CALLBACKS = new Map([
+  ['https://claude.ai/api/mcp/auth_callback', 'Claude'],
+  ['https://claude.com/api/mcp/auth_callback', 'Claude'],
+])
 
 function parse(value: string): URL | null {
   if (value.length > MAX_LENGTH || !URL.canParse(value)) return null
@@ -64,17 +68,19 @@ export function redirectUriMatches(registered: readonly string[], presented: str
   })
 }
 
-/** Who the consent screen says is asking, judged by the redirect host. */
+/** Who the consent screen says is asking, judged by the redirect URI. */
 export function clientTrust(
   redirectUri: string,
   clientName: string | null
 ): { trust: ClientTrust; host: string; displayName: string } {
-  const host = new URL(redirectUri).hostname
-  const known = KNOWN_HOSTS[host]
+  const { hostname, host } = new URL(redirectUri)
+  const known = KNOWN_CALLBACKS.get(redirectUri)
   if (known) return { trust: 'known', host, displayName: known }
   // A program on this device may name itself; a remote host may not (a
   // self-chosen "Claude" on any other host would be a spoof).
-  if (isLoopbackHost(host)) return { trust: 'local', host, displayName: clientName?.trim() || host }
+  if (isLoopbackHost(hostname)) {
+    return { trust: 'local', host: hostname, displayName: clientName?.trim() || hostname }
+  }
   return { trust: 'unknown', host, displayName: host }
 }
 

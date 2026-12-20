@@ -4,6 +4,12 @@ import TokenService from '#services/oauth/token_service'
 import OauthPruner from '#services/oauth/oauth_pruner'
 import ClientRegistry from '#services/oauth/client_registry'
 import AuthorizationService from '#services/oauth/authorization_service'
+import { sendAuthorizeErrorPage, wantsHtml } from '#services/oauth/authorize_error_page'
+import {
+  OAuthInvalidClient,
+  OAuthInvalidRedirectUri,
+  OAuthInvalidRequest,
+} from '#exceptions/errors'
 
 /**
  * The OAuth endpoints machines (and, for authorize, browsers) call, under
@@ -23,10 +29,23 @@ export default class OauthServerController {
   /**
    * GET /api/oauth/authorize: 302 to the consent screen
    * (`/connect?request=`), or back to the client with an error. An unknown
-   * client or an unregistered redirect URI answers 400 and never redirects.
+   * client, an unregistered redirect URI or a malformed request of a client
+   * we cannot vouch for answers 400 and never redirects: a page for a
+   * browser, the API's `{ message, code }` for anything else.
    */
   async authorize(ctx: HttpContext) {
-    const target = await this.authorization.park(ctx.request.qs())
+    let target: string
+    try {
+      target = await this.authorization.park(ctx.request.qs())
+    } catch (error) {
+      const refused =
+        error instanceof OAuthInvalidClient ||
+        error instanceof OAuthInvalidRedirectUri ||
+        error instanceof OAuthInvalidRequest
+      if (!refused || !wantsHtml(ctx)) throw error
+      const message = ctx.i18n.t(`errors.${error.code}`, {}, error.message)
+      return sendAuthorizeErrorPage(ctx, error.status, message)
+    }
     // Set by hand: Adonis' redirect helper would re-encode the target and
     // may forward this request's query string (config/app.ts `redirect`).
     ctx.response.status(302).header('Location', target)
@@ -40,7 +59,6 @@ export default class OauthServerController {
 
   /** POST /api/oauth/register: dynamic client registration (RFC 7591), 201. */
   async register(ctx: HttpContext) {
-    // Prune first: the registry's ceiling counts what is left.
     await this.pruner.prune()
     const registration = await this.registry.register(ctx.request.body())
     ctx.response.status(201)

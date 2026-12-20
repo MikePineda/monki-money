@@ -18,6 +18,7 @@ import {
   tokenRequest,
   expectStatus,
 } from '#tests/helpers/oauth'
+import { MAX_REFRESH_RETRIES, REFRESH_RETRY_SECONDS } from '#services/oauth/oauth_config'
 import type { ApiClient } from '@japa/api-client'
 import type User from '#models/user'
 
@@ -43,6 +44,16 @@ async function approvedCode(client: ApiClient, user: User) {
     .firstOrFail()
   return { clientId, code, verifier, exchange, grant }
 }
+
+const refreshWith = (client: ApiClient, refreshToken: string, extra: Record<string, string> = {}) =>
+  tokenRequest(client, { grant_type: 'refresh_token', refresh_token: refreshToken, ...extra })
+
+/** Moves the first use of a refresh token `seconds` into the past. */
+const usedSecondsAgo = (refreshToken: string, seconds: number) =>
+  db
+    .from('oauth_tokens')
+    .where('token_hash', hashSecret(refreshToken))
+    .update({ used_at: DateTime.now().minus({ seconds }).toJSDate() })
 
 test.group('OAuth token: authorization code', () => {
   test('test_the_code_is_stored_only_as_its_hash_and_works_once', async ({ client, assert }) => {
@@ -230,31 +241,105 @@ test.group('OAuth token: refresh', () => {
     assert.isNotNull(row.used_at)
   })
 
-  test('test_a_replayed_refresh_token_fails_and_revokes_the_grant', async ({ client, assert }) => {
+  test('test_a_refresh_retried_within_a_minute_gets_another_pair_and_both_pairs_work', async ({
+    client,
+    assert,
+  }) => {
+    const { owner } = await createHousehold()
+    const { tokens, grant, clientId } = await connect(client, owner)
+    const first = await refreshWith(client, tokens.refresh_token, { client_id: clientId })
+    first.assertStatus(200)
+    await usedSecondsAgo(tokens.refresh_token, REFRESH_RETRY_SECONDS - 5)
+
+    const retry = await refreshWith(client, tokens.refresh_token, { client_id: clientId })
+
+    retry.assertStatus(200)
+    assert.notEqual(retry.body().refresh_token, first.body().refresh_token)
+    await grant.refresh()
+    assert.isNull(grant.revokedAt)
+    for (const pair of [first.body(), retry.body()]) {
+      await expectStatus(mcpPost(client, rpc.toolsList(), pair.access_token), 200)
+      await expectStatus(refreshWith(client, pair.refresh_token), 200)
+    }
+  })
+
+  test('test_a_refresh_token_replayed_after_a_minute_fails_and_revokes_the_grant', async ({
+    client,
+    assert,
+  }) => {
     const { owner } = await createHousehold()
     const { tokens, grant } = await connect(client, owner)
-    const first = await tokenRequest(client, {
-      grant_type: 'refresh_token',
-      refresh_token: tokens.refresh_token,
-    })
+    const first = await refreshWith(client, tokens.refresh_token)
     first.assertStatus(200)
+    await usedSecondsAgo(tokens.refresh_token, REFRESH_RETRY_SECONDS + 1)
 
-    const replay = await tokenRequest(client, {
-      grant_type: 'refresh_token',
-      refresh_token: tokens.refresh_token,
-    })
+    const replay = await refreshWith(client, tokens.refresh_token)
 
     replay.assertStatus(400)
     replay.assertBodyContains({ error: 'invalid_grant' })
     await grant.refresh()
     assert.isNotNull(grant.revokedAt)
     // The rotated pair dies with the grant.
-    const rotated = await tokenRequest(client, {
-      grant_type: 'refresh_token',
-      refresh_token: first.body().refresh_token,
-    })
-    rotated.assertStatus(400)
+    await expectStatus(refreshWith(client, first.body().refresh_token), 400)
     await expectStatus(mcpPost(client, rpc.toolsList(), first.body().access_token), 401)
+  })
+
+  test('test_a_retry_does_not_extend_the_window', async ({ client, assert }) => {
+    const { owner } = await createHousehold()
+    const { tokens } = await connect(client, owner)
+    await expectStatus(refreshWith(client, tokens.refresh_token), 200)
+    await usedSecondsAgo(tokens.refresh_token, 30)
+    const firstUse = () =>
+      db.from('oauth_tokens').where('token_hash', hashSecret(tokens.refresh_token)).first()
+    const before = await firstUse()
+
+    await expectStatus(refreshWith(client, tokens.refresh_token), 200)
+
+    const after = await firstUse()
+    assert.deepEqual(after.used_at, before.used_at)
+  })
+
+  test('test_one_old_refresh_token_gives_a_bounded_number_of_extra_pairs', async ({
+    client,
+    assert,
+  }) => {
+    const { owner } = await createHousehold()
+    const { tokens, grant } = await connect(client, owner)
+    const first = await refreshWith(client, tokens.refresh_token)
+    first.assertStatus(200)
+    for (let n = 0; n < MAX_REFRESH_RETRIES; n++) {
+      await expectStatus(refreshWith(client, tokens.refresh_token), 200)
+    }
+
+    const oneTooMany = await refreshWith(client, tokens.refresh_token)
+
+    oneTooMany.assertStatus(400)
+    oneTooMany.assertBodyContains({ error: 'invalid_grant' })
+    // Refused, not punished: the pairs already handed out keep working.
+    await grant.refresh()
+    assert.isNull(grant.revokedAt)
+    await expectStatus(refreshWith(client, first.body().refresh_token), 200)
+  })
+
+  test('test_a_retry_by_another_client_or_for_a_revoked_grant_gets_nothing', async ({
+    client,
+    assert,
+  }) => {
+    const { owner } = await createHousehold()
+    const { tokens, grant } = await connect(client, owner)
+    const other = await registerClient(client)
+    await expectStatus(refreshWith(client, tokens.refresh_token), 200)
+
+    await expectStatus(
+      refreshWith(client, tokens.refresh_token, { client_id: other.client_id }),
+      400
+    )
+    await grant.refresh()
+    assert.isNull(grant.revokedAt)
+
+    await db.from('oauth_grants').where('id', grant.id).update({ revoked_at: new Date() })
+    await expectStatus(refreshWith(client, tokens.refresh_token), 400)
+    assert.lengthOf(await db.from('oauth_tokens').where('oauth_grant_id', grant.id), 4)
   })
 
   test('test_an_expired_refresh_token_fails_without_revoking', async ({ client, assert }) => {
@@ -317,7 +402,7 @@ test.group('OAuth token: refresh', () => {
     response.assertBodyContains({ scope: 'read' })
   })
 
-  test('test_two_concurrent_refreshes_give_exactly_one_success', async ({
+  test('test_parallel_refreshes_all_keep_the_connection_up_to_the_bound', async ({
     client,
     assert,
     cleanup,
@@ -327,16 +412,25 @@ test.group('OAuth token: refresh', () => {
     cleanup(async () => {
       await db.from('oauth_clients').delete()
     })
-    const { tokens } = await connect(client, fixture.owner)
-    const refresh = () =>
-      tokenRequest(client, { grant_type: 'refresh_token', refresh_token: tokens.refresh_token })
+    const { tokens, grant } = await connect(client, fixture.owner)
+    const allowed = 1 + MAX_REFRESH_RETRIES
 
-    const responses = await Promise.all([refresh(), refresh()])
-
-    assert.sameMembers(
-      responses.map((response) => response.status()),
-      [200, 400]
+    const responses = await Promise.all(
+      Array.from({ length: allowed + 3 }, () => refreshWith(client, tokens.refresh_token))
     )
+
+    const won = responses.filter((response) => response.status() === 200)
+    assert.lengthOf(won, allowed)
+    assert.lengthOf(
+      responses.filter((response) => response.status() === 400),
+      3
+    )
+    assert.equal(new Set(won.map((response) => response.body().refresh_token)).size, allowed)
+    await grant.refresh()
+    assert.isNull(grant.revokedAt)
+    for (const response of won) {
+      await expectStatus(mcpPost(client, rpc.toolsList(), response.body().access_token), 200)
+    }
   })
 })
 

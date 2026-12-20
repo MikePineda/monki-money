@@ -265,6 +265,17 @@ export const OAuthInvalidRedirectUri = domainError(
 )
 
 /**
+ * A malformed `GET /api/oauth/authorize` of a client nobody can vouch for:
+ * 400 here, because anyone can register a client and the usual error
+ * redirect would send the browser from our domain to wherever they chose.
+ */
+export const OAuthInvalidRequest = domainError(
+  'E_OAUTH_INVALID_REQUEST',
+  400,
+  'Invalid authorization request'
+)
+
+/**
  * A consent request that does not exist, expired or was already decided.
  * One 404 for every miss, so the answer never tells them apart.
  */

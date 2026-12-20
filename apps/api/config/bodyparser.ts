@@ -28,6 +28,12 @@ const bodyParserConfig = defineConfig({
    */
   json: {
     /**
+     * Far deeper than any real body. Without it a body of brackets overflows
+     * the stack when the framework clones it (a 500); with it, 400.
+     */
+    maxDepth: 100,
+
+    /**
      * Normalize empty string values to null.
      */
     convertEmptyStringsToNull: true,

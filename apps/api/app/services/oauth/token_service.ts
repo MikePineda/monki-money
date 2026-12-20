@@ -9,7 +9,12 @@ import { sameResource } from '#domain/oauth/resource'
 import GrantService from '#services/oauth/grant_service'
 import { OAuthProtocolError } from '#services/oauth/oauth_error'
 import { isCodeVerifier, pkceS256Matches } from '#domain/oauth/pkce'
-import { OAUTH_LIFETIMES, oauthUrls } from '#services/oauth/oauth_config'
+import {
+  MAX_REFRESH_RETRIES,
+  OAUTH_LIFETIMES,
+  oauthUrls,
+  REFRESH_RETRY_SECONDS,
+} from '#services/oauth/oauth_config'
 import { hashSecret, newSecret, SECRET_PREFIXES } from '#domain/oauth/secrets'
 import { GrantAccessDenied, resolveGrantPrincipal } from '#services/oauth/grant_access'
 
@@ -57,18 +62,22 @@ const invalidGrant = (description: string) => new OAuthProtocolError('invalid_gr
 /**
  * The token endpoint and the access-token check of the door.
  *
- * Replays (docs/CONTRACTS.md "Retries and replays"): strict OAuth 2.1. A
- * code works once; a refresh token works once and is rotated. A code is
- * read by its hash and checked first (client, redirect URI, resource, PKCE
- * in constant time): a failed check answers `invalid_grant` and spends
- * nothing. Spending is then one conditional UPDATE (`... WHERE used_at IS
- * NULL RETURNING`) in the same transaction as the new tokens, after the
- * grant is re-read unrevoked, so two racing requests get exactly one
- * success and a grant revoked meanwhile gets no tokens. Presenting a code
- * (that passes the checks) or a refresh token that was already spent is
- * treated as theft: `invalid_grant` and the whole grant is revoked. No grace window: only hashes are stored, so a
- * retry could only be answered with new tokens, which is what rotation is
- * there to prevent; a client that lost a response reconnects.
+ * Replays (docs/CONTRACTS.md "Retries and replays"). A code is read by its
+ * hash and checked first (client, redirect URI, resource, PKCE in constant
+ * time): a failed check answers `invalid_grant` and spends nothing.
+ * Spending a code or a refresh token is then one conditional UPDATE
+ * (`... WHERE used_at IS NULL RETURNING`) in the same transaction as the new
+ * tokens, after the grant is re-read unrevoked, so two racing requests get
+ * exactly one first use and a grant revoked meanwhile gets no tokens.
+ *
+ * - A code that was already spent is theft: `invalid_grant` and the whole
+ *   grant is revoked.
+ * - A refresh token spent less than REFRESH_RETRY_SECONDS ago is a retry (a
+ *   lost response, two parallel refreshes): another pair, at most
+ *   MAX_REFRESH_RETRIES per token, and every pair handed out keeps working
+ *   (only hashes are stored, so the first answer cannot be repeated). The
+ *   window counts from the first use and never moves. Over the bound:
+ *   `invalid_grant`, nothing revoked. After the window it is theft.
  */
 export default class TokenService {
   async exchange(params: TokenRequest): Promise<TokenResponse> {
@@ -177,25 +186,30 @@ export default class TokenService {
     await this.principalOrInvalidGrant(grant)
 
     const now = DateTime.now()
+    const retriesSince = now.minus({ seconds: REFRESH_RETRY_SECONDS }).toJSDate()
     const issued = await db.transaction(async (trx) => {
-      const [spent] = await trx
-        .from('oauth_tokens')
-        .where('id', known.id)
+      const unexpired = () =>
+        trx.from('oauth_tokens').where('id', known.id).where('expires_at', '>', now.toJSDate())
+      const [spent] = await unexpired()
         .whereNull('used_at')
-        .where('expires_at', '>', now.toJSDate())
         .update({ used_at: now.toJSDate() }, ['id'])
-      if (!spent) return null
+      if (!spent) {
+        // Lost a race or the answer of the first use: a retry, while it is fresh.
+        const [retried] = await unexpired()
+          .where('used_at', '>=', retriesSince)
+          .where('retry_count', '<', MAX_REFRESH_RETRIES)
+          .update({ retry_count: trx.raw('retry_count + 1') }, ['id'])
+        if (!retried) return null
+      }
       await this.assertGrantLive(grant.id, trx)
       return this.issue(grant, trx)
     })
-    if (!issued) {
-      if (known.usedAt || (await this.wasSpent(known.id))) {
-        await GrantService.revoke(known.oauthGrantId)
-        throw invalidGrant('The refresh token was already used')
-      }
-      throw invalidGrant('The refresh token expired')
-    }
-    return issued
+    if (issued) return issued
+
+    await known.refresh()
+    if (!known.usedAt) throw invalidGrant('The refresh token expired')
+    if (known.usedAt.toJSDate() < retriesSince) await GrantService.revoke(known.oauthGrantId)
+    throw invalidGrant('The refresh token was already used')
   }
 
   /** RFC 7009: revokes the grant behind an access or refresh token; silent on anything else. */
@@ -255,11 +269,6 @@ export default class TokenService {
       scopes: [...known.oauthGrant.scopes],
       expiresAt: Math.floor(known.expiresAt.toSeconds()),
     }
-  }
-
-  protected async wasSpent(tokenId: number) {
-    const row = await db.from('oauth_tokens').where('id', tokenId).select('used_at').first()
-    return Boolean(row?.used_at)
   }
 
   protected assertResource(value: unknown) {

@@ -3,7 +3,11 @@ import { test } from '@japa/runner'
 import env from '#start/env'
 import User from '#models/user'
 import db from '@adonisjs/lucid/services/db'
+import { Logger } from '@adonisjs/core/logger'
+import app from '@adonisjs/core/services/app'
 import { hashSecret } from '#domain/oauth/secrets'
+import TokenService from '#services/oauth/token_service'
+import HouseholdCreator from '#services/households/household_creator'
 import { FACTORY_PASSWORD } from '#database/factories/user_factory'
 import { createHousehold } from '#tests/helpers/household'
 import { issuePasswordResetToken } from '#services/auth/auth_tokens'
@@ -21,7 +25,32 @@ import {
   tokenRequest,
   expectStatus,
 } from '#tests/helpers/oauth'
-import type { ApiResponse } from '@japa/api-client'
+import type { ApiClient, ApiResponse } from '@japa/api-client'
+
+/** What anything logs at `error` while the test runs. */
+function errorLogs(cleanup: (callback: () => void) => void) {
+  const original = Logger.prototype.log
+  const entries: unknown[][] = []
+  // Every level goes through `log` (the exception handler calls it directly).
+  Logger.prototype.log = function (level: string, ...args: unknown[]) {
+    if (level === 'error' || level === 'fatal') entries.push(args)
+  } as typeof original
+  cleanup(() => {
+    Logger.prototype.log = original
+  })
+  return entries
+}
+
+/** POST /mcp with a hand-written body (what a well-behaved JSON client never sends). */
+function rawMcpPost(client: ApiClient, body: string, contentType: string, token?: string) {
+  const request = client
+    .post('/mcp')
+    .header('accept', 'application/json, text/event-stream')
+    .header('mcp-protocol-version', '2025-06-18')
+  request.request.set('content-type', contentType).send(body)
+  if (token) request.header('authorization', `Bearer ${token}`)
+  return request
+}
 
 function assertChallenge(response: ApiResponse, assert: any, invalidToken = true) {
   response.assertStatus(401)
@@ -150,6 +179,164 @@ test.group('MCP door: Bearer tokens only', () => {
   })
 })
 
+test.group('MCP door: what one request may carry', () => {
+  test('test_a_batch_is_refused_whatever_its_size_before_the_rate_limit ({$self})')
+    .with([
+      { name: 'one call', body: JSON.stringify([rpc.toolsList()]), type: 'application/json' },
+      { name: 'empty', body: '[]', type: 'application/json' },
+      {
+        name: 'after whitespace',
+        body: ` \n${JSON.stringify([rpc.toolsList(1), rpc.toolsList(2)])}`,
+        type: 'application/json',
+      },
+      {
+        name: 'a type only the SDK reads as JSON',
+        body: JSON.stringify([rpc.toolsList()]),
+        type: 'text/plain; as=application/json',
+      },
+      {
+        name: 'after byte order marks',
+        body: `\uFEFF\uFEFF${JSON.stringify([rpc.toolsList()])}`,
+        type: 'text/plain; as=application/json',
+      },
+    ])
+    .run(async ({ client, assert }, { body, type }) => {
+      const { owner } = await createHousehold()
+      const { tokens, grant } = await connect(client, owner)
+
+      const response = await rawMcpPost(client, body, type, tokens.access_token)
+
+      response.assertStatus(400)
+      assert.deepInclude(JSON.parse(response.text()), { jsonrpc: '2.0', id: null })
+      assert.equal(JSON.parse(response.text()).error.code, -32600)
+      const used = await limiter
+        .use({ requests: MCP_CALLS_PER_MINUTE_PER_GRANT, duration: '1 minute' })
+        .get(`mcp_grant_${grant.id}`)
+      assert.isNull(used)
+    })
+
+  test('test_a_batch_without_a_token_still_gets_the_challenge', async ({ client, assert }) => {
+    const body = JSON.stringify([rpc.toolsList()])
+    assertChallenge(await rawMcpPost(client, body, 'application/json'), assert, false)
+  })
+
+  test('test_a_body_over_64_kb_is_refused_on_the_machine_endpoints ({$self})')
+    .with([
+      { path: '/mcp', type: 'application/json' },
+      { path: '/mcp', type: 'text/plain' },
+      { path: '/api/oauth/register', type: 'application/json' },
+      { path: '/api/oauth/token', type: 'application/x-www-form-urlencoded' },
+    ])
+    .run(async ({ client }, { path, type }) => {
+      const request = client.post(path)
+      request.request.set('content-type', type).send(`{"pad":"${'a'.repeat(64 * 1024)}"}`)
+
+      const response = await request
+
+      response.assertStatus(413)
+    })
+
+  test('test_a_multipart_body_is_never_written_to_disk', async ({ client, assert }) => {
+    const { owner } = await createHousehold()
+    const { tokens } = await connect(client, owner)
+
+    const response = await client
+      .post('/mcp')
+      .header('authorization', `Bearer ${tokens.access_token}`)
+      .file('upload', Buffer.from('synthetic'), { filename: 'a.txt' })
+
+    assert.isAtLeast(response.status(), 400)
+    assert.isBelow(response.status(), 500)
+  })
+
+  test('test_nul_bytes_and_bottomless_json_answer_400_without_an_error_log ({$self})')
+    .with([
+      {
+        name: 'NUL in a registration',
+        send: (client: ApiClient) =>
+          client
+            .post('/api/oauth/register')
+            .json({ redirect_uris: ['https://claude.ai/cb'], client_name: 'a\u0000b' }),
+      },
+      {
+        name: 'NUL in a redirect URI',
+        send: (client: ApiClient) =>
+          client.post('/api/oauth/register').json({ redirect_uris: ['https://a.example/\u0000'] }),
+      },
+      {
+        name: 'NUL in authorize',
+        send: (client: ApiClient) =>
+          client.get('/api/oauth/authorize?client_id=a%00b').redirects(0),
+      },
+      {
+        name: 'NUL in a token request',
+        send: (client: ApiClient) =>
+          tokenRequest(client, {
+            grant_type: 'authorization_code',
+            code: 'x',
+            code_verifier: 'y',
+            client_id: 'a\u0000b',
+          }),
+      },
+      {
+        name: 'deep JSON on /mcp',
+        send: (client: ApiClient) =>
+          rawMcpPost(client, '['.repeat(20_000) + ']'.repeat(20_000), 'application/json'),
+      },
+      {
+        name: 'deep JSON in a registration',
+        send: (client: ApiClient) => {
+          const request = client.post('/api/oauth/register')
+          request.request
+            .set('content-type', 'application/json')
+            .send(`${'{"a":'.repeat(10_000)}1${'}'.repeat(10_000)}`)
+          return request
+        },
+      },
+    ])
+    .run(async ({ client, assert, cleanup }, { send }) => {
+      const errors = errorLogs(cleanup)
+
+      const response = await send(client)
+
+      response.assertStatus(400)
+      assert.lengthOf(errors, 0)
+    })
+
+  test('test_an_unexpected_failure_answers_500_and_is_logged_without_the_token', async ({
+    client,
+    assert,
+    cleanup,
+  }) => {
+    const { owner } = await createHousehold()
+    const { tokens } = await connect(client, owner)
+    const errors = errorLogs(cleanup)
+    const original = TokenService.prototype.authenticate
+    cleanup(() => {
+      TokenService.prototype.authenticate = original
+    })
+    TokenService.prototype.authenticate = async () => {
+      throw new Error('the database went away')
+    }
+
+    const response = await mcpPost(
+      client,
+      rpc.callTool('search_transactions', { text: 'private words' }),
+      tokens.access_token
+    )
+
+    response.assertStatus(500)
+    assert.notInclude(response.text(), 'the database went away')
+    assert.lengthOf(errors, 1)
+    const [context, message] = errors[0] as [{ err: Error }, string]
+    assert.equal(context.err.message, 'the database went away')
+    assert.include(message, 'mcp')
+    const logged = JSON.stringify(errors[0])
+    assert.notInclude(logged, tokens.access_token)
+    assert.notInclude(logged, 'private words')
+  })
+})
+
 test.group('MCP door: the person is resolved again on every call', () => {
   test('test_an_unverified_user_is_refused_without_losing_the_grant', async ({
     client,
@@ -175,6 +362,28 @@ test.group('MCP door: the person is resolved again on every call', () => {
     assertChallenge(await mcpPost(client, rpc.toolsList(), tokens.access_token), assert)
     await grant.refresh()
     assert.isNotNull(grant.revokedAt)
+  })
+
+  test('test_leaving_and_joining_again_does_not_bring_a_connection_back', async ({
+    client,
+    assert,
+  }) => {
+    const { member, owner, household } = await createHousehold({ users: 2 })
+    const { tokens, grant } = await connect(client, member)
+    const partners = await connect(client, owner)
+
+    await expectStatus(client.post('/api/v1/household/leave').actingAs(member), 204)
+    // The token is never used in between.
+    const creator = await app.container.make(HouseholdCreator)
+    await db.transaction(async (trx) => {
+      await member.refresh()
+      await creator.addMember(household, { user: member, role: 'member' }, trx)
+    })
+
+    await grant.refresh()
+    assert.isNotNull(grant.revokedAt)
+    assertChallenge(await mcpPost(client, rpc.toolsList(), tokens.access_token), assert)
+    await expectStatus(mcpPost(client, rpc.toolsList(), partners.tokens.access_token), 200)
   })
 
   test('test_a_household_pending_deletion_is_closed_until_restored', async ({ client, assert }) => {

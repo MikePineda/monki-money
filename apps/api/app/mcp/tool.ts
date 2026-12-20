@@ -2,6 +2,7 @@ import type * as z from 'zod'
 import { performance } from 'node:perf_hooks'
 import type { CallToolResult, McpServer, ToolCallback } from '@modelcontextprotocol/server'
 import type { ToolContext } from '#mcp/tool_context'
+import { toolSlots } from '#mcp/tool_slots'
 import { toToolError } from '#mcp/tool_errors'
 
 /** The two log levels the tools use (the app logger, or a test double). */
@@ -39,7 +40,8 @@ const READ_ONLY = {
 } as const
 
 /**
- * Registers `tool` behind the one wrapper every tool shares: it answers the
+ * Registers `tool` behind the one wrapper every tool shares: it waits for one
+ * of the grant's slots (app/mcp/tool_slots.ts), answers the
  * structured content plus the same JSON as text, maps failures to a short
  * message (`isError`), and logs each call (who, which tool, how long, the
  * outcome), never its arguments or its answer.
@@ -61,10 +63,9 @@ export function registerTool<Input extends z.ZodObject, Output extends z.ZodObje
     const durationMs = () => Math.round(performance.now() - started)
 
     try {
-      const structuredContent = tool.output.parse(await tool.run(args, ctx)) as Record<
-        string,
-        unknown
-      >
+      const structuredContent = (await toolSlots.run(who.grantId, async () =>
+        tool.output.parse(await tool.run(args, ctx))
+      )) as Record<string, unknown>
       logger.info({ mcp: { ...who, durationMs: durationMs(), outcome: 'ok' } }, 'mcp tool call')
       return {
         content: [{ type: 'text' as const, text: JSON.stringify(structuredContent) }],

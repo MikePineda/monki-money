@@ -1,7 +1,8 @@
 import { ValidationError } from '@vinejs/vine'
 import { FieldError } from '#exceptions/field_error'
+import { isUnstorableText } from '#exceptions/unstorable_text'
 
-export type ToolErrorCode = 'not_found' | 'invalid_input' | 'internal'
+export type ToolErrorCode = 'not_found' | 'invalid_input' | 'busy' | 'internal'
 
 /** The one answer for an id that is missing or belongs to another household. */
 export const NOT_FOUND_MESSAGE = 'Not found: nothing with that id or name in this household.'
@@ -23,13 +24,18 @@ export class ToolError extends Error {
   static notFound() {
     return new ToolError('not_found', NOT_FOUND_MESSAGE)
   }
+
+  static busy() {
+    return new ToolError('busy', 'Too many calls at once. Wait for the others, then try again.')
+  }
 }
 
 /**
  * Maps whatever a service threw to what the model reads: a row of another
  * household and a missing row answer the same `not_found` (the API's 404
  * rule), a member id outside the household too; a rule of the API's
- * validators answers its own message; anything else is `internal`.
+ * validators answers its own message, text the database cannot hold (a NUL
+ * byte) is invalid input; anything else is `internal`.
  */
 export function toToolError(error: unknown): ToolError {
   if (error instanceof ToolError) return error
@@ -43,6 +49,9 @@ export function toToolError(error: unknown): ToolError {
     return new ToolError('invalid_input', `Invalid input: ${messages.join('; ')}.`)
   }
   if (isRowNotFound(error)) return ToolError.notFound()
+  if (isUnstorableText(error)) {
+    return new ToolError('invalid_input', 'Invalid input: text with characters it cannot have.')
+  }
   return new ToolError('internal', INTERNAL_MESSAGE)
 }
 

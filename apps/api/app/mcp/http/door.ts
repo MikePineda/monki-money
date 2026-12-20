@@ -5,7 +5,7 @@ import type { McpPrincipal } from '#mcp/principal'
 import { createMcpServer } from '#mcp/server_factory'
 import { ForbiddenOrigin } from '#exceptions/errors'
 import { oauthUrls } from '#services/oauth/oauth_config'
-import { sendWebResponse, toWebRequest } from '#mcp/http/web_bridge'
+import { isBatch, sendWebResponse, toWebRequest } from '#mcp/http/web_bridge'
 import TokenService, { AccessTokenRejected } from '#services/oauth/token_service'
 import {
   type AuthInfo,
@@ -61,7 +61,14 @@ const handler = createMcpHandler(
  * 3. The person behind the grant is resolved again on every call
  *    (resolveGrantPrincipal: session version, household, verified email,
  *    household active).
- * 4. Per-grant rate limit, then the request is bridged to the handler.
+ * 4. One JSON-RPC message per request: the SDK would run a batch of 100
+ *    calls as one request of the rate limit (400; the 2025-06-18 protocol
+ *    removed batches).
+ * 5. Per-grant rate limit, then the request is bridged to the handler. How
+ *    many tools one grant runs at once is bounded in app/mcp/tool_slots.ts.
+ *
+ * A failure that is not the caller's answers 500 and is logged here (the
+ * SDK swallows it): the error only, never the token or the arguments.
  */
 export async function serveMcp(ctx: HttpContext) {
   const urls = oauthUrls()
@@ -102,6 +109,9 @@ export async function serveMcp(ctx: HttpContext) {
       expectedResource: new URL(urls.resource),
     })
   } catch (error) {
+    if (!(error instanceof OAuthError)) {
+      ctx.logger.error({ err: error }, 'mcp: could not check the access token')
+    }
     return sendWebResponse(
       ctx,
       bearerAuthChallengeResponse(error, {
@@ -111,6 +121,15 @@ export async function serveMcp(ctx: HttpContext) {
     )
   }
   if (!principal) throw new Error('Bearer verification passed without a principal')
+
+  if (isBatch(ctx)) {
+    ctx.response.status(400).header('Cache-Control', 'no-store')
+    return ctx.response.send({
+      jsonrpc: '2.0',
+      error: { code: -32600, message: 'Batches are not supported: send one message per request' },
+      id: null,
+    })
+  }
 
   await limiter
     .use({ requests: MCP_CALLS_PER_MINUTE_PER_GRANT, duration: '1 minute' })

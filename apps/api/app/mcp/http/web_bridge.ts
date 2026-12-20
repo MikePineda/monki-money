@@ -37,6 +37,15 @@ export function toWebRequest(ctx: HttpContext, origin: string, signal?: AbortSig
 }
 
 /**
+ * Whether the body is a JSON array. Judged on the raw text `toWebRequest`
+ * forwards, not on the parsed body: the SDK reads JSON under content types
+ * the body parser does not. `\s` covers the byte order marks it skips.
+ */
+export function isBatch(ctx: HttpContext): boolean {
+  return /^\s*\[/.test(ctx.request.raw() ?? '')
+}
+
+/**
  * Writes a web-standard `Response` back through the Adonis response:
  * status, headers (plus `Cache-Control: no-store`) and body; an SSE body is
  * streamed, anything else sent whole.

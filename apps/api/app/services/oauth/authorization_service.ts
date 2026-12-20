@@ -26,7 +26,9 @@ import {
 import {
   OAuthInvalidClient,
   OAuthInvalidRedirectUri,
+  OAuthInvalidRequest,
   OAuthRequestNotFound,
+  NoHousehold,
 } from '#exceptions/errors'
 
 /** The query of `GET /api/oauth/authorize`, as strings (anything else is ignored). */
@@ -63,8 +65,9 @@ function text(value: unknown): string | undefined {
  *
  * 1. `park`: `GET /api/oauth/authorize` checks the client and the redirect
  *    URI FIRST (a bad one never redirects: 400), then the rest (errors go
- *    back to the client's redirect URI with `error`, `state` and `iss`), and
- *    parks the request for 15 minutes behind an opaque request id that only
+ *    back to the client's redirect URI with `error`, `state` and `iss`, but
+ *    only to Claude or a program on this device: an unknown client gets a
+ *    400 too), and parks the request for 15 minutes behind an opaque request id that only
  *    the browser sees (`/connect?request=`). Parking prunes the OAuth tables
  *    and keeps at most MAX_PENDING_REQUESTS_PER_CLIENT pending per client.
  * 2. `pending`: the consent screen reads it (any logged-in person who holds
@@ -96,22 +99,22 @@ export default class AuthorizationService {
 
     const urls = oauthUrls()
     const state = text(query.state)
-    const fail = (error: string, description: string) =>
-      withQuery(redirectUri, {
+    // Anyone can register a client, so an unknown one never gets a redirect
+    // before a person has seen its host and decided: we would be an open one.
+    const vouched = clientTrust(redirectUri, null).trust !== 'unknown'
+    const longState = state !== undefined && state.length > MAX_STATE_LENGTH
+    const fail = (error: string, description: string) => {
+      if (!vouched) throw new OAuthInvalidRequest()
+      return withQuery(redirectUri, {
         error,
         error_description: description,
-        state,
-        iss: urls.issuer,
-      })
-
-    if (state && state.length > MAX_STATE_LENGTH) {
-      // Not echoed back: it is what is wrong.
-      return withQuery(redirectUri, {
-        error: 'invalid_request',
-        error_description: 'state is too long',
+        // Not echoed back when it is what is wrong.
+        state: longState ? undefined : state,
         iss: urls.issuer,
       })
     }
+
+    if (longState) return fail('invalid_request', 'state is too long')
     if (query.response_type !== 'code') {
       return fail('unsupported_response_type', 'Only response_type=code is supported')
     }
@@ -218,6 +221,16 @@ export default class AuthorizationService {
           ['id', 'oauth_client_id', 'redirect_uri', 'state', 'scopes']
         )
       if (!decided) throw new OAuthRequestNotFound()
+      // Still a member, and until this commits: leaving waits on this row
+      // and then revokes the new grant too (HouseholdService.leave).
+      const member = await trx
+        .from('household_members')
+        .where('household_id', household.id)
+        .where('user_id', user.id)
+        .forShare()
+        .select('id')
+        .first()
+      if (!member) throw new NoHousehold()
 
       const grant = await OauthGrant.create(
         {
