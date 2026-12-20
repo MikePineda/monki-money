@@ -45,6 +45,21 @@ export default class Transaction extends compose(TransactionSchema, HouseholdSco
   })
   declare assistantCreation: HasOne<typeof AssistantWrite>
 
+  /**
+   * The trace of the assistant that last changed this row, if one did
+   * (`changedWith` on the detail): only the latest, so a page of rows loads
+   * one trace each, however often they were changed.
+   */
+  @hasOne(() => AssistantWrite, {
+    onQuery: (query) =>
+      query
+        .where('action', 'updated')
+        .distinctOn('transaction_id')
+        .orderBy('transaction_id')
+        .orderBy('id', 'desc'),
+  })
+  declare assistantChange: HasOne<typeof AssistantWrite>
+
   get isTransferLeg() {
     return this.kind === 'transfer'
   }

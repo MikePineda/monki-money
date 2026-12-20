@@ -8,6 +8,7 @@ import { createGrant } from '#tests/helpers/mcp'
 import { createHousehold, type TestHousehold } from '#tests/helpers/household'
 import AssistantWriteLog from '#services/oauth/assistant_write_log'
 import { resolveGrantPrincipal } from '#services/oauth/grant_access'
+import { countQueries } from '#tests/helpers/queries'
 import { TransactionFactory } from '#database/factories/transaction_factory'
 import { transactionProjector, transactionSchema, viewerOf } from '#mcp/transaction_projection'
 
@@ -25,10 +26,16 @@ async function household() {
 async function recordWrite(
   fixture: TestHousehold,
   ids: number[],
-  options: { user?: TestHousehold['owner']; action?: 'created' | 'updated'; tool?: string } = {}
+  options: {
+    user?: TestHousehold['owner']
+    action?: 'created' | 'updated'
+    tool?: string
+    redirectUri?: string
+  } = {}
 ) {
   const grant = await createGrant(fixture, options.user ?? fixture.owner, {
     scopes: ['read', 'write'],
+    redirectUri: options.redirectUri,
   })
   const principal = await resolveGrantPrincipal(grant)
   await db.transaction((trx) =>
@@ -164,6 +171,70 @@ test.group('MCP: assistant writes trace', (group) => {
     assert.equal(patched.body().data.addedWith, 'Claude')
   })
 
+  test('test_transaction_detail_says_which_assistant_changed_it_last', async ({
+    client,
+    assert,
+  }) => {
+    const { fixture, base } = await household()
+    const [changed, added, typed] = await TransactionFactory.merge(base).createMany(3)
+    const updated = { action: 'updated', tool: 'categorize_transactions' } as const
+    await recordWrite(fixture, [changed.id], updated)
+    await recordWrite(fixture, [changed.id], {
+      ...updated,
+      redirectUri: 'https://connector.example/callback',
+    })
+    const latest = await db
+      .from('assistant_writes')
+      .where('client_name', 'connector.example')
+      .firstOrFail()
+    await recordWrite(fixture, [added.id])
+    await recordWrite(fixture, [added.id], updated)
+
+    const detail = async (id: number) => {
+      // The partner sees the trace of a shared row too.
+      const response = await client.get(`/api/v1/transactions/${id}`).actingAs(fixture.member)
+      response.assertStatus(200)
+      return response.body().data
+    }
+
+    const { addedWith, changedWith } = await detail(changed.id)
+    assert.isNull(addedWith)
+    assert.deepEqual(changedWith, {
+      name: 'connector.example',
+      at: latest.created_at.toISOString(),
+    })
+    // Added by an assistant: that is the line the detail shows, so no second one.
+    assert.include(await detail(added.id), { addedWith: 'Claude', changedWith: null })
+    assert.include(await detail(typed.id), { addedWith: null, changedWith: null })
+  })
+
+  test('test_partners_private_row_never_says_an_assistant_changed_it', async ({
+    client,
+    assert,
+  }) => {
+    const { fixture, base } = await household()
+    const secret = await TransactionFactory.merge({
+      ...base,
+      paidByUserId: fixture.member.id,
+      createdByUserId: fixture.member.id,
+    })
+      .apply('private')
+      .create()
+    await recordWrite(fixture, [secret.id], { user: fixture.member, action: 'updated' })
+
+    const changedWith = async (path: string, user: TestHousehold['owner']) => {
+      const response = await client.get(path).actingAs(user)
+      const { data } = response.body()
+      return (Array.isArray(data) ? data[0] : data).changedWith
+    }
+
+    for (const path of [`/api/v1/transactions/${secret.id}`, '/api/v1/transactions']) {
+      assert.isNull(await changedWith(path, fixture.owner), path)
+      const own = await changedWith(path, fixture.member)
+      assert.equal(own?.name, 'Claude', path)
+    }
+  })
+
   test('test_partners_private_row_never_says_who_added_it', async ({ client, assert }) => {
     const { fixture, base } = await household()
     const secret = await TransactionFactory.merge({
@@ -200,6 +271,44 @@ test.group('MCP: assistant writes trace', (group) => {
       rows.map((row) => byId.get(row.id)),
       ['Claude', null, 'Claude']
     )
+  })
+
+  test('test_transaction_list_carries_changed_with_without_a_query_per_row', async ({
+    client,
+    assert,
+  }) => {
+    const { fixture, base } = await household()
+    const updated = { action: 'updated', tool: 'tag_transactions' } as const
+    const list = async () => {
+      const response = await client.get('/api/v1/transactions').actingAs(fixture.owner)
+      response.assertStatus(200)
+      return new Map<number, string | null>(
+        response
+          .body()
+          .data.map((row: { id: number; changedWith: { name: string } | null }) => [
+            row.id,
+            row.changedWith?.name ?? null,
+          ])
+      )
+    }
+    const [first] = await TransactionFactory.merge(base).createMany(1)
+    await recordWrite(fixture, [first.id], updated)
+    const oneRow = await countQueries(list)
+
+    const more = await TransactionFactory.merge(base).createMany(3)
+    await recordWrite(fixture, [more[0].id, more[1].id], updated)
+    await recordWrite(fixture, [more[1].id], {
+      ...updated,
+      redirectUri: 'https://connector.example/callback',
+    })
+    let names = new Map<number, string | null>()
+    const fourRows = await countQueries(async () => (names = await list()))
+
+    assert.deepEqual(
+      [first, ...more].map((row) => names.get(row.id)),
+      ['Claude', 'Claude', 'connector.example', null]
+    )
+    assert.equal(fourRows, oneRow)
   })
 
   test('test_export_says_which_assistant_added_each_transaction', async ({ client, assert }) => {

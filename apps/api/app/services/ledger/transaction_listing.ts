@@ -30,10 +30,11 @@ function containing(term: string) {
  */
 export default class TransactionListing {
   async paginate(household: Household, viewer: PrivacyViewer, filters: TransactionFilters) {
-    // `assistantCreation` (`addedWith`): one query for the page, not one per row.
+    // The assistants' traces (`addedWith`, `changedWith`): one query each for the page.
     const query = this.matching(household, viewer, filters)
       .preload('splits', (splits) => splits.orderBy('sort_order').orderBy('id'))
       .preload('assistantCreation')
+      .preload('assistantChange')
     this.sort(query, filters.sort ?? '-date')
     return query.paginate(filters.page ?? 1, filters.perPage ?? DEFAULT_PER_PAGE)
   }

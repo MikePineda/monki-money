@@ -79,7 +79,7 @@ export default class TransactionService {
     return this.listing.ids(household, viewer, filters)
   }
 
-  /** The row with its lines and trace; read inside `trx` when one is given. */
+  /** The row with its lines and traces; read inside `trx` when one is given. */
   async find(household: HouseholdRef, transactionId: number, trx?: TransactionClientContract) {
     const transaction = trx
       ? await Transaction.query({ client: trx })
@@ -91,6 +91,7 @@ export default class TransactionService {
       loader
         .load('splits', (splits) => splits.orderBy('sort_order').orderBy('id'))
         .load('assistantCreation')
+        .load('assistantChange')
     )
     return transaction
   }

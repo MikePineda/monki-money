@@ -18,7 +18,9 @@ import TransactionSplitTransformer from '#transformers/transaction_split_transfo
  * `addedWith` is the name of the assistant (MCP connection) that created
  * the row, from `assistantCreation` when preloaded (TransactionService.find
  * and the list do); null when none did, when not preloaded, and always
- * for a masked row.
+ * for a masked row. `changedWith` is the last assistant that changed a row
+ * none created, and when (`assistantChange`, under the same rules): null
+ * when `addedWith` says more.
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
   constructor(
@@ -31,6 +33,8 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
   toObject() {
     const transaction = this.resource
     const masked = isHiddenFrom(transaction, this.viewer)
+    const creation = masked ? null : (transaction.assistantCreation ?? null)
+    const change = masked || creation ? null : (transaction.assistantChange ?? null)
 
     return {
       id: transaction.id,
@@ -60,7 +64,8 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
       isPrivate: transaction.isPrivate,
       isMasked: masked,
       tags: masked ? [] : transaction.tags,
-      addedWith: masked ? null : (transaction.assistantCreation?.clientName ?? null),
+      addedWith: creation?.clientName ?? null,
+      changedWith: change && { name: change.clientName, at: isoTimestamp(change.createdAt)! },
       createdByUserId: transaction.createdByUserId,
       updatedByUserId: transaction.updatedByUserId,
       createdAt: isoTimestamp(transaction.createdAt)!,
