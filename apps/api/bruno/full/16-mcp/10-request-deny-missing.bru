@@ -1,0 +1,21 @@
+meta {
+  name: Deny a consent request that does not exist
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/oauth/requests/mm_rq_bruno-missing/deny
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq E_OAUTH_REQUEST_NOT_FOUND
+}
+
+docs {
+  `oauth.requests.deny`: → `{ data: { redirectUrl } }` with
+  `error=access_denied`, `state` and `iss`.
+}

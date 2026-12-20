@@ -1,0 +1,23 @@
+meta {
+  name: Approve a consent request that does not exist
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/oauth/requests/mm_rq_bruno-missing/approve
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq E_OAUTH_REQUEST_NOT_FOUND
+}
+
+docs {
+  `oauth.requests.approve`: needs a verified email and an active household
+  (403 `E_EMAIL_NOT_VERIFIED` / `E_NO_HOUSEHOLD` /
+  `E_HOUSEHOLD_PENDING_DELETION` otherwise) → `{ data: { redirectUrl } }`
+  with `code`, `state` and `iss`.
+}

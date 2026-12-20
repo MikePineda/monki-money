@@ -1,0 +1,22 @@
+meta {
+  name: List my connections
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/v1/oauth/connections
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}
+
+docs {
+  `oauth.connections.index`: the person's active grants, newest first:
+  `{ data: [{ id, displayName, trust, host, scopes, createdAt, lastUsedAt }] }`.
+  Never a token.
+}

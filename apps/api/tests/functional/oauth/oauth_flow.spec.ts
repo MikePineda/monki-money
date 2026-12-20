@@ -13,6 +13,7 @@ import {
   registerClient,
   RESOURCE,
   RESOURCE_METADATA,
+  SERVER_MCP_URL,
   rpc,
   rpcResult,
   tokenRequest,
@@ -179,7 +180,7 @@ test.group('MCP connector: the real SDK client', () => {
         { name: 'japa-sdk', version: '1.0.0' },
         { versionNegotiation: { mode } }
       )
-      const transport = new StreamableHTTPClientTransport(new URL(RESOURCE), {
+      const transport = new StreamableHTTPClientTransport(new URL(SERVER_MCP_URL), {
         requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
       })
       await mcp.connect(transport)
@@ -200,7 +201,7 @@ test.group('MCP connector: the real SDK client', () => {
 
   test('test_the_sdk_client_without_a_token_gets_the_challenge', async ({ assert }) => {
     const mcp = new Client({ name: 'japa-sdk', version: '1.0.0' })
-    const transport = new StreamableHTTPClientTransport(new URL(RESOURCE))
+    const transport = new StreamableHTTPClientTransport(new URL(SERVER_MCP_URL))
     await assert.rejects(() => mcp.connect(transport))
   })
 })

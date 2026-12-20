@@ -8,6 +8,8 @@ import type { ApiClient, ApiResponse } from '@japa/api-client'
 export const ORIGIN = new URL(env.get('APP_URL')).origin
 export const RESOURCE = `${ORIGIN}/mcp`
 export const RESOURCE_METADATA = `${ORIGIN}/.well-known/oauth-protected-resource/mcp`
+/** Where the Japa HTTP server really listens (APP_URL is the public URL, not always the same). */
+export const SERVER_MCP_URL = `http://${env.get('HOST')}:${env.get('PORT')}/mcp`
 export const CLAUDE_CALLBACK = 'https://claude.ai/api/mcp/auth_callback'
 
 /** A fresh PKCE verifier and its S256 challenge. */
