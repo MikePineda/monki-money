@@ -28,6 +28,20 @@ test.group('SPA fallback', (group) => {
     response.assertHeader('cache-control', 'no-cache')
   })
 
+  test('test_the_consent_screen_can_never_be_framed', async ({ client, assert }) => {
+    // /connect is where a person approves an MCP connector: a page that framed
+    // it could trick the tap (clickjacking), so the shell forbids framing.
+    const response = await client.get('/connect?request=mm_rq_example')
+
+    response.assertStatus(200)
+    assert.include(response.text(), '<app-root')
+    response.assertHeader('x-frame-options', 'DENY')
+    const csp = response.header('content-security-policy')
+    if (csp) {
+      assert.include(csp, "frame-ancestors 'none'")
+    }
+  })
+
   test('unknown API routes answer 404 JSON, never the SPA shell', async ({ client, assert }) => {
     const response = await client.get('/api/v1/does-not-exist')
 
