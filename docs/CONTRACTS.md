@@ -1098,7 +1098,8 @@ the same `Not found: …` (the endpoint answers 403 for the private row; the
 tool never reveals it). It runs `PATCH /transactions/:id`'s validator and
 `TransactionService.update` inside one database transaction with the
 trace, never with `applyToFuture` (no merchant rule is learnt). A repeat of
-a call that went through finds its own lines stored and answers
+a call that went through finds its own lines stored (or, for one resulting
+line, the same category, review flag and payee) and answers
 `changed: []`, `skipped: [{ reason: "It already has this breakdown: nothing
 changed." }]`; other lines on a split row are refused as already split.
 

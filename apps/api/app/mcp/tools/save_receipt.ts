@@ -99,6 +99,22 @@ function sameSplits(row: Transaction, patch: OntoPatch) {
 }
 
 /**
+ * Whether a plain category `patch` would change nothing on the unsplit
+ * `row`: the same category, the review flag already what the update leaves
+ * (a category clears it unless the patch carries it, as on a hold) and no
+ * payee to set. A retry of a one-line receipt then reads as a no-op.
+ */
+function sameCategory(row: Transaction, patch: OntoPatch) {
+  return (
+    patch.categoryId !== undefined &&
+    !row.isSplit &&
+    row.categoryId === patch.categoryId &&
+    row.needsReview === (patch.needsReview ?? false) &&
+    patch.payee === undefined
+  )
+}
+
+/**
  * The row locked for the rest of `trx` with its lines in order, or
  * `not_found` when it is missing, another household's or the partner's
  * private row: the three answer the same, so a private row's existence
@@ -202,6 +218,10 @@ export const saveReceipt = defineTool({
           return { changed: [], skipped: [{ transactionId: row.id, reason: SAME_BREAKDOWN }] }
         }
         throw refused(TARGET_REASONS.split)
+      }
+
+      if (sameCategory(row, patch)) {
+        return { changed: [], skipped: [{ transactionId: row.id, reason: SAME_BREAKDOWN }] }
       }
 
       const before = project(row, await viewerOf(ctx, [row]))
