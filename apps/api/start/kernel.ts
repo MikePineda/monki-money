@@ -34,6 +34,8 @@ server.use([
  * requests with a registered route.
  */
 router.use([
+  // Before the body parser, so its errors carry no-store on OAuth routes.
+  () => import('#middleware/no_store_middleware'),
   () => import('@adonisjs/core/bodyparser_middleware'),
   // Session and shield step aside on session-less routes (/mcp, OAuth,
   // discovery): app/services/http/sessionless_routes.ts.

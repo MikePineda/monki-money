@@ -782,8 +782,12 @@ origin, never the SPA.
 Under `/api/oauth/` on purpose: the installed PWA's service worker answers
 every other navigation with `index.html` (`ngsw-config.json` excludes only
 `/api/**`). Protocol errors answer `{ error, error_description }` (RFC 6749
-§5.2; `invalid_client` 401, the rest 400) with `Cache-Control: no-store`;
-descriptions are for client developers, not user copy.
+§5.2; `invalid_client` 401, the rest 400); descriptions are for client
+developers, not user copy. Every response of authorize, token, register and
+revoke, and of the consent screen's approve and deny (they carry the code
+in `redirectUrl`), errors included (body parser, throttle, kill switch,
+auth), has `Cache-Control: no-store` and `Pragma: no-cache`
+(`app/middleware/no_store_middleware.ts`, first in the router stack).
 
 | Name                     | Method and path            | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
