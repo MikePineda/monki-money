@@ -39,6 +39,7 @@ import {
 } from '../../../shared/ui/select-sheet/select-sheet.component'
 import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.component'
 import { ReceiptLineItemComponent, type ReceiptLineView } from './receipt-line-item.component'
+import type { MatchLookup } from '../scan.store'
 import { ReceiptReviewStore } from './receipt-review.store'
 
 /**
@@ -52,6 +53,8 @@ import { ReceiptReviewStore } from './receipt-review.store'
  * t(scan.review.discardSheet.confirm, scan.review.discardSheet.keep)
  * t(scan.review.photo.show, scan.review.photo.hide)
  * t(scan.onto.other, scan.onto.noPayee, scan.onto.noLines)
+ * t(scan.lookup.notFound, scan.lookup.notFoundNoDate, scan.lookup.failed)
+ * t(scan.lookup.alreadySplit)
  */
 const PEOPLE_KEYS = ['review.who.you', 'review.who.joint']
 
@@ -221,6 +224,17 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
                 </button>
               </div>
             </section>
+          }
+
+          @if (lookupNotice(); as notice) {
+            <app-banner
+              class="mx-4"
+              data-testid="scan.review.lookup"
+              [attr.data-state]="notice.state"
+              [status]="notice.state === 'notFound' ? null : 'warning'"
+              [icon]="'search'"
+              [message]="notice.key | transloco: notice.params"
+            />
           }
 
           <p
@@ -432,6 +446,13 @@ export class ReceiptReviewComponent {
   readonly target = input<Transaction | null>(null)
   /** The reduced photo's local `blob:` URL (memory only), to compare with the fields. */
   readonly photo = input<string | null>(null)
+  /**
+   * How the scanner's match lookup ended: with no row to apply the
+   * receipt to, the review says why nothing was offered (none matched up
+   * to the bank data's latest date, the match has its breakdown already, or
+   * the month could not be checked).
+   */
+  readonly lookup = input<MatchLookup>({ state: 'none' })
   /** The receipt is in the ledger. */
   readonly saved = output<void>()
   /** The person dropped the draft (back to the capture). */
@@ -442,6 +463,30 @@ export class ReceiptReviewComponent {
   protected readonly photoShown = signal(false)
   private readonly linesSection = viewChild<ElementRef<HTMLElement>>('linesSection')
   private readonly peopleLabels = translateSignal(PEOPLE_KEYS)
+
+  /** The review's word on the match lookup (keys: see the scope note at the top). */
+  protected readonly lookupNotice = computed(() => {
+    const lookup = this.lookup()
+    if (this.target() !== null) {
+      return null
+    }
+    switch (lookup.state) {
+      case 'failed':
+        return { state: lookup.state, key: 'scan.lookup.failed', params: {} }
+      case 'alreadySplit':
+        return { state: lookup.state, key: 'scan.lookup.alreadySplit', params: {} }
+      case 'notFound':
+        return lookup.bankThrough === null
+          ? { state: lookup.state, key: 'scan.lookup.notFoundNoDate', params: {} }
+          : {
+              state: lookup.state,
+              key: 'scan.lookup.notFound',
+              params: { date: formatWeekdayDate(lookup.bankThrough, this.locale()) },
+            }
+      default:
+        return null
+    }
+  })
 
   protected readonly confidenceIcon = computed(() => CONFIDENCE_ICON[this.store.confidence()])
   protected readonly confidenceClass = computed(() => CONFIDENCE_CLASS[this.store.confidence()])

@@ -293,10 +293,10 @@ export class ReceiptReviewStore {
     this.loadState.set('ready')
   }
 
-  /** Retries opening after the household data failed to load. */
+  /** Retries opening after the household data failed to load, onto the same row if any. */
   retry(): Promise<void> {
     const receipt = this.receipt()
-    return receipt ? this.start(receipt) : Promise.resolve()
+    return receipt ? this.start(receipt, this.target()) : Promise.resolve()
   }
 
   /** "Continue" on the total warning: the row keeps its amount, the lines are checked against it. */
@@ -405,6 +405,7 @@ export class ReceiptReviewStore {
       otherCategoryId: this.otherCategoryId(),
       otherMemo,
       payee: (target.payee ?? '').trim() === '' && merchant !== '' ? merchant : null,
+      holdNeedsReview: target.status === 'pending' ? target.needsReview : null,
     })
     this.saving.set(true)
     this.fieldErrors.set({})
