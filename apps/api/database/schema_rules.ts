@@ -168,5 +168,21 @@ export default {
         },
       },
     },
+    // jsonb arrays: stringified on write (see database/json_column.ts).
+    oauth_clients: {
+      columns: {
+        redirect_uris: json('string[]'),
+      },
+    },
+    oauth_grants: {
+      columns: {
+        scopes: json('string[]'),
+      },
+    },
+    oauth_authorization_requests: {
+      columns: {
+        scopes: json('string[]'),
+      },
+    },
   },
 } satisfies SchemaRules
