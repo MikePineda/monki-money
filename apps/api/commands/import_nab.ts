@@ -2,6 +2,9 @@ import { basename } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { args, BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
+import type ImportService from '#services/imports/import_service'
+
+type ConfirmResult = Awaited<ReturnType<ImportService['confirm']>>
 
 /**
  * `node ace import:nab <file> --account <number|id> --household <id> [--confirm-auto]`:
@@ -12,14 +15,23 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
  * checks, new rows that already have a category) and leaves the rest in the
  * staged batch for the review screen. The file is read from disk and never
  * copied anywhere else (the bucket archive aside, when a disk is set).
+ *
+ * `node ace import:nab --confirm-staged <batchId> --household <id>` skips
+ * staging (no file, no --account) and confirms an already staged batch the
+ * same way --confirm-auto does: undecided rows stay staged. It is scoped like
+ * `POST /imports/:id/confirm`: a batch of another household fails as not
+ * found, a completed or cancelled one with E_IMPORT_BATCH_CLOSED.
  */
 export default class ImportNab extends BaseCommand {
   static override commandName = 'import:nab'
   static override description = 'Stage a NAB CSV export for a household (backfill)'
   static override options: CommandOptions = { startApp: true }
 
-  @args.string({ description: 'Path to the NAB CSV export' })
-  declare file: string
+  @args.string({
+    required: false,
+    description: 'Path to the NAB CSV export (not used with --confirm-staged)',
+  })
+  declare file?: string
 
   @flags.string({ description: 'Bank account number (or account id) the file belongs to' })
   declare account: string
@@ -32,18 +44,26 @@ export default class ImportNab extends BaseCommand {
   })
   declare confirmAuto?: boolean
 
+  @flags.number({
+    description:
+      'Confirm an already staged batch (no file, no --account); leave undecided rows staged',
+  })
+  declare confirmStaged?: number
+
   override async run() {
     // App code is imported lazily, after the app (and its providers) booted.
     const { default: Account } = await import('#models/account')
     const { default: Household } = await import('#models/household')
     const { default: HouseholdMember } = await import('#models/household_member')
-    const { default: ImportService } = await import('#services/imports/import_service')
+    const { default: ImportServiceClass } = await import('#services/imports/import_service')
     const { CsvImportError } = await import('#importers/errors')
     const { FieldError } = await import('#exceptions/field_error')
     const { Exception } = await import('@adonisjs/core/exceptions')
 
-    if (!this.account || !this.household) {
-      return this.fail('--account and --household are required')
+    const staging = this.confirmStaged === undefined
+    if (!this.household) return this.fail('--household is required')
+    if (staging && (!this.file || !this.account)) {
+      return this.fail('<file> and --account are required (or pass --confirm-staged <batchId>)')
     }
     const household = await Household.find(this.household)
     if (!household) return this.fail(`Household ${this.household} not found`)
@@ -56,18 +76,35 @@ export default class ImportNab extends BaseCommand {
       .first()
     if (!ownership) return this.fail(`Household ${household.id} has no owner`)
 
-    const accounts = await Account.query().where('household_id', household.id)
-    const account =
-      accounts.find((candidate) => candidate.externalAccountNumber === this.account) ??
-      accounts.find((candidate) => String(candidate.id) === this.account)
-    if (!account) return this.fail(`No account "${this.account}" in household ${household.id}`)
-
-    const imports = await this.app.container.make(ImportService)
+    const imports = await this.app.container.make(ImportServiceClass)
     try {
-      const buffer = await readFile(this.file)
+      if (!staging) {
+        const batchId = this.confirmStaged!
+        const result = await imports
+          .confirm(household, ownership.user, batchId, {}, 'ready')
+          .catch((error) => {
+            // Another household's batch is "not found", exactly like the endpoint's 404.
+            if ((error as { code?: string }).code === 'E_ROW_NOT_FOUND') return null
+            throw error
+          })
+        if (!result) {
+          return this.fail(
+            `E_ROW_NOT_FOUND: import batch #${batchId} not found in household ${household.id}`
+          )
+        }
+        return this.printConfirmation(batchId, result)
+      }
+
+      const accounts = await Account.query().where('household_id', household.id)
+      const account =
+        accounts.find((candidate) => candidate.externalAccountNumber === this.account) ??
+        accounts.find((candidate) => String(candidate.id) === this.account)
+      if (!account) return this.fail(`No account "${this.account}" in household ${household.id}`)
+
+      const buffer = await readFile(this.file!)
       const batches = await imports.stage(household, ownership.user, {
         buffer,
-        fileName: basename(this.file),
+        fileName: basename(this.file!),
         accountId: account.id,
       })
       this.summarize(batches, account.name)
@@ -75,19 +112,7 @@ export default class ImportNab extends BaseCommand {
       if (this.confirmAuto) {
         for (const batch of batches.filter((candidate) => candidate.isStaged)) {
           const result = await imports.confirm(household, ownership.user, batch.id, {}, 'ready')
-          const { reconciliation } = result
-          this.logger.info(
-            `batch #${batch.id} confirmed: ${result.created} created, ${result.matched} matched, ` +
-              `${result.transfers} transfers, ${result.ignored} ignored; ` +
-              `${result.remaining} left for review (${result.status})`
-          )
-          this.logger.info(
-            `balance on ${reconciliation.asOf}: bank ${cents(reconciliation.expectedBalanceCents)}, ` +
-              `ledger ${cents(reconciliation.computedBalanceCents)}` +
-              (reconciliation.missingBefore
-                ? `; movements before ${reconciliation.missingBefore} are missing`
-                : '')
-          )
+          this.printConfirmation(batch.id, result)
         }
       }
     } catch (error) {
@@ -157,6 +182,23 @@ export default class ImportNab extends BaseCommand {
           `bank balance ${cents(batch.expectedBalanceCents)}, ledger after confirm ${cents(batch.computedBalanceCents)}`
       )
     }
+  }
+
+  /** The outcome of one confirm (--confirm-auto or --confirm-staged). */
+  protected printConfirmation(batchId: number, result: ConfirmResult) {
+    const { reconciliation } = result
+    this.logger.info(
+      `batch #${batchId} confirmed: ${result.created} created, ${result.matched} matched, ` +
+        `${result.transfers} transfers, ${result.ignored} ignored; ` +
+        `${result.remaining} left for review (${result.status})`
+    )
+    this.logger.info(
+      `balance on ${reconciliation.asOf}: bank ${cents(reconciliation.expectedBalanceCents)}, ` +
+        `ledger ${cents(reconciliation.computedBalanceCents)}` +
+        (reconciliation.missingBefore
+          ? `; movements before ${reconciliation.missingBefore} are missing`
+          : '')
+    )
   }
 
   protected fail(message: string) {

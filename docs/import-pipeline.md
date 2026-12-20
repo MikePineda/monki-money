@@ -280,7 +280,11 @@ Endpoints and shapes: [CONTRACTS.md](CONTRACTS.md#bank-imports-and-merchant-rule
   staging (batches staged before duplicates were stored only count them).
 - **Backfill**: `node ace import:nab <file> --account <number|id>
 --household <id> [--confirm-auto]` (stages as the owner; `--confirm-auto`
-  confirms what `isAutoConfirmable` allows and leaves the rest staged).
+  confirms what `isAutoConfirmable` allows and leaves the rest staged);
+  `node ace import:nab --confirm-staged <batchId> --household <id>` confirms
+  an already staged batch the same way, without a file or `--account`
+  (another household's batch fails as not found, a closed one with
+  `E_IMPORT_BATCH_CLOSED`).
 
 ## The bank reference and parked legs
 

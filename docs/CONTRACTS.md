@@ -535,7 +535,11 @@ container): `node ace import:nab <file.csv> --account <bank number|account id>
 --household <id> [--confirm-auto]` stages like `POST /imports` (as the
 household's owner) and prints a summary; `--confirm-auto` confirms matches,
 known transfers, zero-amount checks and categorized new rows, and leaves the
-rest staged for the review screen.
+rest staged for the review screen. `node ace import:nab --confirm-staged
+<batchId> --household <id>` skips staging (no file, no `--account`) and
+confirms an already staged batch the same way; scoped like `imports.confirm`
+(another household's batch fails as not found, a closed one with
+`E_IMPORT_BATCH_CLOSED`, exit code 1).
 
 ### Recurring payments
 
