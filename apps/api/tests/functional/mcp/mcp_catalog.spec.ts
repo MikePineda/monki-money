@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { createHousehold } from '#tests/helpers/household'
 import { connectMcp, principalFor } from '#tests/helpers/mcp'
 
-/** The read-only tool set, pinned: a new or renamed tool changes this list on purpose. */
+/** The tool set, pinned: a new or renamed tool changes this list on purpose. */
 const TOOLS: Record<string, string> = {
   get_overview: 'Household overview',
   get_month: 'Month report',
@@ -15,12 +15,29 @@ const TOOLS: Record<string, string> = {
   list_tags: 'Tags',
   get_tag_detail: 'Tag detail',
   get_month_summary: 'Stored monthly summary',
+  find_receipt_matches: 'Find receipt matches',
+  save_receipt: 'Save receipt',
+}
+
+const READ_ONLY = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+}
+
+/** Each write tool's hints, pinned; every other tool is read-only. */
+const WRITE_HINTS: Record<string, typeof READ_ONLY> = {
+  save_receipt: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
 }
 
 test.group('MCP: tool catalogue', () => {
-  test('test_server_lists_exactly_the_read_only_tools_with_titles_and_annotations', async ({
-    assert,
-  }) => {
+  test('test_server_lists_exactly_the_tools_with_titles_and_annotations', async ({ assert }) => {
     const fixture = await createHousehold()
     const mcp = await connectMcp(principalFor(fixture, fixture.owner))
 
@@ -34,13 +51,7 @@ test.group('MCP: tool catalogue', () => {
     for (const tool of tools) {
       assert.deepEqual(
         tool.annotations,
-        {
-          title: TOOLS[tool.name],
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: false,
-        },
+        { title: TOOLS[tool.name], ...(WRITE_HINTS[tool.name] ?? READ_ONLY) },
         tool.name
       )
       assert.isAbove(tool.description?.length ?? 0, 20, `${tool.name} description`)
