@@ -56,7 +56,7 @@ async function spentByCategory(context: BrowserContext, month: string) {
  */
 async function bankRow(
   context: BrowserContext,
-  data: { date: string; amountCents: number; categoryId: number }
+  data: { date: string; amountCents: number; categoryId: number; status?: 'pending' }
 ): Promise<LedgerRow> {
   const accounts = await context.request.get('/api/v1/accounts')
   const [account] = ((await accounts.json()) as { data: { id: number }[] }).data
@@ -66,6 +66,36 @@ async function bankRow(
   })
   expect(created.status(), await created.text()).toBe(201)
   return ((await created.json()) as { data: LedgerRow }).data
+}
+
+/**
+ * One bank row imported and confirmed through the API (a synthetic NAB
+ * CSV built in memory), so the household's bank data reaches `date`.
+ */
+async function importOneBankRow(context: BrowserContext, day: string): Promise<void> {
+  const headers = { 'X-XSRF-TOKEN': await xsrfToken(context) }
+  const account = await context.request.post('/api/v1/accounts', {
+    headers,
+    data: { name: 'Everyday', kind: 'transaction', externalAccountNumber: '555000222' },
+  })
+  expect(account.status(), await account.text()).toBe(201)
+  const csv = [
+    'Date,Amount,Account Number,,Transaction Type,Transaction Details,Balance,Category,Merchant Name,Processed On',
+    `${day},-12.00,555000222,,EFTPOS DEBIT,POS SAMPLE BAKERY NORTHVALE,988.00,Takeaway,Sample Bakery,${day}`,
+  ].join('\n')
+  const staged = await context.request.post('/api/v1/imports', {
+    headers,
+    multipart: {
+      file: { name: 'statement.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) },
+    },
+  })
+  expect(staged.status(), await staged.text()).toBe(201)
+  const [batch] = ((await staged.json()) as { data: { id: number }[] }).data
+  const confirmed = await context.request.post(`/api/v1/imports/${batch?.id}/confirm`, {
+    headers,
+    data: {},
+  })
+  expect(confirmed.status(), await confirmed.text()).toBe(200)
 }
 
 test.describe('journey 6: scan a receipt', () => {
@@ -215,6 +245,123 @@ test.describe('journey 6: scan a receipt', () => {
       [restaurants, 155],
     ])
     expect(await rowsIn(context, MONTH)).toHaveLength(1)
+  })
+
+  test('a pending hold is offered, says it is pending at the bank and takes the breakdown', async ({
+    page,
+    context,
+  }) => {
+    await signUpOwner(context)
+    const ids = await categoryIds(context)
+    const hold = await bankRow(context, {
+      date: '2026-09-14',
+      amountCents: 2345,
+      categoryId: ids['restaurants-takeaway'] as number,
+      status: 'pending',
+    })
+
+    const scanner = scan(page)
+    await scanner.goto()
+    await scanner.uploadExpectingMatch({
+      name: 'receipt.png',
+      mimeType: 'image/png',
+      buffer: receiptPng(),
+    })
+
+    await expect(page.getByTestId('scan.match.pending')).toHaveText('Pending at the bank')
+    await page.getByTestId('scan.match.add').click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Add the breakdown')
+    await scanner.applyBreakdown(hold.id)
+
+    const rows = await rowsIn(context, MONTH)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ id: hold.id, amountCents: -2345, isSplit: true })
+  })
+
+  test('a bank row a card surcharge above the receipt is offered with the difference', async ({
+    page,
+    context,
+  }) => {
+    await signUpOwner(context)
+    const ids = await categoryIds(context)
+    const restaurants = ids['restaurants-takeaway'] as number
+    // $24.00 is $0.55 above $23.45, within 3%.
+    const row = await bankRow(context, {
+      date: '2026-09-15',
+      amountCents: 2400,
+      categoryId: restaurants,
+    })
+
+    const scanner = scan(page)
+    await scanner.goto()
+    await scanner.uploadExpectingMatch({
+      name: 'receipt.png',
+      mimeType: 'image/png',
+      buffer: receiptPng(),
+    })
+
+    await expect(page.getByTestId('scan.match.surcharge')).toHaveText(
+      '$0.55 more than the receipt, maybe a card surcharge. It goes on its own line.'
+    )
+    await page.getByTestId('scan.match.add').click()
+    await page.getByTestId('scan.onto.totalDiffers.continue').click()
+    await expect(scanner.otherLine).toContainText('−$0.55')
+    await scanner.applyBreakdown(row.id)
+
+    const [saved] = await rowsIn(context, MONTH)
+    expect(saved).toMatchObject({ id: row.id, amountCents: -2400, isSplit: true })
+    const lines = saved?.splits.map((split) => Math.abs(split.amountCents)) ?? []
+    expect(lines).toEqual([390, 1655, 300, 55])
+    expect(lines.reduce((sum, cents) => sum + cents, 0)).toBe(2400)
+    expect(await rowsIn(context, MONTH)).toHaveLength(1)
+  })
+
+  test('nothing found says how far the bank data reaches and the receipt still saves', async ({
+    page,
+    context,
+  }) => {
+    await signUpOwner(context)
+    await importOneBankRow(context, '10 Sept 26')
+
+    const scanner = scan(page)
+    await scanner.goto()
+    await scanner.upload({ name: 'receipt.png', mimeType: 'image/png', buffer: receiptPng() })
+
+    const notice = page.getByTestId('scan.review.lookup')
+    await expect(notice).toHaveAttribute('data-state', 'notFound')
+    await expect(notice).toContainText(
+      'Nothing in your month matches this receipt. Your bank data reaches Thu 10 Sept'
+    )
+    await scanner.save()
+
+    const rows = await rowsIn(context, MONTH)
+    expect(rows.map((row) => row.amountCents).sort((a, b) => a - b)).toEqual([-2345, -1200])
+  })
+
+  test.describe('when the match lookup fails', () => {
+    // page.route() cannot see requests the service worker makes.
+    test.use({ serviceWorkers: 'block' })
+
+    test('a lookup that fails says the month could not be checked and the receipt still saves', async ({
+      page,
+      context,
+    }) => {
+      await signUpOwner(context)
+      await page.route('**/api/v1/receipts/matches**', (route) =>
+        route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+      )
+
+      const scanner = scan(page)
+      await scanner.goto()
+      await scanner.upload({ name: 'receipt.png', mimeType: 'image/png', buffer: receiptPng() })
+
+      const notice = page.getByTestId('scan.review.lookup')
+      await expect(notice).toHaveAttribute('data-state', 'failed')
+      await expect(notice).toContainText('Your month could not be checked for this purchase')
+      await scanner.save()
+
+      expect(await rowsIn(context, MONTH)).toHaveLength(1)
+    })
   })
 })
 
