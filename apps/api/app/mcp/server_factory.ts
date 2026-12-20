@@ -14,6 +14,9 @@ import { listCategories } from '#mcp/tools/list_categories'
 import { getMonthSummary } from '#mcp/tools/get_month_summary'
 import { getCategoryDetail } from '#mcp/tools/get_category_detail'
 import { searchTransactions } from '#mcp/tools/search_transactions'
+import { addTransaction } from '#mcp/tools/add_transaction'
+import { tagTransactions } from '#mcp/tools/tag_transactions'
+import { categorizeTransactions } from '#mcp/tools/categorize_transactions'
 
 export interface McpServerOptions {
   /** Where tool calls are logged; the app logger unless a test passes its own. */
@@ -48,5 +51,9 @@ export function createMcpServer(
   registerTool(server, ctx, logger, listTags)
   registerTool(server, ctx, logger, getTagDetail)
   registerTool(server, ctx, logger, getMonthSummary)
+  // Write tools (they run only for a grant with the `write` scope).
+  registerTool(server, ctx, logger, addTransaction)
+  registerTool(server, ctx, logger, categorizeTransactions)
+  registerTool(server, ctx, logger, tagTransactions)
   return server
 }

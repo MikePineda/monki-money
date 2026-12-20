@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { createHousehold } from '#tests/helpers/household'
 import { connectMcp, principalFor } from '#tests/helpers/mcp'
 
-/** The read-only tool set, pinned: a new or renamed tool changes this list on purpose. */
+/** The tool set, pinned: a new or renamed tool changes this list on purpose. */
 const TOOLS: Record<string, string> = {
   get_overview: 'Household overview',
   get_month: 'Month report',
@@ -15,12 +15,27 @@ const TOOLS: Record<string, string> = {
   list_tags: 'Tags',
   get_tag_detail: 'Tag detail',
   get_month_summary: 'Stored monthly summary',
+  add_transaction: 'Add a transaction',
+  categorize_transactions: 'Categorise transactions',
+  tag_transactions: 'Tag transactions',
+}
+
+const READ_ONLY = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+}
+
+/** The write tools' hints, pinned per tool (everything else is read-only). */
+const WRITE_HINTS: Record<string, { destructiveHint: boolean; idempotentHint: boolean }> = {
+  add_transaction: { destructiveHint: false, idempotentHint: true },
+  categorize_transactions: { destructiveHint: true, idempotentHint: true },
+  tag_transactions: { destructiveHint: true, idempotentHint: true },
 }
 
 test.group('MCP: tool catalogue', () => {
-  test('test_server_lists_exactly_the_read_only_tools_with_titles_and_annotations', async ({
-    assert,
-  }) => {
+  test('test_server_lists_exactly_the_tools_with_titles_and_annotations', async ({ assert }) => {
     const fixture = await createHousehold()
     const mcp = await connectMcp(principalFor(fixture, fixture.owner))
 
@@ -34,13 +49,14 @@ test.group('MCP: tool catalogue', () => {
     for (const tool of tools) {
       assert.deepEqual(
         tool.annotations,
-        {
-          title: TOOLS[tool.name],
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: false,
-        },
+        WRITE_HINTS[tool.name]
+          ? {
+              title: TOOLS[tool.name],
+              readOnlyHint: false,
+              ...WRITE_HINTS[tool.name],
+              openWorldHint: false,
+            }
+          : { title: TOOLS[tool.name], ...READ_ONLY },
         tool.name
       )
       assert.isAbove(tool.description?.length ?? 0, 20, `${tool.name} description`)
