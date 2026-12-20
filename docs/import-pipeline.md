@@ -417,16 +417,23 @@ person who picks that account turns it into a leg.
 
 A row about to CREATE a transfer first looks at the legs other rows of the
 file left over (`spareLegs`): a ledger row that one of them held as its
-other side, when that row ended matched to a transfer already in the ledger
-(which has its own leg in that account). Example: savings showed R2's credit
+other side, when that row ended matched to something else already in the
+ledger. Example: savings showed R2's credit
 first, kept as new; R1 was typed by hand; the everyday file brings both
 debits, R2 matches the typed transfer and its credit is left with no debit.
 R1 would add a third leg to savings, so when the leftover fits (the proposed
 account, the opposite amount, at most two days away) R1 asks with it
 proposed, under any rule (a typed one too) and although the references
 differ. Accepting turns that credit into R1's other leg; each leftover is
-proposed to one row only. A row matched to something other than a transfer
-(a typed expense) leaves nothing over.
+proposed to one row only.
+
+When R2 matched a typed EXPENSE the same question is asked, because nothing
+tells whether that money went to savings. If the expense was something else,
+accepting is right: one transfer and the expense. If it was one of these
+transfers typed as an expense, the person files both debits as transfers to
+savings (R1 takes the credit, R2 gets a leg of its own) and deletes the typed
+expense, which the bank never showed as a third debit. A leftover staged in
+the same upload is never proposed: its own batch decides it.
 
 A pairing with another account's row of the same upload needs the same
 proof from that bank row. Once every account of the upload is resolved,

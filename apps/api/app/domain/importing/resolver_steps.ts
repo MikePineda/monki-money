@@ -311,7 +311,7 @@ export class TransferProofStep implements ResolverStep {
       context.linkedHolders ?? [],
       rows.map((resolved) => resolved.row)
     )
-    const spare = spareLegs(rows, context)
+    const spare = spareLegs(rows)
     return rows.map((resolved) => {
       if (!isTransferProposal(resolved)) return resolved
       const transfer = resolved.transfer!
@@ -345,21 +345,18 @@ export class TransferProofStep implements ResolverStep {
 
 /**
  * Ledger rows of other accounts left with no row of this file: the row that
- * held each as its opposite leg ended matched to a transfer already in the
- * ledger, which has its own leg over there. So one of the two is the other
- * side of some other transfer, whatever the references say. A match that is
- * not a transfer (a typed expense) put nothing in the other account and
- * leaves no leg over; a staged row is its own batch's to decide.
+ * held each as its opposite leg ended matched to something else already in
+ * the ledger. Matched to a typed transfer, the other account has that
+ * transfer's leg too, so this one is the other side of some other transfer,
+ * whatever the references say. Matched to a typed expense, it may be so or
+ * not (nothing tells whether that money reached the other account): a
+ * person decides both. A staged row is its own batch's to decide.
  */
-function spareLegs(rows: readonly ResolvedRow[], context: ResolverContext): Set<TransferLeg> {
-  const transfers = new Set(
-    context.candidates.flatMap((candidate) => (candidate.transferLeg ? [candidate.id] : []))
-  )
+function spareLegs(rows: readonly ResolvedRow[]): Set<TransferLeg> {
   return new Set(
     rows.flatMap(({ transfer, matchTransactionId }) => {
       const leg = transfer?.oppositeLeg ?? null
-      if (leg === null || leg.transactionId === null || matchTransactionId === null) return []
-      return transfers.has(matchTransactionId) ? [leg] : []
+      return leg !== null && leg.transactionId !== null && matchTransactionId !== null ? [leg] : []
     })
   )
 }

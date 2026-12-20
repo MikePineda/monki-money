@@ -711,6 +711,101 @@ test.group('Imports: a row with no proof never files a new transfer by itself', 
       assert.equal(income.kind, 'transfer', 'the credit is the second transfer, not an income')
     })
 
+  test('test_a_credit_whose_debit_matched_a_typed_expense_is_offered_to_the_other_debit ({label})')
+    .with([
+      { label: 'the expense was one of these transfers', wasTransfer: true },
+      { label: 'the expense was something else', wasTransfer: false },
+    ])
+    .run(async ({ client, assert }, { wasTransfer }) => {
+      // As above, but what was typed by hand is an expense with the bank's
+      // payee. Nothing in the data tells whether that money went to savings.
+      const home = await everydayImported(client, assert)
+      const cents = 6_400
+      const movement = (side: 'debit' | 'credit', day: string, reference: string): Movement => ({
+        date: `2026-04-${day}`,
+        amountCents: side === 'debit' ? -cents : cents,
+        type: side === 'debit' ? 'TRANSFER DEBIT' : 'TRANSFER CREDIT',
+        details: `ONLINE ${reference} Bills`,
+        category: 'Internal transfers',
+      })
+      const before = await elsewhere(home.household.id, home.everyday.id)
+      const transfersBefore = await transferCount(home.household.id)
+      const savings = new BankHistory(SAVINGS_NUMBER, 30_000, [
+        movement('credit', '14', 'L0000000002'),
+      ])
+      const shown = await uploadCsv(
+        client,
+        home.owner,
+        savings.export('2026-04-10', '2026-04-30'),
+        { accountId: home.savings.id }
+      )
+      shown.assertStatus(201)
+      const savingsBatch = shown.body().data[0]
+      const [credit] = await showRows(client, home.owner, savingsBatch.id)
+      const kept = await confirm(client, home.owner, savingsBatch.id, [
+        { rowId: credit.id, resolution: 'new' },
+      ])
+      kept.assertStatus(200)
+      const typed = await client
+        .post('/api/v1/transactions')
+        .json({
+          accountId: home.everyday.id,
+          kind: 'expense',
+          date: '2026-04-14',
+          amountCents: cents,
+          payee: 'Bills',
+        })
+        .actingAs(home.owner)
+      typed.assertStatus(201)
+
+      const everyday = new BankHistory(EVERYDAY_NUMBER, 100_000, [
+        ...EVERYDAY.movements,
+        movement('debit', '14', 'L0000000002'),
+        movement('debit', '15', 'L0000000001'),
+      ])
+      const upload = await uploadCsv(
+        client,
+        home.owner,
+        everyday.export('2026-04-01', '2026-04-30')
+      )
+      upload.assertStatus(201)
+      const batch = upload.body().data[0]
+      const rows = await showRows(client, home.owner, batch.id)
+      const asks = rows.find((entry) => entry.date === '2026-04-15')
+      const matched = rows.find((entry) => entry.date === '2026-04-14')
+      assert.equal(matched.resolution, 'auto_matched')
+      assert.equal(matched.match.transactionId, typed.body().data.id)
+      assert.equal(asks.resolution, 'needs_confirmation')
+      const untouched = await confirm(client, home.owner, batch.id)
+      untouched.assertStatus(422)
+      untouched.assertBodyContains({ code: 'E_IMPORT_ROWS_UNDECIDED' })
+
+      const toSavings = { resolution: 'transfer_leg', transferAccountId: home.savings.id }
+      const done = await confirm(client, home.owner, batch.id, [
+        { rowId: asks.id, ...toSavings },
+        // Both debits went to savings: the typed expense is neither row's copy.
+        ...(wasTransfer ? [{ rowId: matched.id, ...toSavings }] : []),
+      ])
+      done.assertStatus(200)
+      if (wasTransfer) {
+        // The same movement typed as an expense: the person deletes it.
+        const deleted = await client
+          .delete(`/api/v1/transactions/${typed.body().data.id}`)
+          .actingAs(home.owner)
+        assert.oneOf(deleted.status(), [200, 204])
+      } else {
+        assert.isTrue(done.body().data.reconciliation.balanced, 'everyday is what the bank says')
+      }
+      const own = await Transaction.query()
+        .where('account_id', home.everyday.id)
+        .where('amount_cents', -cents)
+      assert.lengthOf(own, 2, 'everyday holds each debit once')
+      const transfers = wasTransfer ? 2 : 1
+      const after = await elsewhere(home.household.id, home.everyday.id)
+      assert.equal(after.cents - before.cents, transfers * cents, 'savings got each transfer once')
+      assert.equal(await transferCount(home.household.id), transfersBefore + transfers)
+    })
+
   test('test_a_proven_leg_in_another_savings_wins_over_a_late_income_in_the_rules_account', async ({
     client,
     assert,

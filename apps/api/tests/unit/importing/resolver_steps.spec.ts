@@ -921,6 +921,11 @@ test.group('Importing / resolver', () => {
       ['a learned rule', {}],
       ['no rule', { rules: [] }],
       ['a rule a person typed', { rules: [ruleTyped] }],
+      // The typed expense may have gone to savings or not: nothing tells, so a person decides.
+      [
+        'its row matched an expense',
+        { candidates: [typed({ transferLeg: false, payee: 'Monthly saving' })] },
+      ],
     ] as Array<[string, Partial<ResolverContext>]>) {
       const [asks, matched] = await run([first, second], overrides)
       assert.include(matched, { resolution: 'auto_matched', matchTransactionId: 400 }, label)
@@ -947,11 +952,6 @@ test.group('Importing / resolver', () => {
 
     const files: Array<[string, Partial<ResolverContext>]> = [
       ['more than two days away', { transferLegs: [credit({ date: '2026-04-12' })] }],
-      // An expense put nothing in savings: the credit there is R2's only side.
-      [
-        'its row matched an expense',
-        { candidates: [typed({ transferLeg: false, payee: 'Monthly saving' })] },
-      ],
       // The other account's batch decides its own rows.
       [
         'a row still staged',
