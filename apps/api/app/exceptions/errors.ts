@@ -173,6 +173,29 @@ export const ImportMatchUnavailable = detailedError<{
   amountCents: number
 }>('E_IMPORT_MATCH_UNAVAILABLE', 422, 'A row is linked to a movement that is no longer available')
 
+/**
+ * Confirm would file a transfer whose other side, as the bank showed it,
+ * is already filed (or decided) another way: its money would count twice.
+ * Names the refused row like `ImportMatchUnavailable` and the movement that
+ * blocks it (`other*`). When that one is the partner's private transaction
+ * only its account shows, the one this row names itself (`isPrivate`).
+ */
+export const ImportTransferClaimed = detailedError<{
+  rowId: number
+  row: number
+  date: string
+  amountCents: number
+  otherAccountId: number
+  otherAccount: string
+  otherRow: number | null
+  otherDate: string | null
+  isPrivate: boolean
+}>(
+  'E_IMPORT_TRANSFER_CLAIMED',
+  422,
+  'The other side of this transfer is already filed as something else'
+)
+
 /** The batch (or row) was already confirmed or cancelled. */
 export const ImportBatchClosed = domainError(
   'E_IMPORT_BATCH_CLOSED',
