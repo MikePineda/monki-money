@@ -828,7 +828,8 @@ test.group('Imports: a late savings credit is never filed twice', (group) => {
         const upload = await uploadCsv(client, home.owner, csv)
         upload.assertStatus(201)
         const [batch] = upload.body().data
-        return { batch, rows: (await showRows(client, home.owner, batch.id)).rows as any[] }
+        const shown = await showRows(client, home.owner, batch.id)
+        return { batch, rows: shown.rows as any[] }
       }
       const transfers = () => countOf(Transfer.query().where('household_id', home.household.id))
       const savingsCents = async () => {
@@ -864,7 +865,8 @@ test.group('Imports: a late savings credit is never filed twice', (group) => {
         }
       } else {
         const opening = await stage(everyday.export('2026-03-01', '2026-03-20'))
-        ;(await confirm(client, home.owner, opening.batch.id)).assertStatus(200)
+        const opened = await confirm(client, home.owner, opening.batch.id)
+        opened.assertStatus(200)
         const filed = await stage(savings.export('2026-03-15', '2026-04-30'))
         const [income] = filed.rows
         const kept = await confirm(client, home.owner, filed.batch.id, [
