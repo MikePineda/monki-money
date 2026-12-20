@@ -5,10 +5,19 @@ import { IconButtonComponent } from '../../shared/ui/icon-button/icon-button.com
 
 export type LegalDocument = 'terms' | 'privacy'
 
-/** Scoped keys used from TypeScript: t(legal.terms.title, legal.terms.body, legal.privacy.title, legal.privacy.body) */
-const DOCUMENTS: Record<LegalDocument, { title: string; body: string }> = {
+/**
+ * Scoped keys used from TypeScript:
+ * t(legal.terms.title, legal.terms.body, legal.privacy.title, legal.privacy.body)
+ * t(legal.privacy.assistants)
+ */
+const DOCUMENTS: Record<LegalDocument, { title: string; body: string; extra?: string }> = {
   terms: { title: 'legal.terms.title', body: 'legal.terms.body' },
-  privacy: { title: 'legal.privacy.title', body: 'legal.privacy.body' },
+  // Connected assistants (the MCP connector): what they read and where it goes.
+  privacy: {
+    title: 'legal.privacy.title',
+    body: 'legal.privacy.body',
+    extra: 'legal.privacy.assistants',
+  },
 }
 
 /**
@@ -32,6 +41,11 @@ const DOCUMENTS: Record<LegalDocument, { title: string; body: string }> = {
       </h1>
     </header>
     <p class="mt-4 max-w-[65ch] text-body text-ink-2">{{ keys().body | transloco }}</p>
+    @if (keys().extra; as extra) {
+      <p class="mt-4 max-w-[65ch] text-body text-ink-2" data-testid="legal.extra">
+        {{ extra | transloco }}
+      </p>
+    }
     <p class="mt-4 text-caption text-ink-3">{{ 'legal.placeholder' | transloco }}</p>
   `,
   host: { class: 'flex flex-col' },
