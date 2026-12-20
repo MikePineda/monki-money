@@ -2,7 +2,9 @@ import { test } from '@japa/runner'
 import HouseholdMember from '#models/household_member'
 import { categoryBySlug } from '#tests/helpers/ledger'
 import { createHousehold } from '#tests/helpers/household'
-import { TransactionFactory } from '#database/factories/transaction_factory'
+import { TransactionFactory, TransferFactory } from '#database/factories/transaction_factory'
+import Transaction from '#models/transaction'
+import { AccountFactory } from '#database/factories/account_factory'
 
 /** Owner buys a surprise gift (private); the member is the partner. */
 async function surpriseGift() {
@@ -216,6 +218,44 @@ test.group('Private transactions', () => {
     assert.equal(gift.categoryId, gifts.id)
     await mine.refresh()
     assert.equal(mine.categoryId, books.id)
+  })
+
+  test('test_ids_never_select_the_partners_private_rows', async ({ client, assert }) => {
+    const { owner, member, household, accounts, gift } = await surpriseGift()
+    const savings = await AccountFactory.merge({ householdId: household.id }).create()
+    const mine = await TransactionFactory.merge({
+      householdId: household.id,
+      accountId: accounts[0].id,
+      date: '2026-10-11',
+      paidByUserId: member.id,
+    }).create()
+    // A transfer with one leg private to the owner: bulk changes skip both legs.
+    const transfer = await TransferFactory.merge({
+      householdId: household.id,
+      fromAccountId: accounts[0].id,
+      toAccountId: savings.id,
+      date: '2026-10-12',
+    }).create()
+    await Transaction.query()
+      .where('transfer_id', transfer.id)
+      .where('amount_cents', '<', 0)
+      .update({ is_private: true, paid_by_user_id: owner.id })
+
+    const partner = await client.get('/api/v1/transactions/ids').actingAs(member)
+    const payer = await client.get('/api/v1/transactions/ids').actingAs(owner)
+    const listed = await client.get('/api/v1/transactions').actingAs(member)
+
+    partner.assertStatus(200)
+    assert.deepEqual(partner.body().data, { ids: [mine.id], total: 1 })
+    // The list still shows them (masked); they just cannot be picked.
+    assert.include(
+      listed.body().data.map((row: any) => row.id),
+      gift.id
+    )
+    const payerIds: number[] = payer.body().data.ids
+    assert.include(payerIds, gift.id)
+    assert.include(payerIds, mine.id)
+    assert.equal(payer.body().data.total, 3)
   })
 
   test('test_partner_review_queue_excludes_private_rows', async ({ client, assert }) => {

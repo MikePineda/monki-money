@@ -736,6 +736,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['suggestions']>>>
     }
   }
+  'transactions.ids': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/transactions/ids'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/transactions').transactionIdsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['ids']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['ids']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/transactions_controller').default['ids']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'transactions.bulkCategorize': {
     methods: ["POST"]
     pattern: '/api/v1/transactions/bulk-categorize'

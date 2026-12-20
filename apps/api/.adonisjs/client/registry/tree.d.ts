@@ -93,6 +93,7 @@ export interface ApiDefinition {
     store: typeof routes['transactions.store']
     quick: typeof routes['transactions.quick']
     suggestions: typeof routes['transactions.suggestions']
+    ids: typeof routes['transactions.ids']
     bulkCategorize: typeof routes['transactions.bulkCategorize']
     bulkTags: typeof routes['transactions.bulkTags']
     show: typeof routes['transactions.show']

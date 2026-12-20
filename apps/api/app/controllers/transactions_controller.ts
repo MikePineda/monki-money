@@ -11,6 +11,7 @@ import {
   createTransactionValidator,
   listTransactionsValidator,
   quickTransactionValidator,
+  transactionIdsValidator,
   transactionParamsValidator,
   updateTransactionValidator,
 } from '#validators/transactions'
@@ -30,6 +31,23 @@ export default class TransactionsController {
    */
   async suggestions(ctx: HttpContext) {
     return { data: await this.suggestionsFor.for(ctx.household, ctx.auth.getUserOrFail()) }
+  }
+
+  /**
+   * GET /transactions/ids ("select all matching"): `{ ids, total }`, the
+   * first 500 rows the reader can pick with the list's filters, newest
+   * first, and how many there are.
+   */
+  async ids(ctx: HttpContext) {
+    const filters = await ctx.request.validateUsing(transactionIdsValidator)
+    const user = ctx.auth.getUserOrFail()
+
+    const data = await this.transactions.selectableIds(
+      ctx.household,
+      await privacyViewer(ctx.household, user),
+      filters
+    )
+    return { data }
   }
 
   /** GET /transactions: filtered, paginated (`{ data, metadata }`, perPage <= 100). */

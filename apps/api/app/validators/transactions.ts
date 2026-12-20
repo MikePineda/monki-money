@@ -138,10 +138,11 @@ export const bulkTagsValidator = vine.create({
 })
 
 /**
- * `GET /transactions`. Repeated params (`accountId[]=1&accountId[]=2`) or
- * a single value (`accountId=1`) both work.
+ * The filters of `GET /transactions` and `GET /transactions/ids`. Repeated
+ * params (`accountId[]=1&accountId[]=2`) or a single value (`accountId=1`)
+ * both work. A function: every validator gets its own schema nodes.
  */
-export const listTransactionsValidator = vine.create({
+const transactionFilterFields = () => ({
   month: month().optional(),
   from: isoDate().optional(),
   to: isoDate().optional(),
@@ -158,7 +159,18 @@ export const listTransactionsValidator = vine.create({
   needsReview: vine.boolean().optional(),
   q: vine.string().trim().minLength(1).maxLength(100).optional(),
   tag: tag().optional(),
+})
+
+/** `GET /transactions`: the filters, one page, one order. */
+export const listTransactionsValidator = vine.create({
+  ...transactionFilterFields(),
   page: vine.number().withoutDecimals().min(1).max(100_000).optional(),
   perPage: vine.number().withoutDecimals().min(1).max(100).optional(),
   sort: vine.enum(['date', '-date', 'amount', '-amount'] as const).optional(),
 })
+
+/**
+ * `GET /transactions/ids` ("select all matching"): the list's filters; no
+ * page, size or order (unknown keys are dropped).
+ */
+export const transactionIdsValidator = vine.create(transactionFilterFields())

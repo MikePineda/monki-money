@@ -229,6 +229,7 @@ router
                 router
                   .get('suggestions', [controllers.Transactions, 'suggestions'])
                   .as('suggestions')
+                router.get('ids', [controllers.Transactions, 'ids']).as('ids')
                 router
                   .post('bulk-categorize', [controllers.Transactions, 'bulkCategorize'])
                   .as('bulkCategorize')
