@@ -442,14 +442,14 @@ scheduler (production only, `SCHEDULER=off` stops them with the insights):
   push is left to retry; summaries older than a day are never announced.
 - **Daily reminder** (`daily-reminder`, opt-in): on the weekdays the person
   chose (every day by default), once the household's local time passes
-  their reminder time (20:00 by default) the local day is claimed (period key `YYYY-MM-DD`, per person) and "Did you log anything
-  today?" goes out only when the person created nothing that day (quick
+  their reminder time (20:00 by default) the local day is claimed (period key `YYYY-MM-DD`, per person) and "Logged today?"
+  goes out only when the person created nothing that day (quick
   add, receipt, import, transfer); otherwise the day is recorded as
   `skipped:logged-today`.
 - **Goal reached** (`goal-reached-push`): every tick reads the active (and
   already announced) goals with what they saved today; an active goal with
   nothing left to save gets `savings_goals.reached_notified_at` and every
-  member with the summary switch on and a device gets "You reached {goal}",
+  member with the summary switch on and a device gets "Goal met: {goal}",
   opening the goal. Claimed per person and reach (period key
   `goal-<id>@<stamp unix seconds>`); a goal short of its target again has the
   stamp cleared, so reaching it again is announced again. Reaches older than

@@ -18,7 +18,7 @@ export interface NotificationSettings {
   summaryReady: boolean
   /** "{goal} reached its target" when a savings goal gets there. */
   goalReached: boolean
-  /** "Did you log anything today?" when nothing was logged by `reminderTime`. */
+  /** "Logged today?" when nothing was logged by `reminderTime`. */
   dailyReminder: boolean
   /** 24-hour 'HH:mm' in the household time zone. */
   reminderTime: string

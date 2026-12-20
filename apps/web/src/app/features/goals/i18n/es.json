@@ -139,7 +139,7 @@
       "action": "Fijar una aportación mensual"
     },
     "atTarget": {
-      "title": "Llegaste a tu meta",
+      "title": "Meta cumplida",
       "body": "Márcala como alcanzada para pasarla a Alcanzadas. Puedes reabrirla cuando quieras."
     },
     "actions": {

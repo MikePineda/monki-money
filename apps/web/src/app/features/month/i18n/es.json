@@ -35,7 +35,7 @@
     "hint": "Mira cuánto se llevan tus pagos fijos antes de gastar.",
     "detect": "Detectar pagos recurrentes",
     "detecting": "Buscando pagos recurrentes…",
-    "found": "{count, plural, one {Encontramos # pago recurrente} other {Encontramos # pagos recurrentes}}",
+    "found": "{count, plural, one {# pago recurrente encontrado} other {# pagos recurrentes encontrados}}",
     "noneFound": "Aún no hay pagos recurrentes: hacen falta unos tres pagos al mismo comercio.",
     "pastTitle": "Pagos recurrentes de {month}",
     "pastPaid": "Pagado",
@@ -85,7 +85,7 @@
     "spendBelowAverageToDate": "El gasto está {percent}% abajo de tu promedio de 3 meses en los mismos días."
   },
   "empty": {
-    "title": "Aún no hay nada en {month}.",
+    "title": "Nada en {month} todavía.",
     "body": "Agrega el primer movimiento o importa el CSV de tu banco.",
     "add": "Agregar movimiento",
     "import": "Importar CSV"

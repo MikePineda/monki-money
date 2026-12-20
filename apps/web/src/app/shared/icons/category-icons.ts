@@ -59,17 +59,30 @@ const BY_SLUG: Readonly<Record<string, IconName>> = {
 
 /** The icons offered by the category icon picker, in display order. */
 export const CATEGORY_ICON_CHOICES: readonly IconName[] = [
+  // Home
   'house',
   'zap',
   'smartphone',
   'sofa',
+  // Food and drink: meals, then produce, then drinks
   'shopping-cart',
   'utensils',
   'pizza',
+  'beef',
+  'drumstick',
+  'fish',
+  'carrot',
+  'apple',
+  'banana',
+  'cherry',
+  'milk',
+  'cookie',
   'coffee',
+  'cup-soda',
+  'glass-water',
   'wine',
   'beer',
-  'cookie',
+  // Getting around and travel
   'bus',
   'train-front',
   'car-taxi-front',
@@ -79,12 +92,14 @@ export const CATEGORY_ICON_CHOICES: readonly IconName[] = [
   'plane',
   'bed',
   'luggage',
+  // Health and care
   'heart-pulse',
   'dumbbell',
   'pill',
   'stethoscope',
   'sparkles',
   'scissors',
+  // Shopping and fun
   'shopping-bag',
   'shirt',
   'laptop',
@@ -94,11 +109,14 @@ export const CATEGORY_ICON_CHOICES: readonly IconName[] = [
   'gamepad-2',
   'music',
   'film',
+  // People and pets
   'users',
   'baby',
   'paw-print',
+  // Learning
   'graduation-cap',
   'book-open',
+  // Money and admin
   'landmark',
   'receipt',
   'shield',
@@ -117,6 +135,7 @@ export const CATEGORY_ICON_CHOICES: readonly IconName[] = [
   'circle-dollar-sign',
   'undo-2',
   'rotate-ccw',
+  // Anything else
   'tag',
   'ellipsis',
 ]

@@ -161,7 +161,7 @@ describe('CreateHouseholdPage', () => {
   it('test_an_invitation_link_opens_the_invitation_screen', async () => {
     const { harness, button, field } = await open()
 
-    await (await button('I have an invite link')).click()
+    await (await button('Use an invitation link')).click()
     await harness.fixture.whenStable()
     await (
       await field('Invitation link or code')
@@ -174,7 +174,7 @@ describe('CreateHouseholdPage', () => {
 
   it('test_text_that_is_not_an_invitation_is_explained', async () => {
     const { harness, button, field } = await open()
-    await (await button('I have an invite link')).click()
+    await (await button('Use an invitation link')).click()
     await harness.fixture.whenStable()
     const link = await field('Invitation link or code')
 
