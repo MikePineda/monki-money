@@ -324,8 +324,10 @@ function isTransferProposal(resolved: ResolvedRow): boolean {
 /**
  * Case 1 of `TransferProofStep`: the ledger row `leg` is this row's other
  * side. The same reference on both bank rows proves it, a different one
- * disproves it; without both references, only the bank's own internal
- * transfer row in the account the rule or the linked holder names counts.
+ * disproves it, and so does a reference on one side only (the bank writes
+ * it on both sides of its own transfers: the other row is something else).
+ * With no reference on either side, only the bank's own internal transfer
+ * row in the account the rule or the linked holder names counts.
  */
 function pairingProven(
   row: StagedRow,
@@ -336,7 +338,7 @@ function pairingProven(
 ): boolean {
   const own = row.transferReference ?? null
   const theirs = leg.bankRow?.reference ?? null
-  if (own !== null && theirs !== null) return own === theirs
+  if (own !== null || theirs !== null) return own === theirs
   if (!leg.bankRow?.internalTransfer) return false
   return namedAccounts(row, rule, context, holderKeys).includes(leg.accountId)
 }

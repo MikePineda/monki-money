@@ -604,6 +604,10 @@ test.group('Importing / resolver', () => {
         'another reference',
         leg({ accountId: SAVINGS, bankRow: { reference: 'H0000000999', internalTransfer: true } }),
       ],
+      [
+        "the holder's account's internal transfer without the row's reference",
+        leg({ accountId: SAVINGS, bankRow: { reference: null, internalTransfer: true } }),
+      ],
     ]
     for (const [label, ledgerLeg] of asks) {
       const [asked] = await resolve([credit], ctx(ledgerLeg))
@@ -622,22 +626,32 @@ test.group('Importing / resolver', () => {
           bankRow: { reference: 'H0000000001', internalTransfer: false },
         }),
       ],
-      [
-        "the holder's account's own internal transfer",
-        leg({ accountId: SAVINGS, bankRow: { reference: null, internalTransfer: true } }),
-      ],
     ]
     for (const [label, ledgerLeg] of files) {
       const [alone] = await resolve([credit], ctx(ledgerLeg))
       assert.equal(alone.resolution, 'transfer_leg', label)
       assert.notInclude(alone.reasons, 'transfer_rule_unproven', label)
     }
-    // A row of the same upload in another account is two bank rows of one file.
-    const [staged] = await resolve(
-      [credit],
-      ctx(leg({ accountId: EVERYDAY, transactionId: null, externalHash: 'h1' }))
+
+    // Neither bank row carries a reference: the holder's account's own
+    // internal transfer still proves it; a reference on the ledger row alone
+    // proves nothing.
+    const unreferenced = {
+      ...credit,
+      details: 'Linked Acc Trns MORROW AJ',
+      transferReference: null,
+    }
+    const [holders] = await resolve(
+      [unreferenced],
+      ctx(leg({ accountId: SAVINGS, bankRow: { reference: null, internalTransfer: true } }))
     )
-    assert.equal(staged.resolution, 'transfer_leg')
+    assert.equal(holders.resolution, 'transfer_leg', "the holder's account's own internal transfer")
+    const [oneSided] = await resolve(
+      [unreferenced],
+      ctx(leg({ accountId: SAVINGS, bankRow: { reference: 'H0000000001', internalTransfer: true } }))
+    )
+    assert.equal(oneSided.resolution, 'needs_confirmation', 'a reference on the ledger row only')
+    assert.include(oneSided.reasons, 'transfer_rule_unproven')
   })
 
   test('test_rule_payer_overrides_the_card_payer', async ({ assert }) => {

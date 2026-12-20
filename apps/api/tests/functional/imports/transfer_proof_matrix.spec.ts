@@ -6,9 +6,16 @@ import Transaction from '#models/transaction'
 import MerchantRule from '#models/merchant_rule'
 import type { ApiClient } from '@japa/api-client'
 import drive from '@adonisjs/drive/services/main'
-import { freezeClock } from '#tests/helpers/ledger'
+import TransactionSplit from '#models/transaction_split'
+import { categoryBySlug, freezeClock } from '#tests/helpers/ledger'
 import { BankHistory, type Movement } from '#tests/helpers/nab_history'
-import { EVERYDAY_NUMBER, countOf, nabHousehold, uploadCsv } from '#tests/helpers/imports'
+import {
+  EVERYDAY_NUMBER,
+  SAVINGS_NUMBER,
+  countOf,
+  nabHousehold,
+  uploadCsv,
+} from '#tests/helpers/imports'
 
 /**
  * The transfer proof invariant (docs/import-pipeline.md): while staging a
@@ -530,6 +537,85 @@ test.group('Imports: a row with no proof never files a new transfer by itself', 
     assert.equal(await transferCount(home.household.id), transfersBefore + 1)
     const after = await Transaction.findOrFail(expense.id)
     assert.deepEqual(after.serialize(), expense.serialize(), 'the wallet expense stays an expense')
+  })
+
+  test('test_a_reference_on_one_side_only_never_turns_a_persons_split_expense_into_a_leg', async ({
+    client,
+    assert,
+  }) => {
+    // Savings shows NAB's own memo with no reference; a person filed it as a
+    // split expense. The everyday credit of the same amount carries a
+    // reference: the bank writes it on both sides of its own transfers, so
+    // the savings row is not this credit's other side.
+    const home = await everydayImported(client, assert)
+    const savingsHistory = new BankHistory(SAVINGS_NUMBER, 30_000, [
+      {
+        date: '2026-04-10',
+        amountCents: -5_000,
+        type: 'TRANSFER DEBIT',
+        details: 'Linked Acc Trns MORROW AJ',
+        category: 'Internal transfers',
+      },
+    ])
+    const savingsUpload = await uploadCsv(
+      client,
+      home.owner,
+      savingsHistory.export('2026-04-01', '2026-04-30'),
+      { accountId: home.savings.id }
+    )
+    savingsUpload.assertStatus(201)
+    const savingsBatch = savingsUpload.body().data[0]
+    const [savingsRow] = await showRows(client, home.owner, savingsBatch.id)
+    const groceries = await categoryBySlug(home.household.id, 'groceries')
+    const restaurants = await categoryBySlug(home.household.id, 'restaurants-takeaway')
+    const filed = await confirm(client, home.owner, savingsBatch.id, [
+      {
+        rowId: savingsRow.id,
+        resolution: 'new',
+        splits: [
+          { categoryId: groceries.id, amountCents: 3_000 },
+          { categoryId: restaurants.id, amountCents: 2_000 },
+        ],
+      },
+    ])
+    filed.assertStatus(200)
+    const expense = await Transaction.query()
+      .where('account_id', home.savings.id)
+      .where('amount_cents', -5_000)
+      .where('kind', 'expense')
+      .firstOrFail()
+    assert.isTrue(expense.isSplit)
+
+    const later = new BankHistory(EVERYDAY_NUMBER, 100_000, [
+      ...EVERYDAY.movements,
+      {
+        date: '2026-04-10',
+        amountCents: 5_000,
+        type: 'TRANSFER CREDIT',
+        details: 'ONLINE E0000000201 Linked Acc Trns MORROW AJ',
+        category: 'Internal transfers',
+      },
+    ])
+    const transfersBefore = await transferCount(home.household.id)
+
+    const upload = await uploadCsv(client, home.owner, later.export('2026-04-01', '2026-04-30'))
+
+    upload.assertStatus(201)
+    const batch = upload.body().data[0]
+    const [row] = await showRows(client, home.owner, batch.id)
+    assert.include(row, { resolution: 'needs_confirmation', needsReview: true })
+    assert.include(row.reasons, 'transfer_rule_unproven')
+    const untouched = await confirm(client, home.owner, batch.id)
+    untouched.assertStatus(422)
+    untouched.assertBodyContains({ code: 'E_IMPORT_ROWS_UNDECIDED' })
+    const done = await confirm(client, home.owner, batch.id, [
+      { rowId: row.id, resolution: 'new' },
+    ])
+    done.assertStatus(200)
+    assert.equal(await transferCount(home.household.id), transfersBefore)
+    const after = await Transaction.findOrFail(expense.id)
+    assert.include(after.serialize(), { kind: 'expense', transferId: null, isSplit: true })
+    assert.equal(await countOf(TransactionSplit.query().where('transaction_id', expense.id)), 2)
   })
 
   test('test_a_credit_from_the_banks_savings_asks_even_on_the_households_first_upload', async ({
