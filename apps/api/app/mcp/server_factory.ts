@@ -14,6 +14,8 @@ import { listCategories } from '#mcp/tools/list_categories'
 import { getMonthSummary } from '#mcp/tools/get_month_summary'
 import { getCategoryDetail } from '#mcp/tools/get_category_detail'
 import { searchTransactions } from '#mcp/tools/search_transactions'
+import { findReceiptMatches } from '#mcp/tools/find_receipt_matches'
+import { saveReceipt } from '#mcp/tools/save_receipt'
 
 export interface McpServerOptions {
   /** Where tool calls are logged; the app logger unless a test passes its own. */
@@ -48,5 +50,7 @@ export function createMcpServer(
   registerTool(server, ctx, logger, listTags)
   registerTool(server, ctx, logger, getTagDetail)
   registerTool(server, ctx, logger, getMonthSummary)
+  registerTool(server, ctx, logger, findReceiptMatches)
+  registerTool(server, ctx, logger, saveReceipt)
   return server
 }
