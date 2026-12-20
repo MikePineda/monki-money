@@ -179,7 +179,7 @@ test.group('Imports: both sides of a transfer in one upload', (group) => {
    * ledger, naming both rows, and every way out works.
    */
   const REFERENCE = 'ONLINE C1000000010'
-  const WAYS_OUT = ['new', 'ignored', 'reset', 'cancel'] as const
+  const WAYS_OUT = ['new', 'ignored', 'another_account', 'reset', 'cancel'] as const
   const CLAIMED = (['everyday', 'savings'] as const).flatMap((first) =>
     (['new', 'third_account'] as const).flatMap((filedAs) =>
       (['confirmed', 'only_decided'] as const).flatMap((state) =>
@@ -255,12 +255,15 @@ test.group('Imports: both sides of a transfer in one upload', (group) => {
           const again = await confirm(client, home.owner, batches[second])
           again.assertStatus(422)
         }
-        const resolution = cell.wayOut === 'ignored' ? 'ignored' : 'new'
+        const decision =
+          cell.wayOut === 'another_account'
+            ? { resolution: 'transfer_leg', transferAccountId: home.hnry.id }
+            : { resolution: cell.wayOut === 'ignored' ? 'ignored' : 'new' }
         const done = await confirm(client, home.owner, batches[second], [
-          { rowId: refused.id, resolution },
+          { rowId: refused.id, ...decision },
         ])
         done.assertStatus(200)
-        if (resolution === 'new') expected[second] = own[second]
+        if (cell.wayOut !== 'ignored') expected[second] = own[second]
       }
       if (cell.state === 'only_decided') {
         const done = await confirm(client, home.owner, batches[cell.first])
@@ -268,7 +271,8 @@ test.group('Imports: both sides of a transfer in one upload', (group) => {
       }
       const after = await ledger(home)
       assert.include(after, expected)
-      assert.equal(after.transfers, cell.filedAs === 'new' ? 0 : 1)
+      const toThird = Number(cell.filedAs !== 'new') + Number(cell.wayOut === 'another_account')
+      assert.equal(after.transfers, toThird)
     })
 
   test('test_a_refused_side_cancelled_and_uploaded_again_pairs_with_the_filed_row', async ({
