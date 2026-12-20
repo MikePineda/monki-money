@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import databaseConfig from '#config/database'
 import { ToolError } from '#mcp/tool_errors'
 import {
   MAX_RUNNING_GLOBAL,
@@ -86,7 +87,7 @@ test.group('MCP tool slots', () => {
     assert.equal(slots.grants, 0)
   })
 
-  test('test_the_process_runs_at_most_16_calls_whatever_the_grant', async ({ assert }) => {
+  test('test_the_process_runs_at_most_8_calls_whatever_the_grant', async ({ assert }) => {
     const slots = new ToolSlots()
     const call = heldCall()
     let running = 0
@@ -101,12 +102,19 @@ test.group('MCP tool slots', () => {
     )
     await settle()
 
-    assert.equal(MAX_RUNNING_GLOBAL, 16)
+    assert.equal(MAX_RUNNING_GLOBAL, 8)
     assert.equal(slots.running, MAX_RUNNING_GLOBAL)
     assert.equal(slots.waiting, 4)
     call.finish()
     await Promise.all(calls)
     assert.equal(peak, MAX_RUNNING_GLOBAL)
+  })
+
+  test('test_the_global_cap_leaves_database_connections_free', async ({ assert }) => {
+    // A write may hold one connection while it asks for another: were every
+    // connection held by a tool, none of them could finish.
+    const pool = databaseConfig.connections.postgres.pool
+    assert.isAtMost(MAX_RUNNING_GLOBAL, (pool?.max ?? 0) - 2)
   })
 
   test('test_the_per_grant_cap_still_holds_under_the_global_one', async ({ assert }) => {

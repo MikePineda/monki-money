@@ -6,8 +6,14 @@ export const MAX_RUNNING_PER_GRANT = 3
 /** Calls of one grant that may wait for a slot; one more is told to try again. */
 export const MAX_WAITING_PER_GRANT = 10
 
-/** Tool calls the whole process runs at once, whatever the grant. */
-export const MAX_RUNNING_GLOBAL = 16
+/**
+ * Tool calls the whole process runs at once, whatever the grant. Below the
+ * database pool (10 connections, config/database.ts) on purpose: a write
+ * holds one connection for its transaction while its checks ask for another,
+ * so with every connection held by a tool none could finish. Two stay free
+ * for those checks and for the rest of the API.
+ */
+export const MAX_RUNNING_GLOBAL = 8
 
 /** Calls the whole process lets wait; one more is told to try again. */
 export const MAX_WAITING_GLOBAL = 200
