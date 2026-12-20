@@ -45,6 +45,7 @@ const output = z.object({
 
 export const getOverview = defineTool({
   name: 'get_overview',
+  access: 'read',
   title: 'Household overview',
   description:
     "Start here. The household's currency, today's date and current month in its time zone, the people in it (who you are talking to is `you`), every account with its balance and the latest bank date imported, and the total balance per currency.",

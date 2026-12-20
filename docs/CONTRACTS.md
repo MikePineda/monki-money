@@ -219,7 +219,7 @@ carry the same tables, rows and columns (`app/services/households/export_tables.
 | `categoryGroups`     | `category_groups.csv`     | Category groups                                                                                                                                          |
 | `categories`         | `categories.csv`          | Categories                                                                                                                                               |
 | `transfers`          | `transfers.csv`           | Transfers (their two legs are in `transactions`)                                                                                                         |
-| `transactions`       | `transactions.csv`        | Every ledger row, with `tags`, `transferId`, `payslipId`, `isPrivate` and `isMasked`                                                                     |
+| `transactions`       | `transactions.csv`        | Every ledger row, with `tags`, `transferId`, `payslipId`, `isPrivate`, `isMasked` and `addedWith`                                                        |
 | `transactionSplits`  | `transaction_splits.csv`  | Split lines                                                                                                                                              |
 | `payslips`           | `payslips.csv`            | Payslips (gross, net, deductions, transfer)                                                                                                              |
 | `payslipLines`       | `payslip_lines.csv`       | Each payslip's gross and deduction lines (the transactions with that `payslipId`)                                                                        |
@@ -267,7 +267,14 @@ amountCents (signed), currencyCode, payee, description, rawDescription,
 categoryId, isSplit, splits[{ id, categoryId, amountCents, memo, sortOrder }],
 transferId, paidByUserId (null = joint), status (pending|cleared), source
 (manual|import|receipt|telegram), needsReview, cardSuffix, clientId, isPrivate,
-isMasked, tags[], createdByUserId, updatedByUserId, createdAt, updatedAt }`.
+isMasked, tags[], addedWith, createdByUserId, updatedByUserId, createdAt,
+updatedAt }`. `addedWith` (string | null) is the trusted name of the
+assistant connection that created the row through an MCP write tool
+("Claude", or the connection's host; see "MCP write tools"), from
+`assistant_writes`; null when a person added it, for rows an assistant only
+changed, and always on a masked row. The list, the detail and every write
+answer carry it (one query per page, never one per row); transfer legs
+always say null.
 
 | Name                          | Method and path                      | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -989,3 +996,52 @@ Anything else answers a generic message and logs the real error.
 householdId, grantId, durationMs, outcome: 'ok' | 'error', errorCode? } }`,
 never the arguments or the answer; an unexpected failure also logs the
 error at `error`.
+
+## MCP write tools
+
+Infrastructure (`apps/api/app/mcp/tool.ts`); the tools themselves are
+listed with the others. Every tool declares `access: 'read' | 'write'`.
+
+**Scope gate.** Write tools are always listed, but run only when the
+grant's current scopes include `write` (the principal is resolved from the
+grant row on every `/mcp` call, so switching it off takes effect on the
+next call). Without it the call answers `isError` with "This connection can
+only read. To let it add and categorise, switch on "It can also add and
+categorise" in monkimoney, Settings > Connections." (logged `errorCode:
+'write_not_allowed'`), before anything runs and before the write cap counts.
+
+**Write cap.** 60 write-tool calls per hour per grant (key
+`mcp_write_<grantId>` in the shared limiter store, so it holds across
+replicas; a one-hour window from the first counted call). Every call that
+passes the scope gate counts, whatever its outcome. Past it: `isError`
+"Too many changes in the last hour. Try again in N minutes." (`errorCode:
+'write_rate_limited'`). Read tools never count.
+
+**Annotations.** Read tools: `readOnlyHint: true`, `destructiveHint:
+false`, `idempotentHint: true`, `openWorldHint: false`. Write tools:
+`readOnlyHint: false`, `openWorldHint: false`, and `destructiveHint` /
+`idempotentHint` per tool (default `true` / `false`).
+
+**Output.** `{ changed: [{ transactionId, before, after }], skipped:
+[{ transactionId, reason }], ...tool-specific }` (`app/mcp/write_output.ts`).
+`before` is null for a created row; `before`/`after` are the
+`search_transactions` row projection (`app/mcp/transaction_projection.ts`),
+masked for a partner's private row.
+
+**Trace.** Each write records one `assistant_writes` row per transaction it
+created or changed, in the same database transaction (`AssistantWriteLog.record`):
+`household_id`, `transaction_id`, `oauth_grant_id` (null once the grant row
+is gone), `client_name` (the connection's trusted name at write time, the
+consent screen's rule: the known name for a known callback, a local
+program's own name, otherwise the redirect host; never a remote client's
+self-chosen name), `tool`, `action` (`created` | `updated`), `created_at`.
+Never what was written. It cascades from the household and the
+transaction; deleting an account removes its grants, and the trace stays
+with the household's rows, unlinked. A table rather than a new
+`transactions.source` value: the older app version running side by side
+during a deploy would read an enum value its shared types, validators,
+filters and export do not know; `source` says where the money data came
+from (an assistant-saved receipt breakdown on an imported row stays
+`import`); and a per-write log keeps the tool and the grant without
+touching the rows. Rows an assistant creates keep `source: 'manual'` (or
+`'receipt'`).

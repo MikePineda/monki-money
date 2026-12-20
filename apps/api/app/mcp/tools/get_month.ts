@@ -80,6 +80,7 @@ const output = z.object({
 
 export const getMonth = defineTool({
   name: 'get_month',
+  access: 'read',
   title: 'Month report',
   description:
     'Where the money went in one month: income, expenses and net, by group, category and person, compared with the previous month, the largest expenses and what recurring payments commit. Transfers never count. Default month: the current one.',

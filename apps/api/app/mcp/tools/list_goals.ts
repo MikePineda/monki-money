@@ -41,6 +41,7 @@ const output = z.object({
 
 export const listGoals = defineTool({
   name: 'list_goals',
+  access: 'read',
   title: 'Savings goals',
   description:
     "The household's savings goals with what is saved, what is missing, the monthly rate and when each is projected to be reached. Optionally one goal by id, or only one status.",

@@ -24,6 +24,7 @@ const output = z.object({
 
 export const getCategoryDetail = defineTool({
   name: 'get_category_detail',
+  access: 'read',
   title: 'Category detail',
   description:
     'Monthly amounts of one category over a window (default 6 months ending with the current one), with its total and monthly average. Get category ids from list_categories.',
