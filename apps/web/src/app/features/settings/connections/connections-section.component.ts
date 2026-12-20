@@ -51,8 +51,9 @@ function canWrite(connection: OauthConnection): boolean {
  * the person's own connections (name, host unless it is Claude, since
  * when, last used, whether it can only read or also add) with
  * Disconnect behind a confirmation. A switch per connection lets it also
- * add and categorise: turning it on asks first (what it can and cannot do),
- * turning it off applies at once; a refusal puts the switch back. Only the person's own: a connection is
+ * add and categorise: turning it on asks first (what it can and cannot do)
+ * and the box stays unticked until the scope is saved; turning it off
+ * applies at once; a refusal puts the switch back. Only the person's own: a connection is
  * a personal security setting, the partner never sees it. Hidden while the
  * API's kill switch is off (`mcpEnabled` in `GET /config`).
  *
@@ -190,6 +191,7 @@ function canWrite(connection: OauthConnection): boolean {
                         data-testid="connections.write"
                         [checked]="row.write"
                         [disabled]="busy()"
+                        (click)="holdUntilConfirmed($event, row.connection)"
                         (checkedChange)="setWrite(row.connection, $event)"
                       >
                         {{ 'connections.write' | transloco
@@ -312,6 +314,21 @@ export class ConnectionsSectionComponent implements OnInit {
   }
 
   /**
+   * Turning on must not tick the box before the person confirms: the tap's
+   * click is cancelled (the browser then leaves the box as it was and sends
+   * no change), and the confirmation runs instead. The box ticks only once
+   * the API has saved the scope. Clicks on the label text are let through:
+   * the browser forwards them to the input, which lands here.
+   */
+  protected holdUntilConfirmed(event: MouseEvent, connection: OauthConnection): void {
+    if (!(event.target instanceof HTMLInputElement) || canWrite(connection)) {
+      return
+    }
+    event.preventDefault()
+    void this.setWrite(connection, true)
+  }
+
+  /**
    * Turning on asks first; turning off applies at once. The API's answer
    * replaces the row; a refusal puts the switch back and says why, and a
    * connection already gone (404) just leaves the list.
@@ -348,8 +365,8 @@ export class ConnectionsSectionComponent implements OnInit {
   private confirmWrite(name: string): Promise<boolean> {
     return firstValueFrom(
       openConfirmSheet(this.sheets, {
-        title: this.transloco.translate(WRITE_SHEET_KEYS.title, { name }),
-        body: this.transloco.translate(WRITE_SHEET_KEYS.body),
+        title: this.transloco.translate(WRITE_SHEET_KEYS.title),
+        body: this.transloco.translate(WRITE_SHEET_KEYS.body, { name }),
         confirmLabel: this.transloco.translate(WRITE_SHEET_KEYS.confirm),
         cancelLabel: this.transloco.translate(WRITE_SHEET_KEYS.cancel),
       })

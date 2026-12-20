@@ -284,13 +284,13 @@ describe('ConnectionsSectionComponent', () => {
 
     toggle(root, 7)?.click()
     await vi.waitFor(() =>
-      expect(document.querySelector('.mm-sheet-panel h2')?.textContent).toContain(
-        'Let Claude add and categorise?'
+      expect(document.querySelector('.mm-sheet-panel h2')?.textContent?.trim()).toBe(
+        'Allow adding and categorising?'
       )
     )
-    expect(document.querySelector('[data-testid="confirm.body"]')?.textContent).toContain(
-      'It can never delete, move money or change amounts.'
-    )
+    const body = document.querySelector('[data-testid="confirm.body"]')?.textContent
+    expect(body).toContain('Claude can add expenses and income')
+    expect(body).toContain('It can never delete, move money or change amounts.')
     expect(api.setWrite).not.toHaveBeenCalled()
     confirmButton('yes')?.click()
 
@@ -298,6 +298,35 @@ describe('ConnectionsSectionComponent', () => {
     await fixture.whenStable()
     await vi.waitFor(() => expect(access(root, 7)).toBe('Can read and add'))
     expect(toggle(root, 7)?.checked).toBe(true)
+  })
+
+  it('test_the_switch_stays_off_while_the_confirmation_is_open', async () => {
+    const { root, fixture } = await render()
+
+    toggle(root, 7)?.click()
+    await vi.waitFor(() => expect(confirmButton('yes')).not.toBeNull())
+    await fixture.whenStable()
+
+    expect(toggle(root, 7)?.checked).toBe(false)
+    expect(
+      root.querySelector(
+        '[data-testid="connections.item.7"] [data-testid="connections.write"] app-icon'
+      )
+    ).toBeNull()
+  })
+
+  it('test_the_confirmation_names_the_connection_in_spanish_without_putting_it_in_the_title', async () => {
+    const { root } = await render({ lang: 'es' })
+
+    toggle(root, 7)?.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('.mm-sheet-panel h2')?.textContent?.trim()).toBe(
+        '¿Permitir registrar y clasificar?'
+      )
+    )
+    expect(document.querySelector('[data-testid="confirm.body"]')?.textContent).toContain(
+      'Claude podrá agregar gastos e ingresos'
+    )
   })
 
   it('test_declining_the_confirmation_keeps_it_read_only', async () => {

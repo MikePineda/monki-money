@@ -205,7 +205,9 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
           </app-card>
         }
 
-        <h2 class="mt-6 text-body-strong text-ink-1">{{ 'connect.canSee.title' | transloco }}</h2>
+        <h2 class="mt-6 text-body-strong text-ink-1" data-testid="connect.canSee">
+          {{ access().heading | transloco }}
+        </h2>
         <ul class="mt-3 flex flex-col gap-3" data-testid="connect.scopes">
           @for (line of scopeLines; track line.key) {
             <li class="flex items-start gap-3 text-body text-ink-1">
@@ -214,7 +216,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
             </li>
           }
           <li class="flex items-start gap-3 text-body text-ink-1" data-testid="connect.access">
-            <app-icon name="lock" class="mt-0.5 shrink-0 text-ink-2" />
+            <app-icon [name]="access().icon" class="mt-0.5 shrink-0 text-ink-2" />
             <span>{{ access().line | transloco }}</span>
           </li>
         </ul>
@@ -232,7 +234,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
           </span>
         </app-checkbox>
         <p class="mt-4 text-caption text-ink-2" data-testid="connect.provider">
-          {{ 'connect.provider' | transloco }}
+          {{ access().provider | transloco }}
         </p>
         @if (email(); as address) {
           <p class="mt-2 text-caption text-ink-3" data-testid="connect.account">
@@ -324,7 +326,7 @@ export default class ConnectPage implements OnInit {
 
   protected readonly who = computed(() => {
     const request = this.request()
-    return request ? whoIsAsking(request) : null
+    return request ? whoIsAsking(request, this.write()) : null
   })
 
   protected readonly email = computed(() => this.session.user()?.email ?? '')

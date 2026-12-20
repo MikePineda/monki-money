@@ -13,6 +13,20 @@ describe('whoIsAsking', () => {
     ).toEqual({ key: 'connect.who.local', params: {}, caution: false })
   })
 
+  it('test_with_the_switch_on_a_known_or_local_client_asks_to_read_and_add', () => {
+    expect(
+      whoIsAsking({ trust: 'known', displayName: 'Claude', redirectHost: 'claude.ai' }, true)
+    ).toEqual({ key: 'connect.who.knownWrite', params: { name: 'Claude' }, caution: false })
+    expect(
+      whoIsAsking({ trust: 'local', displayName: 'Inspector', redirectHost: '127.0.0.1' }, true)
+    ).toEqual({ key: 'connect.who.localWrite', params: {}, caution: false })
+  })
+
+  it('test_the_unknown_host_warning_reads_the_same_with_the_switch_on', () => {
+    const request = { trust: 'unknown', displayName: 'X', redirectHost: 'a.example.com' } as const
+    expect(whoIsAsking(request, true)).toEqual(whoIsAsking(request, false))
+  })
+
   it('test_an_unknown_host_is_never_named_by_what_it_calls_itself', () => {
     const copy = whoIsAsking({
       trust: 'unknown',
@@ -32,14 +46,20 @@ describe('whoIsAsking', () => {
 describe('consentAccess', () => {
   it('test_without_the_switch_the_screen_says_read_only_and_asks_for_read_access', () => {
     expect(consentAccess(false)).toEqual({
+      heading: 'connect.canSee.title',
       line: 'connect.canSee.readOnly',
+      icon: 'lock',
+      provider: 'connect.provider',
       approve: 'connect.approve',
     })
   })
 
   it('test_with_the_switch_the_read_only_line_turns_into_read_and_add', () => {
     expect(consentAccess(true)).toEqual({
+      heading: 'connect.canSee.titleWrite',
       line: 'connect.canSee.readAndAdd',
+      icon: 'pencil',
+      provider: 'connect.providerWrite',
       approve: 'connect.approveWrite',
     })
   })

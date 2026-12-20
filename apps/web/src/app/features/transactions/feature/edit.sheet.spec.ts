@@ -137,6 +137,16 @@ describe('EditSheetComponent: scan receipt', () => {
     expect(trace?.classList).toContain('text-ink-3')
   })
 
+  it('test_the_trace_sits_at_the_top_before_the_form_fields', async () => {
+    await open(aTransaction({ id: 46, addedWith: 'Claude' }))
+
+    const trace = document.querySelector('[data-testid="transactions.edit.addedWith"]')
+    const form = document.querySelector('app-transaction-form')
+    expect(trace).not.toBeNull()
+    expect(form).not.toBeNull()
+    expect(trace!.compareDocumentPosition(form!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('test_a_row_a_person_added_has_no_trace_line', async () => {
     await open(aTransaction({ id: 45, addedWith: null }))
 
