@@ -266,12 +266,18 @@ let nextId = 0
                     @if (device.lastUsedAt) {
                       {{
                         'notifications.devices.lastUsed'
-                          | transloco: { when: lastUsed(device.lastUsedAt) }
+                          | transloco: { when: relative(device.lastUsedAt) }
                       }}
                     } @else {
                       {{ 'notifications.devices.neverUsed' | transloco }}
                     }
                   </span>
+                  @if (device.lastSeenAt) {
+                    <span class="text-caption text-ink-3">{{
+                      'notifications.devices.lastSeen'
+                        | transloco: { when: relative(device.lastSeenAt) }
+                    }}</span>
+                  }
                 </div>
                 <button
                   appIconButton
@@ -396,8 +402,8 @@ export class NotificationsSectionComponent implements OnInit {
     return days.length === 1 && days[0] === day
   }
 
-  /** "yesterday", "hace 2 horas". */
-  protected lastUsed(timestamp: string): string {
+  /** "yesterday", "hace 2 horas": when a device was last told or last seen. */
+  protected relative(timestamp: string): string {
     return relativeTime(timestamp, new Date(), this.locale())
   }
 

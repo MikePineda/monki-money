@@ -27,6 +27,7 @@
     "thisDevice": "Este dispositivo",
     "lastUsed": "Última notificación {when}",
     "neverUsed": "Sin notificaciones todavía",
-    "remove": "Quitar {device}"
+    "remove": "Quitar {device}",
+    "lastSeen": "Visto {when}"
   }
 }
