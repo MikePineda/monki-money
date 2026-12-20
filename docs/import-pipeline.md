@@ -415,6 +415,19 @@ institution, an income the bank never called a transfer, an unproven row 3
 to 7 days away: the row asks, the ledger row stays as it is, and only a
 person who picks that account turns it into a leg.
 
+A row about to CREATE a transfer first looks at the legs other rows of the
+file left over (`spareLegs`): a ledger row that one of them held as its
+other side, when that row ended matched to a transfer already in the ledger
+(which has its own leg in that account). Example: savings showed R2's credit
+first, kept as new; R1 was typed by hand; the everyday file brings both
+debits, R2 matches the typed transfer and its credit is left with no debit.
+R1 would add a third leg to savings, so when the leftover fits (the proposed
+account, the opposite amount, at most two days away) R1 asks with it
+proposed, under any rule (a typed one too) and although the references
+differ. Accepting turns that credit into R1's other leg; each leftover is
+proposed to one row only. A row matched to something other than a transfer
+(a typed expense) leaves nothing over.
+
 A pairing with another account's row of the same upload needs the same
 proof from that bank row. Once every account of the upload is resolved,
 two such rows file only as each other's `transfer_leg`; any row pointing at
@@ -511,7 +524,7 @@ rule's destination or trust, with its guard and the spec that covers it
 
 | Path                                                              | Guard                                                                                                                                                                                                                                                                                            | Spec                                                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ImportConfirmer.transfer` creates both legs (row `transfer_leg`) | `TransferProofStep` cases (a)-(c) + the debit rule; else `needs_confirmation`, untouched confirm is 422                                                                                                                                                                                          | `transfer_proof_matrix` (both matrices), `savings_never_exported` end to end (both kinds)                                                                                                                                                                                                          |
+| `ImportConfirmer.transfer` creates both legs (row `transfer_leg`) | `TransferProofStep` cases (a)-(c) + the debit rule, and no leftover leg fits (`spareLegs`); else `needs_confirmation`, untouched confirm is 422                                                                                                                                                  | `transfer_proof_matrix` (both matrices, `…credit_whose_debit_matched_a_typed_transfer…`), `savings_never_exported` end to end (both kinds)                                                                                                                                                         |
 | `transfer` reuses a ledger row as the other leg (`existingLeg`)   | `TransferProofStep` pairing proof (same reference up to a week; with none, the bank's own transfer row in the named account within two days; one side only asks); else asks, and `existingLeg` only takes a row in the picked account (a proven one private to someone else refuses the confirm) | matrix `pairing` and `late_pairing` doors, `…reference_on_one_side_only…split_expense…`, `…hand_typed_expense_in_the_wallet…`, `…proven_leg_in_another_savings_wins…`, `upload_pairs_matrix` `…partner_confirming…`, `savings_catchup` `…late_savings_credit…`, unit `…ledger_row…only_with_proof` |
 | `transfer` links another batch's staged row (`stagedLeg`)         | staging: the same pairing proof from that bank row, then both must end as each other's `transfer_leg` (`unpairedStagedLegs`); confirm: the other row files or still waits for this transfer; tied to this one and filed or decided as something else, 422 `E_IMPORT_TRANSFER_CLAIMED`            | `staging` `…links_both_legs_once`, `…never_pair_across_different_references`, `…ask_when_one_side_lacks_the_reference`, `…both_asked_legs…whatever_the_confirm_order`, `…refused_when_the_other_bank_row…`; `upload_pairs_matrix` (both confirm orders)                                            |
 | `match` -> `moveLeg` moves a parked leg here                      | the matcher auto-matches a parked leg only when the reference proves it; else a person picks it                                                                                                                                                                                                  | `savings_never_exported` `…claim_their_legs…`, `…parked_legs_are_offered…`                                                                                                                                                                                                                         |
@@ -534,7 +547,8 @@ bank's own internal transfer row in the account the rule or holder names
 at most two days away; the same two kinds of pairing between two accounts
 of the same upload, only when each row ends as the other's leg; and a leg
 the reference proves (parked under another account, it moves to the
-claiming account).
+claiming account). Of those, a row that would create a transfer still asks
+when another row of the file left a fitting leg over.
 
 ### Upload steps
 

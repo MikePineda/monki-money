@@ -275,7 +275,9 @@ export class SuggestCategoryStep implements ResolverStep {
  *    another account, an income) asks: the ledger row stays as it is
  *    unless a person picks its account.
  * 2. It CREATES a transfer (no existing leg claimed: no opposite leg, no
- *    match). It files without a person only when
+ *    match). When another row of the file left a fitting leg over
+ *    (`spareLegs`), it asks with that leg proposed, whatever the rule.
+ *    Else it files without a person only when
  *    - (a) the row's account is an everyday one (`transaction`) already
  *      imported (a confirmed import batch), where the bank's defaults and
  *      learned rules were written, or
@@ -309,6 +311,7 @@ export class TransferProofStep implements ResolverStep {
       context.linkedHolders ?? [],
       rows.map((resolved) => resolved.row)
     )
+    const spare = spareLegs(rows, context)
     return rows.map((resolved) => {
       if (!isTransferProposal(resolved)) return resolved
       const transfer = resolved.transfer!
@@ -322,20 +325,62 @@ export class TransferProofStep implements ResolverStep {
           ? resolved
           : asked(resolved, transfer)
       }
+      const spareLeg = takeSpareLeg(spare, resolved.row, transfer)
+      const proposed = { ...transfer, oppositeLeg: spareLeg }
       const movedFrom = rule?.retargetedFromAccountId ?? null
       if (movedFrom !== null && rule?.createdBy !== 'user') {
         return asked(resolved, {
-          ...transfer,
+          ...proposed,
           candidateAccountIds: [...new Set([transfer.counterpartAccountId!, movedFrom])]
             .filter((id) => id !== resolved.row.accountId)
             .sort((a, b) => a - b),
         })
       }
-      return filesAlone(resolved.row, transfer, rule, context)
+      return spareLeg === null && filesAlone(resolved.row, transfer, rule, context)
         ? resolved
-        : asked(resolved, transfer)
+        : asked(resolved, proposed)
     })
   }
+}
+
+/**
+ * Ledger rows of other accounts left with no row of this file: the row that
+ * held each as its opposite leg ended matched to a transfer already in the
+ * ledger, which has its own leg over there. So one of the two is the other
+ * side of some other transfer, whatever the references say. A match that is
+ * not a transfer (a typed expense) put nothing in the other account and
+ * leaves no leg over; a staged row is its own batch's to decide.
+ */
+function spareLegs(rows: readonly ResolvedRow[], context: ResolverContext): Set<TransferLeg> {
+  const transfers = new Set(
+    context.candidates.flatMap((candidate) => (candidate.transferLeg ? [candidate.id] : []))
+  )
+  return new Set(
+    rows.flatMap(({ transfer, matchTransactionId }) => {
+      const leg = transfer?.oppositeLeg ?? null
+      if (leg === null || leg.transactionId === null || matchTransactionId === null) return []
+      return transfers.has(matchTransactionId) ? [leg] : []
+    })
+  )
+}
+
+/** The closest spare leg within two days that fits a transfer about to be created; taken once. */
+function takeSpareLeg(
+  spare: Set<TransferLeg>,
+  row: StagedRow,
+  transfer: TransferDetection
+): TransferLeg | null {
+  const distance = (leg: TransferLeg) => Math.abs(daysBetween(row.date, leg.date))
+  const [leg = null] = [...spare]
+    .filter(
+      (candidate) =>
+        candidate.accountId === transfer.counterpartAccountId &&
+        candidate.amountCents === -row.amountCents &&
+        distance(candidate) <= TRANSFER_LEG_WINDOW_DAYS
+    )
+    .sort((a, b) => distance(a) - distance(b))
+  if (leg !== null) spare.delete(leg)
+  return leg
 }
 
 /** `transfer_leg` that claims no match: confirming creates a transfer or pairs with its leg. */

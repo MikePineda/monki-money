@@ -878,6 +878,93 @@ test.group('Importing / resolver', () => {
     assert.equal(alone.transfer?.oppositeLeg, credit)
   })
 
+  test('test_a_leg_whose_row_matched_a_typed_transfer_is_offered_to_the_row_left_without_one', async ({
+    assert,
+  }) => {
+    // Savings showed R2's credit first, and the transfer typed by hand was R1's.
+    // R2's debit matches the typed one, so its credit has no debit left.
+    const [R1, R2] = ['T0000000001', 'T0000000002']
+    const typed = (overrides: Parameters<typeof candidate>[0] = {}) =>
+      candidate({
+        id: 400,
+        amountCents: -2500,
+        date: '2026-04-14',
+        payee: null,
+        transferLeg: true,
+        ...overrides,
+      })
+    const credit = (overrides: Parameters<typeof transferLeg>[0] = {}) =>
+      transferLeg({
+        accountId: SAVINGS,
+        amountCents: 2500,
+        date: '2026-04-14',
+        transactionId: 77,
+        bankRow: { reference: R2, internalTransfer: true },
+        ...overrides,
+      })
+    const second = savingDebit({ date: '2026-04-14', transferReference: R2 })
+    const first = savingDebit({ date: '2026-04-15', transferReference: R1 })
+    const run = (rows: StagedRow[], overrides: Partial<ResolverContext> = {}) =>
+      resolve(
+        rows,
+        savingContext({ candidates: [typed()], transferLegs: [credit()], ...overrides })
+      )
+
+    const ruleTyped = merchantRule({
+      pattern: 'monthly saving',
+      categoryId: null,
+      transferAccountId: SAVINGS,
+      createdBy: 'user',
+      origin: 'user',
+    })
+    for (const [label, overrides] of [
+      ['a learned rule', {}],
+      ['no rule', { rules: [] }],
+      ['a rule a person typed', { rules: [ruleTyped] }],
+    ] as Array<[string, Partial<ResolverContext>]>) {
+      const [asks, matched] = await run([first, second], overrides)
+      assert.include(matched, { resolution: 'auto_matched', matchTransactionId: 400 }, label)
+      assert.equal(asks.resolution, 'needs_confirmation', label)
+      assert.include(asks.reasons, 'transfer_rule_unproven', label)
+      assert.equal(asks.transfer?.counterpartAccountId, SAVINGS, label)
+      assert.equal(asks.transfer?.oppositeLeg?.transactionId, 77, label)
+    }
+
+    // A rule a claim moved keeps its two accounts beside the leg.
+    const moved = { ...ruleTyped, createdBy: 'system', origin: 'learned' } as const
+    const [both] = await run([first, second], {
+      rules: [{ ...moved, retargetedFromAccountId: HNRY }],
+    })
+    assert.deepEqual(both.transfer?.candidateAccountIds, [SAVINGS, HNRY])
+    assert.equal(both.transfer?.oppositeLeg?.transactionId, 77)
+
+    // One leg answers for one row: the next equal debit is its own transfer.
+    const next = savingDebit({ date: '2026-04-16', transferReference: 'T0000000003' })
+    const [, asksOnce, alone] = await run([second, first, next])
+    assert.equal(asksOnce.resolution, 'needs_confirmation')
+    assert.equal(alone.resolution, 'transfer_leg')
+    assert.isNull(alone.transfer?.oppositeLeg ?? null)
+
+    const files: Array<[string, Partial<ResolverContext>]> = [
+      ['more than two days away', { transferLegs: [credit({ date: '2026-04-12' })] }],
+      // An expense put nothing in savings: the credit there is R2's only side.
+      [
+        'its row matched an expense',
+        { candidates: [typed({ transferLeg: false, payee: 'Monthly saving' })] },
+      ],
+      // The other account's batch decides its own rows.
+      [
+        'a row still staged',
+        { transferLegs: [credit({ transactionId: null, externalHash: 'r2' })] },
+      ],
+    ]
+    for (const [label, overrides] of files) {
+      const [own, matched] = await run([first, second], overrides)
+      assert.equal(matched.matchTransactionId, 400, label)
+      assert.equal(own.resolution, 'transfer_leg', label)
+    }
+  })
+
   /**
    * Equal debits within two weeks, some typed in the app up to two days
    * before the bank dated them. The person answers what is asked from the
