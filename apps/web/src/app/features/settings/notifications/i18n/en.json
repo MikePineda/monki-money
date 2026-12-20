@@ -1,7 +1,7 @@
 {
   "title": "Notifications",
   "loading": "Checking notifications on this device",
-  "intro": "Get a heads-up when your monthly summary is ready and, if you like, an evening nudge on days you logged nothing.",
+  "intro": "Get a heads-up when your monthly summary is ready or a goal is reached and, if you like, an evening nudge on days you logged nothing.",
   "iosHint": "On iPhone and iPad, notifications only work in the installed app: add monkimoney to your Home Screen and open it from there.",
   "enable": "Turn on notifications",
   "enableFailed": "Notifications could not be turned on. Try again.",
@@ -12,6 +12,8 @@
   "enabled": "On for this device.",
   "summary": "Monthly summary is ready",
   "summaryHint": "On the 1st, once last month’s summary is written.",
+  "goalReached": "Goal reached",
+  "goalReachedHint": "When a savings goal gets to its target.",
   "reminder": "Daily reminder",
   "reminderHint": "Only on days you have not logged anything.",
   "reminderTime": "Remind me at",

@@ -143,6 +143,18 @@ let nextId = 0
               </span>
             </app-checkbox>
             <app-checkbox
+              data-testid="notifications.goalReached"
+              [checked]="current.goalReached"
+              (checkedChange)="change({ goalReached: $event })"
+            >
+              <span class="flex flex-col">
+                <span>{{ 'notifications.goalReached' | transloco }}</span>
+                <span class="text-caption text-ink-3">{{
+                  'notifications.goalReachedHint' | transloco
+                }}</span>
+              </span>
+            </app-checkbox>
+            <app-checkbox
               data-testid="notifications.reminder"
               [checked]="current.dailyReminder"
               (checkedChange)="change({ dailyReminder: $event })"
