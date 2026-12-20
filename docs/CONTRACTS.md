@@ -1067,3 +1067,38 @@ from (an assistant-saved receipt breakdown on an imported row stays
 `import`); and a per-write log keeps the tool and the grant without
 touching the rows. Rows an assistant creates keep `source: 'manual'` (or
 `'receipt'`).
+
+**Transaction tools.** Thin layers over the endpoints' own validators and
+services; the bulk ones run the app's bulk edit with the tool options of
+`BulkEditOptions` (`app/services/ledger/dto.ts`: a partner's private row
+answers like a missing id, a row the edit would not change is skipped,
+the trace is written inside the edit's DB transaction). None of them ever
+sends `applyToFuture` or reaches the merchant-rule learner.
+
+| Tool                      | Hints (destructive / idempotent) | Input                                                                                                                                                                                                                                                                                                 | Output (besides `changed`, `skipped`)                                                                                                          | Same service as                                           |
+| ------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `add_transaction`         | false / true                     | `clientId` (uuid), `kind` (`expense` \| `income`), `date`, `accountId`, `amountCents` (positive), `currencyCode`, `payee?`, `note?`, `categoryId?` \| `splits?[] { categoryId, amountCents, memo? }`, `tags?`, `isPrivate?`, `paidByUserId?` (null = joint), `fromReceipt?`, `confirmedNotDuplicate?` | `added`, `transaction` (the row added, or the one a clientId already added), `duplicateOf[]`, `message`                                        | `POST /transactions`; duplicates: `GET /receipts/matches` |
+| `categorize_transactions` | true / true                      | `transactionIds` (1-50, distinct), `categoryId`                                                                                                                                                                                                                                                       | skips: `transfer_leg`, `split`, `unchanged` (same category and already reviewed)                                                               | `POST /transactions/bulk-categorize`                      |
+| `tag_transactions`        | true / true                      | `transactionIds` (1-50, distinct), `add?`, `remove?` (at least one non-empty; the API's tag rules)                                                                                                                                                                                                    | skips: `unchanged`, `too_many_tags` (past 20), `private_transfer_leg` (a transfer whose other leg is private); a transfer changes on both legs | `POST /transactions/bulk-tags`                            |
+
+`add_transaction` in order: the endpoint's validator; a `clientId` the
+household already used returns that row and adds nothing (a concurrent
+retry too: the unique index decides and the loser answers the winner's
+row); the account (another household's or missing: "Not found") and its
+currency (`currencyCode` must be the account's, else `Invalid input`
+naming both); split lines that do not add up say by how many cents they
+are short or over; then, for an expense without `confirmedNotDuplicate`,
+the receipt-matching rule (any account, same amount or up to 3% above,
+±3 days, not a transfer, payslip line or split row, never a partner's
+private row): a match adds nothing and answers `{ added: false,
+duplicateOf }`. Otherwise `POST /transactions`' service with its defaults
+(payer from the account owner or the card, `cleared`, `manual` or
+`receipt` with `fromReceipt`), and the `created` trace in the insert's
+transaction. A later bank import links the row like any hand entry (same
+account and amount, within the date window): automatically when the bank
+text resembles the payee, otherwise proposed for a person to confirm.
+
+The bulk tools: any id that is missing, of another household or a
+partner's private row makes the whole call answer the same "Not found"
+and change nothing. A category of the other kind is accepted, as in the
+app (a refund in an expense category reduces it).
