@@ -763,6 +763,9 @@ mixed:
 
 `/mcp`, the discovery documents and `/api/oauth/*` never create, read or
 write a session (no `Set-Cookie`, no CSRF; `app/services/http/sessionless_routes.ts`).
+The rule matches prefixes, so `tests/functional/sessionless_routes.spec.ts`
+pins the exact list of routes it lets through: a new route under `/mcp`,
+`/api/oauth/` or `/.well-known/` fails it until it is reviewed and added.
 `MCP_ENABLED=false` (the kill switch) answers 404 on all of them and on
 `oauth.*`; `GET /config` reports it as `mcpEnabled`.
 
