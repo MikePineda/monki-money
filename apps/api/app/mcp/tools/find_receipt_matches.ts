@@ -2,7 +2,7 @@ import * as z from 'zod'
 import app from '@adonisjs/core/services/app'
 import { receiptOntoProblem } from '@monkimoney/shared'
 import { defineTool } from '#mcp/tool'
-import { dateArg, validated } from '#mcp/schemas'
+import { currencyArg, dateArg, validated } from '#mcp/schemas'
 import { receiptMatchesValidator } from '#validators/receipts'
 import ReceiptMatches from '#services/receipts/receipt_matches'
 import { privacyViewer } from '#services/ledger/privacy_viewer'
@@ -49,7 +49,7 @@ export const findReceiptMatches = defineTool({
   input: z.object({
     totalCents: z.number().int().positive().describe('The receipt total, integer cents'),
     date: dateArg.describe("The receipt date 'YYYY-MM-DD'"),
-    currencyCode: z.string().describe('The receipt currency, ISO 4217 (e.g. AUD)'),
+    currencyCode: currencyArg.describe('The receipt currency, ISO 4217 (e.g. AUD)'),
   }),
   output,
   async run(args, ctx) {

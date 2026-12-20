@@ -7,7 +7,7 @@ import { ToolError } from '#mcp/tool_errors'
 import { validateSplits } from '#domain/ledger/splits'
 import { sumCents } from '#domain/money/cents'
 import { signedAmount, signedLines } from '#domain/ledger/amounts'
-import { dateArg, idArg, validated } from '#mcp/schemas'
+import { currencyArg, dateArg, idArg, validated } from '#mcp/schemas'
 import { privacyViewer } from '#services/ledger/privacy_viewer'
 import { createTransactionValidator } from '#validators/transactions'
 import AssistantWriteLog from '#services/oauth/assistant_write_log'
@@ -40,8 +40,27 @@ async function projected(ctx: ToolContext, rows: Transaction[]) {
   return rows.map((row) => project(row, viewer))
 }
 
-/** The answer for a clientId already used: the row it added, nothing new. */
-async function alreadyAdded(ctx: ToolContext, row: Transaction): Promise<Output> {
+/** A clientId that already added another movement: no row is shown or added. */
+export const CLIENT_ID_REUSED_MESSAGE =
+  'Invalid input: this clientId was already used for another movement (its amount, date or account differ). Nothing was added. Use a new clientId for this one.'
+
+/**
+ * The answer for a clientId already used: the row it added, nothing new.
+ * Only for a true retry: another amount (kind included, it is the sign),
+ * date or account is another purchase, and "already added" would lose it.
+ */
+async function alreadyAdded(
+  ctx: ToolContext,
+  row: Transaction,
+  input: CreateTransactionInput
+): Promise<Output> {
+  if (
+    row.amountCents !== signedAmount(input.kind, input.amountCents) ||
+    row.date !== input.date ||
+    row.accountId !== input.accountId
+  ) {
+    throw new ToolError('invalid_input', CLIENT_ID_REUSED_MESSAGE)
+  }
   const [transaction] = await projected(ctx, [row])
   return {
     changed: [],
@@ -93,17 +112,14 @@ export const addTransaction = defineTool({
   access: 'write',
   annotations: { destructiveHint: false, idempotentHint: true },
   title: 'Add a transaction',
-  description: `Adds one expense or income. Generate a new clientId (uuid) per purchase and reuse it on a retry: the same clientId never adds a second row. amountCents is positive (the kind gives the sign) and currencyCode must be the account's currency. Give categoryId, or splits that add up exactly to amountCents, or neither. Before adding an expense it checks for the same purchase already in monkimoney (same amount or up to 3% more, within ${RECEIPT_MATCH_WINDOW_DAYS} days): when one exists it adds nothing and returns it in duplicateOf. Ask the person; only if it is a different purchase, call again with confirmedNotDuplicate: true. Leave paidByUserId out to let monkimoney decide, like the app does.`,
+  description: `Adds one expense or income. Generate a new clientId (uuid) per purchase and reuse it on a retry: the same clientId never adds a second row. amountCents is the amount actually charged, card surcharge included, and positive (the kind gives the sign); currencyCode must be the account's currency. Confirm the account with the person: a later bank import can only recognise this purchase when the account and amount are the same and the date is within a few days; otherwise it arrives as a second row. Give categoryId, or splits that add up exactly to amountCents, or neither. Before adding an expense it checks for the same purchase already in monkimoney (same amount or up to 3% more, within ${RECEIPT_MATCH_WINDOW_DAYS} days): when one exists it adds nothing and returns it in duplicateOf. Ask the person; only if it is a different purchase, call again with confirmedNotDuplicate: true. Leave paidByUserId out to let monkimoney decide, like the app does.`,
   input: z.object({
     clientId: z.uuid().describe('New uuid per purchase; the same one on a retry'),
     kind: z.enum(['expense', 'income']),
     date: dateArg,
     accountId: idArg.describe('From get_overview'),
     amountCents: z.number().int().positive().describe('Positive integer cents'),
-    currencyCode: z
-      .string()
-      .regex(/^[A-Za-z]{3}$/)
-      .describe("ISO 4217 code; must be the account's currency"),
+    currencyCode: currencyArg.describe("ISO 4217 code; must be the account's currency"),
     payee: z.string().max(120).optional(),
     note: z.string().max(500).optional(),
     categoryId: idArg.optional().describe('From list_categories; not with splits'),
@@ -155,7 +171,7 @@ export const addTransaction = defineTool({
     ])
 
     const existing = await service.findByClientId(household, args.clientId)
-    if (existing) return alreadyAdded(ctx, existing)
+    if (existing) return alreadyAdded(ctx, existing, input)
 
     const account = await references.account(household, input.accountId)
     const currencyCode = args.currencyCode.toUpperCase()
@@ -179,7 +195,7 @@ export const addTransaction = defineTool({
       if (duplicates.length > 0) {
         // A concurrent call with this clientId may have just added the "duplicate".
         const replay = await service.findByClientId(household, args.clientId)
-        if (replay) return alreadyAdded(ctx, replay)
+        if (replay) return alreadyAdded(ctx, replay, input)
         return {
           changed: [],
           skipped: [],
@@ -201,7 +217,7 @@ export const addTransaction = defineTool({
           transactionIds: ids,
         }),
     })
-    if (!created) return alreadyAdded(ctx, transaction)
+    if (!created) return alreadyAdded(ctx, transaction, input)
 
     const [after] = await projected(ctx, [transaction])
     return {

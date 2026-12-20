@@ -9,6 +9,7 @@ import { connectMcp } from '#tests/helpers/mcp'
 import { resolveGrantPrincipal } from '#services/oauth/grant_access'
 import { withoutGlobalTransaction } from '#tests/helpers/committed'
 import { assistantWrites, connectWriter } from '#tests/helpers/mcp_write'
+import { CLIENT_ID_REUSED_MESSAGE } from '#mcp/tools/add_transaction'
 import { NOT_FOUND_MESSAGE, WRITE_NOT_ALLOWED_MESSAGE } from '#mcp/tool_errors'
 import { TransactionFactory } from '#database/factories/transaction_factory'
 
@@ -138,6 +139,43 @@ test.group('MCP: add_transaction', (group) => {
     assert.equal(again.transaction.payee, 'Corner Grocer')
     assert.lengthOf(await rowsOf(home), 1)
     assert.lengthOf(await assistantWrites(home), 1)
+    await mcp.close()
+  })
+
+  test('test_client_id_reused_for_another_amount_date_or_account_is_refused', async ({
+    assert,
+  }) => {
+    const home = await household()
+    const { mcp } = await connectWriter(home)
+    const args = purchase(home)
+    await mcp.data('add_transaction', args)
+
+    for (const other of [
+      { amountCents: 4_251 },
+      { date: '2026-10-11' },
+      { accountId: home.ownerCard.id },
+      { kind: 'income' },
+    ]) {
+      const answer = await mcp.call('add_transaction', { ...args, ...other })
+
+      assert.isTrue(answer.isError, JSON.stringify(other))
+      assert.equal(answer.text, CLIENT_ID_REUSED_MESSAGE)
+    }
+    assert.lengthOf(await rowsOf(home), 1)
+    assert.lengthOf(await assistantWrites(home), 1)
+    await mcp.close()
+  })
+
+  test('test_add_transaction_asks_for_the_charged_amount_and_the_account', async ({ assert }) => {
+    const home = await household()
+    const { mcp } = await connectWriter(home)
+
+    const { tools } = await mcp.client.listTools()
+    const description = tools.find((tool) => tool.name === 'add_transaction')?.description ?? ''
+
+    assert.include(description, 'amount actually charged, card surcharge included')
+    assert.include(description, 'Confirm the account with the person')
+    assert.include(description, 'arrives as a second row')
     await mcp.close()
   })
 

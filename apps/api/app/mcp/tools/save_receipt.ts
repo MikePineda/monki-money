@@ -17,7 +17,7 @@ import Transaction from '#models/transaction'
 import { defineTool } from '#mcp/tool'
 import type { ToolContext } from '#mcp/tool_context'
 import { ToolError } from '#mcp/tool_errors'
-import { idArg, validated } from '#mcp/schemas'
+import { currencyArg, idArg, validated } from '#mcp/schemas'
 import { changedRow, writeOutput } from '#mcp/write_output'
 import { isHiddenFrom } from '#domain/ledger/privacy'
 import { privacyViewer } from '#services/ledger/privacy_viewer'
@@ -134,9 +134,9 @@ async function lockedRow(ctx: ToolContext, transactionId: number, trx: Transacti
 
 const input = z.object({
   transactionId: idArg.describe('The expense to put the receipt on (from find_receipt_matches)'),
-  currencyCode: z
-    .string()
-    .describe('The receipt currency, ISO 4217; must be the transaction’s, nothing is converted'),
+  currencyCode: currencyArg.describe(
+    'The receipt currency, ISO 4217; must be the transaction’s, nothing is converted'
+  ),
   lines: z
     .array(
       z.object({

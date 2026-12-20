@@ -266,13 +266,11 @@ test.group('MCP: find_receipt_matches', (group) => {
     const { fixture } = await household()
     const { mcp } = await connectAs(fixture, fixture.owner, ['read'])
 
-    const answer = await mcp.call('find_receipt_matches', {
-      totalCents: 0,
-      date: '2026-10-03',
-      currencyCode: 'AUD',
-    })
-
-    assert.isTrue(answer.isError)
+    const valid = { totalCents: 1_000, date: '2026-10-03', currencyCode: 'AUD' }
+    for (const wrong of [{ totalCents: 0 }, { currencyCode: '' }, { currencyCode: 'AU' }]) {
+      const answer = await mcp.call('find_receipt_matches', { ...valid, ...wrong })
+      assert.isTrue(answer.isError, JSON.stringify(wrong))
+    }
     await mcp.close()
   })
 })
@@ -507,6 +505,24 @@ test.group('MCP: save_receipt', (group) => {
     assert.include(answer.text, 'USD')
     assert.include(answer.text, 'AUD')
     assert.include(answer.text, 'converted')
+    assert.deepEqual(await stored(row.id), before)
+    await mcp.close()
+  })
+
+  test('test_save_receipt_needs_a_three_letter_currency_code', async ({ assert }) => {
+    const { fixture, base, groceries } = await household()
+    const row = await bankRow(base)
+    const before = await stored(row.id)
+    const { mcp } = await connectAs(fixture, fixture.owner)
+
+    for (const currencyCode of ['', '   ', 'AU', 'AUDS', '$']) {
+      const answer = await saveReceipt(mcp, {
+        transactionId: row.id,
+        currencyCode,
+        lines: [{ categoryId: groceries.id, amountCents: 5_000 }],
+      })
+      assert.isTrue(answer.isError, `"${currencyCode}"`)
+    }
     assert.deepEqual(await stored(row.id), before)
     await mcp.close()
   })
