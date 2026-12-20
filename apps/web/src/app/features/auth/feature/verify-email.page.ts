@@ -5,6 +5,8 @@ import { failureMessage, type Message } from '../../../core/api/error-messages'
 import { toApiError } from '../../../core/api/http-errors'
 import { AuthApi } from '../../../core/auth/auth.api'
 import { SessionStore } from '../../../core/auth/session.store'
+import { resumeConnectOr } from '../../../core/oauth/pending-connect'
+import { WINDOW } from '../../../core/platform/window.token'
 import { BannerComponent } from '../../../shared/ui/banner/banner.component'
 import { ButtonComponent } from '../../../shared/ui/button/button.component'
 import { EmptyStateComponent } from '../../../shared/ui/empty-state/empty-state.component'
@@ -157,6 +159,7 @@ export default class VerifyEmailPage implements OnInit {
   private readonly document = inject(DOCUMENT)
   private readonly destroyRef = inject(DestroyRef)
   private readonly transloco = inject(TranslocoService)
+  private readonly window = inject(WINDOW)
 
   protected readonly state = signal<State>('pending')
   protected readonly email = computed(() => this.session.user()?.email ?? '')
@@ -235,7 +238,7 @@ export default class VerifyEmailPage implements OnInit {
       await this.api.verifyCode(codeDigits(this.code()))
       // Same ending as the link: refresh the session, then go where it belongs.
       await this.session.load()
-      await this.router.navigateByUrl(this.session.homePath())
+      await this.router.navigateByUrl(this.next())
     } catch (error) {
       const failure = toApiError(error)
       if (failure.kind === 'validation') {
@@ -249,7 +252,12 @@ export default class VerifyEmailPage implements OnInit {
   }
 
   protected async continue(): Promise<void> {
-    await this.router.navigateByUrl(this.session.homePath())
+    await this.router.navigateByUrl(this.next())
+  }
+
+  /** Where a verified person goes: back to a waiting connector request, else home. */
+  private next(): string {
+    return resumeConnectOr(this.window, this.session.homePath())
   }
 
   protected async useAnotherAccount(): Promise<void> {
@@ -273,7 +281,7 @@ export default class VerifyEmailPage implements OnInit {
   private async refresh(): Promise<void> {
     await this.session.load()
     if (this.session.isVerified()) {
-      await this.router.navigateByUrl(this.session.homePath())
+      await this.router.navigateByUrl(this.next())
     }
   }
 

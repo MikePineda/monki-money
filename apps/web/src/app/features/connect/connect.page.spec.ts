@@ -1,0 +1,254 @@
+import { Component, signal } from '@angular/core'
+import { TestBed } from '@angular/core/testing'
+import { Router, provideRouter } from '@angular/router'
+import { RouterTestingHarness } from '@angular/router/testing'
+import { i18nTesting, i18nTestingProviders } from '../../../testing/i18n-testing'
+import { aMe, httpError, networkError, type SessionKind } from '../../../testing/session-fixtures'
+import type { Me } from '../../core/auth/auth.api'
+import { SessionStore } from '../../core/auth/session.store'
+import { OauthApi, type ConsentRequest } from '../../core/oauth/oauth.api'
+import { PENDING_CONNECT_KEY } from '../../core/oauth/pending-connect'
+import { LEAVE_APP } from '../../core/platform/window.token'
+import ConnectPage from './connect.page'
+
+@Component({ template: '<p>landed</p>' })
+class Landing {}
+
+const REQUEST_ID = 'mm_rq_synthetic0123456789'
+
+function aRequest(overrides: Partial<ConsentRequest> = {}): ConsentRequest {
+  return {
+    clientName: 'Claude',
+    displayName: 'Claude',
+    trust: 'known',
+    redirectHost: 'claude.ai',
+    scopes: ['read'],
+    expiresAt: '2026-12-20T10:15:00.000Z',
+    ...overrides,
+  } as ConsentRequest
+}
+
+interface Setup {
+  request?: () => Promise<ConsentRequest>
+  approve?: () => Promise<string>
+  kind?: SessionKind
+  lang?: 'en' | 'es'
+  url?: string
+}
+
+describe('ConnectPage', () => {
+  let api: Record<'request' | 'approve' | 'deny', ReturnType<typeof vi.fn>>
+  let leave: ReturnType<typeof vi.fn>
+  let me: ReturnType<typeof signal<Me>>
+  let refresh: ReturnType<typeof vi.fn>
+
+  async function setup(options: Setup = {}) {
+    api = {
+      request: vi.fn(options.request ?? (async () => aRequest())),
+      approve: vi.fn(options.approve ?? (async () => 'https://claude.ai/cb?code=mm_ac_x')),
+      deny: vi.fn(async () => 'https://claude.ai/cb?error=access_denied'),
+    }
+    leave = vi.fn()
+    me = signal(aMe(options.kind ?? 'owner'))
+    refresh = vi.fn(async () => undefined)
+    const session = {
+      user: () => me().user,
+      isVerified: () => Boolean(me().user.emailVerifiedAt),
+      hasHousehold: () => me().household !== null,
+      isPendingDeletion: () => me().household?.status === 'pending_deletion',
+      homePath: () => '/month',
+      refresh,
+    }
+    TestBed.configureTestingModule({
+      imports: [i18nTesting({ lang: options.lang ?? 'en' })],
+      providers: [
+        i18nTestingProviders(),
+        provideRouter([
+          { path: 'connect', component: ConnectPage },
+          { path: '**', component: Landing },
+        ]),
+        { provide: OauthApi, useValue: api },
+        { provide: SessionStore, useValue: session },
+        { provide: LEAVE_APP, useValue: leave },
+      ],
+    })
+    const harness = await RouterTestingHarness.create(
+      options.url ?? `/connect?request=${REQUEST_ID}`
+    )
+    const root = harness.fixture.nativeElement as HTMLElement
+    const find = (id: string) => root.querySelector<HTMLElement>(`[data-testid="connect.${id}"]`)
+    const settled = () => vi.waitFor(() => expect(find('loading')).toBeNull(), { timeout: 2000 })
+    await settled()
+    await harness.fixture.whenStable()
+    return { harness, root, find }
+  }
+
+  afterEach(() => sessionStorage.clear())
+
+  it('test_claude_is_named_with_where_the_answer_goes_and_what_it_can_read', async () => {
+    const { find } = await setup()
+
+    expect(api.request).toHaveBeenCalledWith(REQUEST_ID)
+    expect(find('who')?.textContent).toContain('Claude wants to read your monkimoney.')
+    expect(find('host')?.textContent?.trim()).toBe('claude.ai')
+    const scopes = find('scopes')?.textContent ?? ''
+    expect(scopes).toContain("Your household's movements, balances and goals")
+    expect(scopes).toContain("not your partner's private ones")
+    expect(scopes).toContain('Read only')
+    expect(find('provider')?.textContent).toContain("that assistant's provider")
+    expect(find('account')?.textContent).toContain('sam@example.test')
+  })
+
+  it('test_a_loopback_client_is_a_program_on_this_device', async () => {
+    const { find } = await setup({
+      request: async () =>
+        aRequest({ trust: 'local', displayName: 'Inspector', redirectHost: '127.0.0.1' }),
+    })
+
+    expect(find('who')?.textContent).toContain('A program on this device')
+    expect(find('host')?.textContent?.trim()).toBe('127.0.0.1')
+  })
+
+  it('test_an_unknown_host_is_shown_plainly_and_never_by_its_claimed_name', async () => {
+    const { find } = await setup({
+      request: async () =>
+        aRequest({ trust: 'unknown', displayName: 'Claude', redirectHost: 'evil.example.com' }),
+    })
+
+    expect(find('who')?.textContent).toContain('monkimoney cannot confirm who is asking')
+    expect(find('who')?.textContent).not.toContain('Claude')
+    expect(find('who')?.querySelector('app-icon')).not.toBeNull()
+    expect(find('host')?.textContent?.trim()).toBe('evil.example.com')
+  })
+
+  it('test_nothing_is_approved_without_the_tap', async () => {
+    await setup()
+
+    expect(api.approve).not.toHaveBeenCalled()
+    expect(api.deny).not.toHaveBeenCalled()
+    expect(leave).not.toHaveBeenCalled()
+  })
+
+  it('test_approve_goes_to_the_clients_redirect_and_forgets_the_waiting_request', async () => {
+    sessionStorage.setItem(PENDING_CONNECT_KEY, REQUEST_ID)
+    const { find } = await setup()
+
+    find('approve')?.click()
+
+    await vi.waitFor(() => expect(leave).toHaveBeenCalledWith('https://claude.ai/cb?code=mm_ac_x'))
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID)
+    expect(sessionStorage.getItem(PENDING_CONNECT_KEY)).toBeNull()
+    expect(find('approve')?.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('test_cancel_denies_and_goes_back_to_the_client', async () => {
+    const { find } = await setup()
+
+    find('cancel')?.click()
+
+    await vi.waitFor(() =>
+      expect(leave).toHaveBeenCalledWith('https://claude.ai/cb?error=access_denied')
+    )
+    expect(api.deny).toHaveBeenCalledWith(REQUEST_ID)
+    expect(api.approve).not.toHaveBeenCalled()
+  })
+
+  it('test_an_unknown_or_expired_request_says_to_start_again_from_the_assistant', async () => {
+    sessionStorage.setItem(PENDING_CONNECT_KEY, REQUEST_ID)
+    const { find } = await setup({
+      request: async () => {
+        throw httpError(404, { code: 'E_OAUTH_REQUEST_NOT_FOUND' })
+      },
+    })
+
+    expect(find('expired')?.textContent).toContain('Start again from the assistant.')
+    expect(find('approve')).toBeNull()
+    expect(sessionStorage.getItem(PENDING_CONNECT_KEY)).toBeNull()
+  })
+
+  it('test_a_missing_request_id_is_the_same_dead_end', async () => {
+    const { find } = await setup({ url: '/connect' })
+
+    expect(find('expired')).not.toBeNull()
+    expect(api.request).not.toHaveBeenCalled()
+  })
+
+  it('test_a_request_answered_meanwhile_turns_into_the_dead_end_on_approve', async () => {
+    const { find } = await setup({
+      approve: async () => {
+        throw httpError(404, { code: 'E_OAUTH_REQUEST_NOT_FOUND' })
+      },
+    })
+
+    find('approve')?.click()
+
+    await vi.waitFor(() => expect(find('expired')).not.toBeNull())
+    expect(leave).not.toHaveBeenCalled()
+  })
+
+  it('test_no_connection_offers_a_retry', async () => {
+    let calls = 0
+    const { find, harness } = await setup({
+      request: async () => {
+        calls += 1
+        if (calls === 1) {
+          throw networkError()
+        }
+        return aRequest()
+      },
+    })
+    expect(find('failed')).not.toBeNull()
+
+    find('failed')?.querySelector<HTMLButtonElement>('button')?.click()
+    await harness.fixture.whenStable()
+
+    await vi.waitFor(() => expect(find('approve')).not.toBeNull())
+  })
+
+  it('test_an_unverified_email_leads_to_verification_and_remembers_the_request', async () => {
+    const { find } = await setup({ kind: 'unverified' })
+    expect(find('approve')).toBeNull()
+
+    find('verifyAction')?.click()
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/verify-email'))
+    expect(sessionStorage.getItem(PENDING_CONNECT_KEY)).toBe(REQUEST_ID)
+  })
+
+  it('test_no_household_leads_to_creating_one_and_remembers_the_request', async () => {
+    const { find } = await setup({ kind: 'noHousehold' })
+
+    find('householdAction')?.click()
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/household/new'))
+    expect(sessionStorage.getItem(PENDING_CONNECT_KEY)).toBe(REQUEST_ID)
+  })
+
+  it('test_a_household_scheduled_for_deletion_cannot_connect', async () => {
+    const { find } = await setup({ kind: 'pendingDeletion' })
+
+    expect(find('inactive')).not.toBeNull()
+    expect(find('approve')).toBeNull()
+  })
+
+  it('test_a_403_from_a_stale_session_shows_the_way_forward_and_rereads_it', async () => {
+    const { find } = await setup({
+      approve: async () => {
+        throw httpError(403, { code: 'E_NO_HOUSEHOLD' })
+      },
+    })
+
+    find('approve')?.click()
+
+    await vi.waitFor(() => expect(find('household')).not.toBeNull())
+    expect(refresh).toHaveBeenCalled()
+    expect(leave).not.toHaveBeenCalled()
+  })
+
+  it('test_speaks_spanish', async () => {
+    const { find } = await setup({ lang: 'es' })
+
+    expect(find('who')?.textContent).toContain('Claude quiere leer tu monkimoney.')
+    expect(find('approve')?.textContent).toContain('Permitir lectura')
+  })
+})

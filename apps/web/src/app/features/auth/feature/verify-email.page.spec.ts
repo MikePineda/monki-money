@@ -75,7 +75,10 @@ describe('VerifyEmailPage', () => {
     return { harness, root }
   }
 
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    sessionStorage.clear()
+  })
 
   it('test_pending_shows_the_address_and_resend_waits_60_seconds_between_sends', async () => {
     const { harness, root } = await setup('/verify-email')
@@ -173,6 +176,18 @@ describe('VerifyEmailPage', () => {
       expect(api.verifyCode).toHaveBeenCalledTimes(1)
       expect(api.verifyCode).toHaveBeenCalledWith('123456')
       expect(session['load']).toHaveBeenCalled()
+    })
+
+    it('test_a_waiting_connector_request_comes_back_after_verifying', async () => {
+      sessionStorage.setItem('mm:connect', 'mm_rq_synthetic')
+      const { harness } = await setup('/verify-email', { loadVerifies: true })
+      const code = await codeField(harness)
+
+      await code.setValue('123456')
+
+      await vi.waitFor(() =>
+        expect(TestBed.inject(Router).url).toBe('/connect?request=mm_rq_synthetic')
+      )
     })
 
     it('test_a_pasted_code_with_spaces_or_dashes_is_read_as_its_digits', async () => {

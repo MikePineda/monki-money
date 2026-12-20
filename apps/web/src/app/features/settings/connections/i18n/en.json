@@ -1,0 +1,29 @@
+{
+  "title": "Connections",
+  "intro": "Let Claude or another assistant read your monkimoney and answer questions about it. Read only: it cannot change anything.",
+  "url": "Server URL",
+  "copy": "Copy server URL",
+  "copied": "Server URL copied",
+  "copyFailed": "Could not copy. Select the URL and copy it.",
+  "steps": {
+    "title": "To connect Claude",
+    "settings": "In Claude, open Settings > Connectors.",
+    "add": "Choose Add custom connector and paste the URL.",
+    "approve": "Sign in to monkimoney and approve."
+  },
+  "yours": "Your connections",
+  "loading": "Loading connections",
+  "empty": "No assistant connected yet.",
+  "loadFailed": "Could not load your connections.",
+  "since": "Connected {date}",
+  "lastUsed": "used {when}",
+  "neverUsed": "not used yet",
+  "disconnect": "Disconnect",
+  "sheet": {
+    "title": "Disconnect {name}?",
+    "body": "It stops reading your monkimoney at once. You can connect it again from the assistant.",
+    "confirm": "Disconnect",
+    "cancel": "Keep connected"
+  },
+  "disconnected": "{name} disconnected"
+}

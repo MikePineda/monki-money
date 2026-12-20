@@ -1,0 +1,238 @@
+import { signal } from '@angular/core'
+import { TestBed } from '@angular/core/testing'
+import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
+import { aHousehold, httpError, networkError } from '../../../../testing/session-fixtures'
+import type { OauthConnection } from '../../../core/api/api-types'
+import { ConfigStore } from '../../../core/auth/config.store'
+import { SessionStore } from '../../../core/auth/session.store'
+import { OauthApi } from '../../../core/oauth/oauth.api'
+import { WINDOW } from '../../../core/platform/window.token'
+import { ToastStore } from '../../../core/ui/toast.store'
+import { APP_LOCALE } from '../../../shared/ui/app-locale.token'
+import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
+import { ConnectionsSectionComponent } from './connections-section.component'
+
+const HOUR = 60 * 60 * 1000
+
+/** Claude, approved on 1 Dec and used two hours ago, and a local tool never used. */
+const CONNECTIONS: OauthConnection[] = [
+  {
+    id: 7,
+    displayName: 'Claude',
+    trust: 'known',
+    host: 'claude.ai',
+    scopes: ['read'],
+    createdAt: '2026-12-01T03:00:00.000Z',
+    lastUsedAt: new Date(Date.now() - 2 * HOUR).toISOString(),
+  },
+  {
+    id: 8,
+    displayName: '127.0.0.1',
+    trust: 'local',
+    host: '127.0.0.1',
+    scopes: ['read'],
+    createdAt: '2026-11-20T03:00:00.000Z',
+    lastUsedAt: null,
+  },
+] as OauthConnection[]
+
+interface Render {
+  mcpEnabled?: boolean
+  list?: () => Promise<OauthConnection[]>
+  disconnect?: () => Promise<void>
+  clipboard?: Partial<Clipboard>
+  lang?: 'en' | 'es'
+}
+
+describe('ConnectionsSectionComponent', () => {
+  let api: { connections: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }
+  let toasts: { show: ReturnType<typeof vi.fn> }
+
+  async function render(options: Render = {}) {
+    api = {
+      connections: vi.fn(options.list ?? (async () => CONNECTIONS)),
+      disconnect: vi.fn(options.disconnect ?? (async () => undefined)),
+    }
+    toasts = { show: vi.fn() }
+    const config = signal({ registrationOpen: false, mcpEnabled: options.mcpEnabled ?? true })
+    const view = {
+      navigator: { clipboard: options.clipboard ?? { writeText: vi.fn(async () => undefined) } },
+    }
+    TestBed.configureTestingModule({
+      imports: [i18nTesting({ lang: options.lang ?? 'en' })],
+      providers: [
+        i18nTestingProviders(),
+        { provide: OauthApi, useValue: api },
+        { provide: ToastStore, useValue: toasts },
+        { provide: WINDOW, useValue: view },
+        { provide: APP_LOCALE, useValue: signal(options.lang === 'es' ? 'es-MX' : 'en-AU') },
+        { provide: SessionStore, useValue: { household: signal(aHousehold()) } },
+        {
+          provide: ConfigStore,
+          useValue: { config, load: vi.fn(async () => config()) },
+        },
+      ],
+    })
+    const fixture = TestBed.createComponent(ConnectionsSectionComponent)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const root = fixture.nativeElement as HTMLElement
+    const find = (id: string) => root.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    const all = (id: string) => [...root.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)]
+    if (options.mcpEnabled !== false) {
+      await vi.waitFor(() => {
+        expect(find('settings.connections')).not.toBeNull()
+        expect(find('connections.loading')).toBeNull()
+      })
+    }
+    return { fixture, root, find, all, view }
+  }
+
+  const confirmButton = (answer: 'yes' | 'no') =>
+    document.querySelector<HTMLButtonElement>(`[data-testid="confirm.${answer}"]`)
+
+  afterEach(() => TestBed.inject(BottomSheetService).closeAll())
+
+  it('test_hidden_and_silent_while_the_connector_is_switched_off', async () => {
+    const { find } = await render({ mcpEnabled: false })
+
+    expect(find('settings.connections')).toBeNull()
+    expect(api.connections).not.toHaveBeenCalled()
+  })
+
+  it('test_shows_the_server_url_of_this_origin_and_the_steps_for_claude', async () => {
+    const { find } = await render()
+
+    expect(find('connections.url')?.textContent?.trim()).toBe(`${location.origin}/mcp`)
+    const steps = find('connections.steps')?.querySelectorAll('li') ?? []
+    expect(steps).toHaveLength(3)
+    expect(steps[0]?.textContent).toContain('Settings > Connectors')
+    expect(steps[1]?.textContent).toContain('Add custom connector')
+  })
+
+  it('test_copy_puts_the_url_on_the_clipboard_and_says_so', async () => {
+    const { find, view, fixture } = await render()
+
+    find('connections.copy')?.click()
+    await fixture.whenStable()
+
+    await vi.waitFor(() =>
+      expect(toasts.show).toHaveBeenCalledWith({ messageKey: 'connections.copied', status: 'good' })
+    )
+    expect(view.navigator.clipboard.writeText).toHaveBeenCalledWith(`${location.origin}/mcp`)
+  })
+
+  it('test_a_refused_copy_says_to_copy_by_hand', async () => {
+    const { find } = await render({
+      clipboard: {
+        writeText: vi.fn(async () => {
+          throw new Error('denied')
+        }),
+      },
+    })
+
+    find('connections.copy')?.click()
+
+    await vi.waitFor(() =>
+      expect(toasts.show).toHaveBeenCalledWith({
+        messageKey: 'connections.copyFailed',
+        status: 'warning',
+      })
+    )
+  })
+
+  it('test_lists_each_connection_with_since_when_and_last_used', async () => {
+    const { find } = await render()
+
+    const claude = find('connections.item.7')?.textContent ?? ''
+    expect(claude).toContain('Claude')
+    expect(claude).toContain('Connected 1 Dec 2026')
+    expect(claude).toContain('used 2 hours ago')
+    expect(find('connections.item.8')?.textContent).toContain('not used yet')
+  })
+
+  it('test_an_empty_list_says_nothing_is_connected_yet', async () => {
+    const { find } = await render({ list: async () => [] })
+
+    expect(find('connections.empty')?.textContent).toContain('No assistant connected yet.')
+  })
+
+  it('test_a_failed_load_offers_a_retry', async () => {
+    let calls = 0
+    const { find, fixture } = await render({
+      list: async () => {
+        calls += 1
+        if (calls === 1) {
+          throw networkError()
+        }
+        return CONNECTIONS
+      },
+    })
+    expect(find('connections.failed')).not.toBeNull()
+
+    find('connections.failed')?.querySelector<HTMLButtonElement>('button')?.click()
+    await fixture.whenStable()
+
+    await vi.waitFor(() => expect(find('connections.item.7')).not.toBeNull())
+  })
+
+  it('test_disconnect_asks_first_and_keeps_the_connection_when_declined', async () => {
+    const { all, find } = await render()
+
+    all('connections.disconnect')[0]?.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('.mm-sheet-panel h2')?.textContent).toContain(
+        'Disconnect Claude?'
+      )
+    )
+    confirmButton('no')?.click()
+
+    await vi.waitFor(() => expect(confirmButton('no')).toBeNull())
+    expect(api.disconnect).not.toHaveBeenCalled()
+    expect(find('connections.item.7')).not.toBeNull()
+  })
+
+  it('test_confirmed_disconnect_revokes_and_drops_the_row', async () => {
+    const { all, find, fixture } = await render()
+
+    all('connections.disconnect')[0]?.click()
+    await vi.waitFor(() =>
+      expect(confirmButton('yes')?.getAttribute('data-variant')).toBe('destructive')
+    )
+    confirmButton('yes')?.click()
+
+    await vi.waitFor(() => expect(api.disconnect).toHaveBeenCalledWith(7))
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(find('connections.item.7')).toBeNull())
+    expect(find('connections.item.8')).not.toBeNull()
+    expect(toasts.show).toHaveBeenCalledWith({
+      messageKey: 'connections.disconnected',
+      params: { name: 'Claude' },
+      status: 'good',
+    })
+  })
+
+  it('test_a_connection_already_gone_just_leaves_the_list', async () => {
+    const { all, find, fixture } = await render({
+      disconnect: async () => {
+        throw httpError(404, { code: 'E_OAUTH_CONNECTION_NOT_FOUND' })
+      },
+    })
+
+    all('connections.disconnect')[0]?.click()
+    await vi.waitFor(() => expect(confirmButton('yes')).not.toBeNull())
+    confirmButton('yes')?.click()
+
+    await vi.waitFor(() => expect(api.disconnect).toHaveBeenCalled())
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(find('connections.item.7')).toBeNull())
+    expect(toasts.show).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'critical' }))
+  })
+
+  it('test_speaks_spanish', async () => {
+    const { find } = await render({ lang: 'es' })
+
+    expect(find('settings.connections')?.querySelector('h2')?.textContent).toContain('Conexiones')
+    expect(find('connections.item.7')?.textContent).toContain('Conectado el 1 dic 2026')
+  })
+})

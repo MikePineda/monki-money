@@ -24,3 +24,15 @@ export const PAGE_RELOAD = new InjectionToken<() => void>('PAGE_RELOAD', {
     return () => view.location.reload()
   },
 })
+
+/**
+ * Leaves the app for another site with a full page load (an OAuth client's
+ * redirect URI). A token so tests can observe it (jsdom cannot navigate).
+ */
+export const LEAVE_APP = new InjectionToken<(url: string) => void>('LEAVE_APP', {
+  providedIn: 'root',
+  factory: () => {
+    const view = inject(WINDOW)
+    return (url: string) => view.location.assign(url)
+  },
+})

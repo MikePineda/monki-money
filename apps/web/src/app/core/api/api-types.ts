@@ -45,3 +45,5 @@ export type LinkedHolder = Data.LinkedHolder
 export type LinkedHolderAccount = LinkedHolder['accounts'][number]
 /** A recurring payment (rent, a subscription): detected from the ledger or typed by hand. */
 export type RecurringItem = Data.RecurringItem
+/** One of the person's MCP connections (an OAuth grant): who, since when, last used. */
+export type OauthConnection = Data.OauthConnection

@@ -27,6 +27,8 @@
     "scan": "src/app/features/scan/i18n",
     "outbox": "src/app/core/outbox/i18n",
     "payslips": "src/app/features/payslips/i18n",
-    "tags": "src/app/features/tags/i18n"
+    "tags": "src/app/features/tags/i18n",
+    "connect": "src/app/features/connect/i18n",
+    "connections": "src/app/features/settings/connections/i18n"
   }
 }

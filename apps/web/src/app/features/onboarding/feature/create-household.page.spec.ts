@@ -70,7 +70,10 @@ describe('CreateHouseholdPage', () => {
     return { harness, root, button, field }
   }
 
-  afterEach(() => localStorage.clear())
+  afterEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
 
   it('test_prefills_the_name_language_and_device_time_zone_with_aud_as_the_currency', async () => {
     const { root, field } = await open()
@@ -104,6 +107,18 @@ describe('CreateHouseholdPage', () => {
       householdId: 11,
       step: 2,
     })
+  })
+
+  it('test_a_waiting_connector_request_comes_before_the_wizard', async () => {
+    sessionStorage.setItem('mm:connect', 'mm_rq_synthetic')
+    const { button, field } = await open()
+
+    await (await field('Household name')).setValue('Casa Rivera')
+    await (await button('Create household')).click()
+
+    await vi.waitFor(() =>
+      expect(TestBed.inject(Router).url).toBe('/connect?request=mm_rq_synthetic')
+    )
   })
 
   it('test_an_empty_name_keeps_the_button_disabled', async () => {
