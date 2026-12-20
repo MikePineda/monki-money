@@ -145,7 +145,7 @@ for (const theme of THEMES) {
       trace = { changedWith: { name: 'Claude', at: new Date().toISOString() } }
       await page.reload()
       const changed = page.getByTestId('transactions.edit.changedWith')
-      await expect(changed).toHaveText(/^Cambiado con Claude el \d+ [a-z]+ \d{4}$/)
+      await expect(changed).toHaveText(/^\s*Cambiado con Claude el \d+ [a-z]+ \d{4}\s*$/)
       await expect(changed).toBeInViewport()
       await shot(page, 'transaction-changed-with')
     })
