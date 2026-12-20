@@ -33,6 +33,7 @@ export function aTransaction(overrides: Partial<Transaction> = {}): Transaction 
     isPrivate: false,
     isMasked: false,
     tags: [],
+    addedWith: null,
     createdByUserId: 1,
     updatedByUserId: 1,
     createdAt: '2026-10-15T00:00:00.000Z',

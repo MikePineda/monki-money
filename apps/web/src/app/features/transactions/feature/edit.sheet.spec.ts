@@ -128,4 +128,18 @@ describe('EditSheetComponent: scan receipt', () => {
     await fixture.whenStable()
     expect(TestBed.inject(Router).url).not.toContain('/scan')
   })
+
+  it('test_a_row_an_assistant_added_says_so_quietly', async () => {
+    await open(aTransaction({ id: 44, addedWith: 'Claude' }))
+
+    const trace = document.querySelector<HTMLElement>('[data-testid="transactions.edit.addedWith"]')
+    expect(trace?.textContent?.trim()).toBe('Added with Claude')
+    expect(trace?.classList).toContain('text-ink-3')
+  })
+
+  it('test_a_row_a_person_added_has_no_trace_line', async () => {
+    await open(aTransaction({ id: 45, addedWith: null }))
+
+    expect(document.querySelector('[data-testid="transactions.edit.addedWith"]')).toBeNull()
+  })
 })
