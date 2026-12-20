@@ -1,0 +1,24 @@
+meta {
+  name: Authorize with an unknown client
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/oauth/authorize?response_type=code&client_id=mm_client_unknown&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=bruno
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq E_OAUTH_INVALID_CLIENT
+}
+
+docs {
+  `oauth_server.authorize`: checks `client_id` and `redirect_uri` first; a
+  bad one answers 400 and never redirects. Otherwise it parks the request
+  (15 minutes) and answers 302 to `/connect?request=<id>`; later errors
+  (PKCE, response_type, resource) go back to Claude or a loopback client
+  with `error`, `state` and `iss`; any other client gets a 400 here too.
+}

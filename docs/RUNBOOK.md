@@ -112,7 +112,8 @@ notifications), `VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` + `VAPID_SUBJECT`
 `SEED_USER2_EMAIL`/`_NAME`/`_PASSWORD`/`_CARD_SUFFIX`,
 `SEED_JOINT_ACCOUNT_NUMBER`, `SMOKE_EMAIL`, `SMOKE_PASSWORD` (smoke user,
 see "Smoke test"), `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET` (empty = bot
-check off, see "Turnstile").
+check off, see "Turnstile"), `MCP_ENABLED` (optional, empty = on, `false`
+turns the MCP connector off, see "MCP connector").
 
 The production bootstrap (`database/seeders/production_bootstrap_seeder`) is
 idempotent by email and account name and never resets a password, so a
@@ -186,7 +187,12 @@ Settings -> Certificates. What Cloudflare needs for this app:
   `/ngsw-worker.js`, `/ngsw.json`, `/manifest.webmanifest`, `/i18n/*`,
   `/api/*` (otherwise installed apps stay pinned to an old build);
 - Rocket Loader off (it rewrites the app's scripts);
-- optionally, a rate limit on `/api/v1/auth/` on top of the app's own.
+- optionally, a rate limit on `/api/v1/auth/` on top of the app's own;
+- the MCP connector's machine endpoints are **never cached and never
+  challenged**: `/mcp`, `/.well-known/oauth-*` and `/api/oauth/*` (cache
+  bypass, and a WAF skip rule for Bot Fight Mode, Browser Integrity Check
+  and any managed challenge: Claude's servers cannot solve one; see "MCP
+  connector").
 
 **Client IP trust depends on Traefik's Cloudflare allowlist (`cf-only@file`).**
 The API takes the client IP from `CF-Connecting-IP` only when the TCP peer
@@ -244,6 +250,53 @@ aborts the boot and Swarm rolls back. After the deploy, check the log line
 `npm run smoke:prod` with the same credentials locally. Rotation: change
 the password in the app as the smoke user (the seeder never resets it),
 then update `SMOKE_PASSWORD` wherever the smoke runs.
+
+## MCP connector
+
+monkimoney is a remote MCP server (read only) that a person adds to Claude:
+Settings > Connectors > Add custom connector, URL `https://<app-domain>/mcp`
+(no client id or secret: Claude registers itself). The contract is in
+`docs/CONTRACTS.md` ("MCP connector").
+
+**Kill switch.** `MCP_ENABLED=false` in the Dokploy panel + reload: `/mcp`,
+`/.well-known/oauth-*`, `/api/oauth/*` and the consent/connections API answer
+404 and Settings hides Connections (`GET /api/v1/config` → `mcpEnabled`).
+Nothing is deleted: grants survive and their tokens work again when the
+switch is back on (access tokens expire after an hour anyway). To end every
+connection for good instead, revoke the grants:
+
+```sql
+UPDATE oauth_grants SET revoked_at = now(), updated_at = now() WHERE revoked_at IS NULL;
+```
+
+One person's connections end with "log out everywhere" (or a password
+change), or one by one in Settings > Connections.
+
+**After a deploy** (with the switch on):
+
+```bash
+APP=https://<app-domain>
+# Discovery answers JSON (never the SPA), no cookie, no-store.
+curl -sS -i "$APP/.well-known/oauth-protected-resource/mcp" | grep -iE '^(HTTP|content-type|cache-control|set-cookie)'
+curl -sS "$APP/.well-known/oauth-authorization-server" | head -c 300; echo
+# /mcp without a token: 401 and the challenge pointing at the metadata.
+curl -sS -i -X POST "$APP/mcp" -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' -d '{}' | grep -iE '^(HTTP|www-authenticate)'
+# expect: HTTP/2 401
+#         www-authenticate: Bearer resource_metadata="https://<app-domain>/.well-known/oauth-protected-resource/mcp"
+```
+
+Then, once per release that touches it, add the connector in Claude (a
+personal account is enough): Claude opens `/api/oauth/authorize`, the
+browser lands on `/connect?request=…`, approve, and Claude lists the tools.
+A `cf-mitigated: challenge` header or an HTML body on any of the curls above
+means Cloudflare is challenging the endpoint (see "Certificate and
+Cloudflare").
+
+**Logs.** Access and refresh tokens, codes and request ids never reach the
+logs: the logger masks every `mm_at_`, `mm_rt_`, `mm_ac_`, `mm_rq_` value and
+any `authorization` header (`app/services/logging/redact_secrets.ts`). The
+database keeps only their SHA-256.
 
 ## Opening registration
 

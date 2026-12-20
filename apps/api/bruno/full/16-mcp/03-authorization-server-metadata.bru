@@ -1,0 +1,34 @@
+meta {
+  name: Authorization server metadata
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/.well-known/oauth-authorization-server
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.authorization_endpoint: endsWith /api/oauth/authorize
+  res.body.token_endpoint: endsWith /api/oauth/token
+  res.body.registration_endpoint: endsWith /api/oauth/register
+  res.body.revocation_endpoint: endsWith /api/oauth/revoke
+  res.body.authorization_response_iss_parameter_supported: eq true
+}
+
+tests {
+  test('public clients with PKCE S256 only', () => {
+    expect(res.body.code_challenge_methods_supported).to.deep.equal(['S256'])
+    expect(res.body.token_endpoint_auth_methods_supported).to.deep.equal(['none'])
+    expect(res.body.scopes_supported).to.deep.equal(['read'])
+  })
+}
+
+docs {
+  `oauth_server.metadata`: RFC 8414 metadata. Issuer = `APP_URL`'s origin;
+  `response_types_supported: ['code']`, `grant_types_supported:
+  ['authorization_code', 'refresh_token']`.
+}

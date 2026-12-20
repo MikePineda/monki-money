@@ -54,7 +54,14 @@ test.group('Public config', () => {
       'sentryDsnWeb',
       'defaultLocale',
       'vapidPublicKey',
+      'mcpEnabled',
     ])
+  })
+
+  test('test_mcp_enabled_follows_the_kill_switch_default_on', async ({ client }) => {
+    const response = await client.get('/api/v1/config')
+
+    response.assertBodyContains({ data: { mcpEnabled: true } })
   })
 
   test('test_default_locale_is_english_unless_configured', async ({ client }) => {

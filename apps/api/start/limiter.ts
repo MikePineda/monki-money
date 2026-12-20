@@ -33,3 +33,31 @@ export const uploadsThrottle = limiter.define('uploads', (ctx) => {
 export const receiptScansThrottle = limiter.define('receipt_scans', (ctx) => {
   return limiter.allowRequests(10).every('1 minute').usingKey(userOrIp(ctx))
 })
+
+/*
+ * OAuth and MCP. Many Claude users share Anthropic's egress addresses, so
+ * the per-IP caps of the endpoints Claude's servers call are generous; /mcp
+ * is also limited per grant once the token is verified (app/mcp/http/door.ts).
+ */
+
+const ipKey = (ctx: HttpContext) => `ip_${clientIp(ctx)}`
+
+/** Dynamic client registration: 300 per minute per IP. */
+export const oauthRegisterThrottle = limiter.define('oauth_register', (ctx) => {
+  return limiter.allowRequests(300).every('1 minute').usingKey(ipKey(ctx))
+})
+
+/** Token and revocation endpoints: 600 per minute per IP. */
+export const oauthTokenThrottle = limiter.define('oauth_token', (ctx) => {
+  return limiter.allowRequests(600).every('1 minute').usingKey(ipKey(ctx))
+})
+
+/** The authorize endpoint (a browser navigation): 120 per minute per IP. */
+export const oauthAuthorizeThrottle = limiter.define('oauth_authorize', (ctx) => {
+  return limiter.allowRequests(120).every('1 minute').usingKey(ipKey(ctx))
+})
+
+/** /mcp before the token is checked: 1200 per minute per IP (shared egress). */
+export const mcpThrottle = limiter.define('mcp', (ctx) => {
+  return limiter.allowRequests(1200).every('1 minute').usingKey(ipKey(ctx))
+})

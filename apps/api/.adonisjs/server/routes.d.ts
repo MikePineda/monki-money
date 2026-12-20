@@ -6,6 +6,10 @@ export type ScannedRoutes = {
   ALL: {
     'health.ready': { paramsTuple?: []; params?: {} }
     'health.live': { paramsTuple?: []; params?: {} }
+    'oauth_server.authorize': { paramsTuple?: []; params?: {} }
+    'oauth_server.token': { paramsTuple?: []; params?: {} }
+    'oauth_server.register': { paramsTuple?: []; params?: {} }
+    'oauth_server.revoke': { paramsTuple?: []; params?: {} }
     'config.show': { paramsTuple?: []; params?: {} }
     'auth.signup': { paramsTuple?: []; params?: {} }
     'auth.login': { paramsTuple?: []; params?: {} }
@@ -22,6 +26,11 @@ export type ScannedRoutes = {
     'me.update': { paramsTuple?: []; params?: {} }
     'me.notifications.show': { paramsTuple?: []; params?: {} }
     'me.notifications.update': { paramsTuple?: []; params?: {} }
+    'oauth.requests.show': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
+    'oauth.requests.deny': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
+    'oauth.connections.index': { paramsTuple?: []; params?: {} }
+    'oauth.connections.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'oauth.requests.approve': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
     'households.store': { paramsTuple?: []; params?: {} }
     'household.restore': { paramsTuple?: []; params?: {} }
     'household.leave': { paramsTuple?: []; params?: {} }
@@ -120,15 +129,24 @@ export type ScannedRoutes = {
     'push.subscriptions.store': { paramsTuple?: []; params?: {} }
     'push.subscriptions.destroy': { paramsTuple?: []; params?: {} }
     'push.subscriptions.remove': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'mcp.post': { paramsTuple?: []; params?: {} }
+    'mcp.get': { paramsTuple?: []; params?: {} }
+    'mcp.delete': { paramsTuple?: []; params?: {} }
+    'oauth_server.metadata': { paramsTuple?: []; params?: {} }
+    'oauth_server.resource_metadata': { paramsTuple?: []; params?: {} }
+    'oauth_server.resource_metadata_mcp': { paramsTuple?: []; params?: {} }
     'spa.fallback': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   GET: {
     'health.ready': { paramsTuple?: []; params?: {} }
     'health.live': { paramsTuple?: []; params?: {} }
+    'oauth_server.authorize': { paramsTuple?: []; params?: {} }
     'config.show': { paramsTuple?: []; params?: {} }
     'auth.invitations.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'auth.me': { paramsTuple?: []; params?: {} }
     'me.notifications.show': { paramsTuple?: []; params?: {} }
+    'oauth.requests.show': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
+    'oauth.connections.index': { paramsTuple?: []; params?: {} }
     'household.show': { paramsTuple?: []; params?: {} }
     'household.members': { paramsTuple?: []; params?: {} }
     'household.export': { paramsTuple?: []; params?: {} }
@@ -163,15 +181,22 @@ export type ScannedRoutes = {
     'recurring.merchants': { paramsTuple?: []; params?: {} }
     'receipts.matches': { paramsTuple?: []; params?: {} }
     'push.subscriptions.index': { paramsTuple?: []; params?: {} }
+    'mcp.get': { paramsTuple?: []; params?: {} }
+    'oauth_server.metadata': { paramsTuple?: []; params?: {} }
+    'oauth_server.resource_metadata': { paramsTuple?: []; params?: {} }
+    'oauth_server.resource_metadata_mcp': { paramsTuple?: []; params?: {} }
     'spa.fallback': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   HEAD: {
     'health.ready': { paramsTuple?: []; params?: {} }
     'health.live': { paramsTuple?: []; params?: {} }
+    'oauth_server.authorize': { paramsTuple?: []; params?: {} }
     'config.show': { paramsTuple?: []; params?: {} }
     'auth.invitations.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'auth.me': { paramsTuple?: []; params?: {} }
     'me.notifications.show': { paramsTuple?: []; params?: {} }
+    'oauth.requests.show': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
+    'oauth.connections.index': { paramsTuple?: []; params?: {} }
     'household.show': { paramsTuple?: []; params?: {} }
     'household.members': { paramsTuple?: []; params?: {} }
     'household.export': { paramsTuple?: []; params?: {} }
@@ -206,9 +231,16 @@ export type ScannedRoutes = {
     'recurring.merchants': { paramsTuple?: []; params?: {} }
     'receipts.matches': { paramsTuple?: []; params?: {} }
     'push.subscriptions.index': { paramsTuple?: []; params?: {} }
+    'mcp.get': { paramsTuple?: []; params?: {} }
+    'oauth_server.metadata': { paramsTuple?: []; params?: {} }
+    'oauth_server.resource_metadata': { paramsTuple?: []; params?: {} }
+    'oauth_server.resource_metadata_mcp': { paramsTuple?: []; params?: {} }
     'spa.fallback': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
   }
   POST: {
+    'oauth_server.token': { paramsTuple?: []; params?: {} }
+    'oauth_server.register': { paramsTuple?: []; params?: {} }
+    'oauth_server.revoke': { paramsTuple?: []; params?: {} }
     'auth.signup': { paramsTuple?: []; params?: {} }
     'auth.login': { paramsTuple?: []; params?: {} }
     'auth.email.verify': { paramsTuple?: []; params?: {} }
@@ -219,6 +251,8 @@ export type ScannedRoutes = {
     'auth.logout_all': { paramsTuple?: []; params?: {} }
     'auth.email.resend': { paramsTuple?: []; params?: {} }
     'auth.email.verifyCode': { paramsTuple?: []; params?: {} }
+    'oauth.requests.deny': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
+    'oauth.requests.approve': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
     'households.store': { paramsTuple?: []; params?: {} }
     'household.restore': { paramsTuple?: []; params?: {} }
     'household.leave': { paramsTuple?: []; params?: {} }
@@ -251,6 +285,7 @@ export type ScannedRoutes = {
     'uploads.presign': { paramsTuple?: []; params?: {} }
     'receipts.scan': { paramsTuple?: []; params?: {} }
     'push.subscriptions.store': { paramsTuple?: []; params?: {} }
+    'mcp.post': { paramsTuple?: []; params?: {} }
   }
   PATCH: {
     'me.update': { paramsTuple?: []; params?: {} }
@@ -269,6 +304,7 @@ export type ScannedRoutes = {
     'recurring.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   DELETE: {
+    'oauth.connections.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'household.invitations.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'household.linkedHolders.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'accounts.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -284,6 +320,7 @@ export type ScannedRoutes = {
     'recurring.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'push.subscriptions.destroy': { paramsTuple?: []; params?: {} }
     'push.subscriptions.remove': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'mcp.delete': { paramsTuple?: []; params?: {} }
   }
   PUT: {
     'accounts.reorder': { paramsTuple?: []; params?: {} }

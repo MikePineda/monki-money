@@ -7,6 +7,8 @@ import { hasStatus, toApiError } from '../../../core/api/http-errors'
 import { serverFieldErrors } from '../../../core/api/server-errors'
 import { OnboardingStatus } from '../../../core/auth/onboarding-status'
 import { SessionStore } from '../../../core/auth/session.store'
+import { resumeConnectOr } from '../../../core/oauth/pending-connect'
+import { WINDOW } from '../../../core/platform/window.token'
 import { HouseholdApi } from '../../../core/household/household.api'
 import { formMessages } from '../../../core/i18n/form-messages'
 import { LangStore } from '../../../core/i18n/lang.store'
@@ -151,6 +153,7 @@ export default class CreateHouseholdPage {
   private readonly households = inject(HouseholdApi)
   private readonly onboarding = inject(OnboardingStatus)
   private readonly router = inject(Router)
+  private readonly window = inject(WINDOW)
   protected readonly lang = inject(LangStore)
 
   private readonly messages = formMessages()
@@ -196,9 +199,10 @@ export default class CreateHouseholdPage {
         currencyCode: CURRENCY,
       })
       await this.session.load()
-      // Name and region are set: the wizard picks up at the accounts.
+      // Name and region are set: the wizard picks up at the accounts. A
+      // connector request that sent the person here comes first.
       this.onboarding.saveStep(household.id, ACCOUNTS_STEP)
-      await this.router.navigateByUrl('/onboarding')
+      await this.router.navigateByUrl(resumeConnectOr(this.window, '/onboarding'))
     } catch (error) {
       const failure = toApiError(error)
       if (failure.kind === 'validation') {

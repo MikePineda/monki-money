@@ -1,0 +1,22 @@
+meta {
+  name: Revoke a connection that is not mine
+  type: http
+  seq: 12
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/oauth/connections/999999999
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq E_OAUTH_CONNECTION_NOT_FOUND
+}
+
+docs {
+  `oauth.connections.destroy`: 204 for one of the person's own active
+  grants (its tokens stop working at once); anyone else's (partner
+  included), a revoked or a missing id answers 404.
+}

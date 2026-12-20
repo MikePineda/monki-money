@@ -36,9 +36,18 @@ const shieldConfig = defineConfig({
 
     /**
      * Route patterns to exclude from CSRF checks. The E2E reset route only
-     * exists in test/E2E mode (start/routes/e2e.ts).
+     * exists in test/E2E mode (start/routes/e2e.ts). The MCP endpoint and
+     * the OAuth endpoints machines POST to are session-less: CSRF does not
+     * even run there (app/middleware/shield_middleware.ts); they are listed
+     * too so that stays true if that wrapper ever goes. Nothing else.
      */
-    exceptRoutes: ['/api/test/reset'],
+    exceptRoutes: [
+      '/api/test/reset',
+      '/mcp',
+      '/api/oauth/token',
+      '/api/oauth/register',
+      '/api/oauth/revoke',
+    ],
 
     /**
      * Expose an encrypted XSRF-TOKEN cookie for frontend HTTP clients.

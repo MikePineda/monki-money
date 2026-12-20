@@ -6,6 +6,15 @@ export interface ApiDefinition {
     ready: typeof routes['health.ready']
     live: typeof routes['health.live']
   }
+  oauthServer: {
+    authorize: typeof routes['oauth_server.authorize']
+    token: typeof routes['oauth_server.token']
+    register: typeof routes['oauth_server.register']
+    revoke: typeof routes['oauth_server.revoke']
+    metadata: typeof routes['oauth_server.metadata']
+    resourceMetadata: typeof routes['oauth_server.resource_metadata']
+    resourceMetadataMcp: typeof routes['oauth_server.resource_metadata_mcp']
+  }
   config: {
     show: typeof routes['config.show']
   }
@@ -34,6 +43,17 @@ export interface ApiDefinition {
     notifications: {
       show: typeof routes['me.notifications.show']
       update: typeof routes['me.notifications.update']
+    }
+  }
+  oauth: {
+    requests: {
+      show: typeof routes['oauth.requests.show']
+      deny: typeof routes['oauth.requests.deny']
+      approve: typeof routes['oauth.requests.approve']
+    }
+    connections: {
+      index: typeof routes['oauth.connections.index']
+      destroy: typeof routes['oauth.connections.destroy']
     }
   }
   households: {
@@ -185,5 +205,10 @@ export interface ApiDefinition {
       destroy: typeof routes['push.subscriptions.destroy']
       remove: typeof routes['push.subscriptions.remove']
     }
+  }
+  mcp: {
+    post: typeof routes['mcp.post']
+    get: typeof routes['mcp.get']
+    delete: typeof routes['mcp.delete']
   }
 }

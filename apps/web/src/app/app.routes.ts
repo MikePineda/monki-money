@@ -13,6 +13,7 @@ import {
   verifiedGuard,
 } from './core/auth/guards'
 import { KIT_ROUTES } from './kit/kit.routes'
+import { connectGuard } from './core/oauth/connect.guard'
 
 /** Signed in, email confirmed, in an active household that finished onboarding. */
 const inTheApp = [authGuard, verifiedGuard, householdGuard, onboardedGuard]
@@ -26,8 +27,8 @@ const inTheApp = [authGuard, verifiedGuard, householdGuard, onboardedGuard]
  *   screen.
  * - The auth layout frames everything outside the app proper: login,
  *   sign-up, verification, password reset, invitations, "create your
- *   household" (signed in without one), "scheduled for deletion", and the
- *   legal texts.
+ *   household" (signed in without one), "scheduled for deletion", the
+ *   connector consent screen (`/connect`) and the legal texts.
  * `/__kit` is the ui-kit gallery, development builds only.
  */
 export const routes: Routes = [
@@ -157,6 +158,14 @@ export const routes: Routes = [
         path: 'household-deleted',
         canActivate: [authGuard, verifiedGuard, pendingDeletionGuard],
         loadComponent: () => import('./features/auth/feature/household-deleted.page'),
+      },
+      {
+        // The MCP connector's consent screen (the OAuth authorize endpoint sends
+        // the browser here). Needs a session, not a finished household: the
+        // page itself offers the way forward and comes back.
+        path: 'connect',
+        canActivate: [connectGuard],
+        loadComponent: () => import('./features/connect/connect.page'),
       },
       {
         path: 'legal/terms',
