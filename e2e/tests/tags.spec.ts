@@ -100,3 +100,47 @@ test.describe('journey: tag several transactions at once and rename the tag', ()
     await expect(tags.row(TRIP)).toBeVisible()
   })
 })
+
+test.describe('journey: narrow the tags to a custom range of dates', () => {
+  test('a custom range lands in the URL and on the chip, and a preset clears it', async ({
+    page,
+    context,
+  }) => {
+    await signUpOwner(context)
+    const created = await context.request.post('/api/v1/transactions/quick', {
+      headers: { 'X-XSRF-TOKEN': await xsrfToken(context) },
+      data: { amountCents: 4250, payee: 'Warung Pantai' },
+    })
+    expect(created.status(), await created.text()).toBe(201)
+    const transactions = new TransactionsPage(page)
+    await transactions.goto()
+    await transactions.open('Warung Pantai')
+    await transactions.addTag(TRIP)
+    await transactions.save()
+    await expect(transactions.toast).toContainText('Changes saved.')
+
+    // The expense is today's: March of last year has nothing, and the chip names the year.
+    const year = new Date().getFullYear()
+    const tags = new TagsPage(page)
+    await tags.openFromMore()
+    await tags.chooseRange(`${year - 1}-03-01`, `${year - 1}-03-31`)
+    await expect(page).toHaveURL(
+      new RegExp(`/tags\\?period=custom&from=${year - 1}-03-01&to=${year - 1}-03-31$`)
+    )
+    await expect(tags.period).toHaveText(`1–31 Mar ${year - 1}`)
+    await expect(page.getByTestId('tags.emptyPeriod')).toBeVisible()
+
+    // A range around today lists the tag, and its screen keeps the range.
+    await tags.chooseRange(`${year - 1}-01-01`, `${year + 1}-12-31`)
+    await expect(tags.period).toHaveText(`1 Jan ${year - 1}–31 Dec ${year + 1}`)
+    await expect(tags.row(TRIP)).toContainText('Spent $42.50')
+    await tags.open(TRIP)
+    await expect(page).toHaveURL(/\/tags\/Bali%202027\?period=custom&from=.+&to=.+$/)
+    await expect(tags.period).toHaveText(`1 Jan ${year - 1}–31 Dec ${year + 1}`)
+
+    // A preset drops the dates from the URL.
+    await tags.choosePeriod('This year')
+    await expect(page).toHaveURL(/\/tags\/Bali%202027\?period=thisYear$/)
+    await expect(tags.spent).toHaveText('$42.50')
+  })
+})

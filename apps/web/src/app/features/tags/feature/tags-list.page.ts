@@ -13,7 +13,13 @@ import { ButtonComponent } from '../../../shared/ui/button/button.component'
 import { EmptyStateComponent } from '../../../shared/ui/empty-state/empty-state.component'
 import { IconButtonComponent } from '../../../shared/ui/icon-button/icon-button.component'
 import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.component'
-import { tagPeriodOf, type TagPeriod } from '../tag-period'
+import {
+  ALL_TIME,
+  tagPeriodOf,
+  periodParamsOf,
+  tagPeriodParams,
+  type TagPeriodChoice,
+} from '../tag-period'
 import { TagsListStore } from '../tags-list.store'
 import { provideTagsScope } from '../tags.scope'
 import { TagPeriodComponent } from '../ui/tag-period.component'
@@ -37,7 +43,8 @@ interface TagRow {
 
 /**
  * Tags `/tags` (reached from More): every tag the household uses in the
- * period on screen (`?period=`, every date by default), most recently used
+ * period on screen (`?period=`, every date by default; `custom` with
+ * `&from=&to=`), most recently used
  * first, each with how many transactions carry it, the months
  * it spans and its totals (spent, income, set aside). A row opens the tag.
  * Without tags yet, the empty state says how to add one.
@@ -103,14 +110,14 @@ interface TagRow {
         </app-empty-state>
       }
       @default {
-        @if (rows().length === 0 && tags.period() !== 'all') {
+        @if (rows().length === 0 && tags.period().period !== 'all') {
           <app-empty-state
             data-testid="tags.emptyPeriod"
             icon="calendar"
             [title]="'tags.empty.periodTitle' | transloco"
             [body]="'tags.empty.periodBody' | transloco"
           >
-            <button appButton type="button" variant="secondary" (click)="choosePeriod('all')">
+            <button appButton type="button" variant="secondary" (click)="choosePeriod(allTime)">
               {{ 'tags.empty.periodAction' | transloco }}
             </button>
           </app-empty-state>
@@ -172,10 +179,12 @@ export default class TagsListPage {
   private readonly router = inject(Router)
   private readonly route = inject(ActivatedRoute)
 
-  /** `?period=` (every date when absent), so the detail and back keep it. */
+  protected readonly allTime = ALL_TIME
+
+  /** `?period=` (and `from`/`to` of a custom range), so the detail and back keep it. */
   private readonly periodInUrl = toSignal(
-    this.route.queryParamMap.pipe(map((params) => tagPeriodOf(params.get('period')))),
-    { initialValue: tagPeriodOf(this.route.snapshot.queryParamMap.get('period')) }
+    this.route.queryParamMap.pipe(map((params) => tagPeriodOf(periodParamsOf(params)))),
+    { initialValue: tagPeriodOf(periodParamsOf(this.route.snapshot.queryParamMap)) }
   )
 
   private readonly totalLabels = translateSignal(TOTAL_KEYS)
@@ -211,10 +220,11 @@ export default class TagsListPage {
     })
   }
 
-  protected choosePeriod(period: TagPeriod): void {
+  /** A preset drops `from`/`to` from the URL; all time drops `period` too. */
+  protected choosePeriod(period: TagPeriodChoice): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { period: period === 'all' ? null : period },
+      queryParams: { ...tagPeriodParams(period) },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     })

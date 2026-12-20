@@ -67,4 +67,26 @@ describe('formatDateRange', () => {
   it('test_a_single_day_is_one_date', () => {
     expect(formatDateRange('2026-10-05', '2026-10-05', 'en-AU')).toBe('5 Oct')
   })
+
+  it('test_given_today_a_range_in_this_year_has_no_year', () => {
+    const today = '2026-12-20'
+    expect(formatDateRange('2026-10-01', '2026-10-27', 'en-AU', { today })).toBe('1–27 Oct')
+    expect(formatDateRange('2026-08-22', '2026-10-05', 'es-MX', { today })).toBe('22 ago–5 oct')
+    expect(formatDateRange('2026-10-05', '2026-10-05', 'en-AU', { today })).toBe('5 Oct')
+  })
+
+  it('test_given_today_a_range_in_another_year_ends_with_its_year', () => {
+    const today = '2026-12-20'
+    expect(formatDateRange('2025-10-01', '2025-10-27', 'en-AU', { today })).toBe('1–27 Oct 2025')
+    expect(formatDateRange('2025-08-22', '2025-10-05', 'es-MX', { today })).toBe(
+      '22 ago–5 oct 2025'
+    )
+    expect(formatDateRange('2027-01-05', '2027-01-05', 'en-AU', { today })).toBe('5 Jan 2027')
+  })
+
+  it('test_given_today_a_range_across_years_still_names_both', () => {
+    expect(formatDateRange('2025-12-22', '2026-01-05', 'en-AU', { today: '2026-12-20' })).toBe(
+      '22 Dec 2025–5 Jan 2026'
+    )
+  })
 })
