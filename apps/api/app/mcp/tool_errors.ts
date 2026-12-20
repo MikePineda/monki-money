@@ -1,0 +1,56 @@
+import { ValidationError } from '@vinejs/vine'
+import { FieldError } from '#exceptions/field_error'
+
+export type ToolErrorCode = 'not_found' | 'invalid_input' | 'internal'
+
+/** The one answer for an id that is missing or belongs to another household. */
+export const NOT_FOUND_MESSAGE = 'Not found: nothing with that id or name in this household.'
+
+const INTERNAL_MESSAGE = 'monkimoney could not answer this right now. Try again later.'
+
+/**
+ * A failure the model may read: a short code and a plain message, never an
+ * internal detail (SQL, stack, class names). The real error is logged.
+ */
+export class ToolError extends Error {
+  constructor(
+    public code: ToolErrorCode,
+    message: string
+  ) {
+    super(message)
+  }
+
+  static notFound() {
+    return new ToolError('not_found', NOT_FOUND_MESSAGE)
+  }
+}
+
+/**
+ * Maps whatever a service threw to what the model reads: a row of another
+ * household and a missing row answer the same `not_found` (the API's 404
+ * rule), a member id outside the household too; a rule of the API's
+ * validators answers its own message; anything else is `internal`.
+ */
+export function toToolError(error: unknown): ToolError {
+  if (error instanceof ToolError) return error
+  if (error instanceof FieldError) {
+    return error.rule === 'database.exists'
+      ? ToolError.notFound()
+      : new ToolError('invalid_input', `Invalid input: ${error.field} (${error.rule}).`)
+  }
+  if (error instanceof ValidationError) {
+    const messages = (error.messages as Array<{ message: string }>).map((item) => item.message)
+    return new ToolError('invalid_input', `Invalid input: ${messages.join('; ')}.`)
+  }
+  if (isRowNotFound(error)) return ToolError.notFound()
+  return new ToolError('internal', INTERNAL_MESSAGE)
+}
+
+function isRowNotFound(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    (error as { code: unknown }).code === 'E_ROW_NOT_FOUND'
+  )
+}
