@@ -192,7 +192,7 @@ test.group('Goal reached push', (group) => {
     assert.isNotNull(await GoalContribution.find(reaching.id))
   })
 
-  test('test_a_member_who_turned_the_summary_push_off_or_has_no_device_gets_nothing', async ({
+  test('test_a_member_who_turned_the_goal_push_off_or_has_no_device_gets_nothing', async ({
     assert,
     cleanup,
   }) => {
@@ -201,8 +201,7 @@ test.group('Goal reached push', (group) => {
     const [owner, partner, third] = fixture.users
     const ownerPhone = await subscribeDevice(owner, fixture.household)
     const partnerPhone = await subscribeDevice(partner, fixture.household)
-    // The app's news (summary ready, goal reached) share one switch.
-    await preferNotifications(partner, { summaryReady: false })
+    await preferNotifications(partner, { goalReached: false })
     const goal = await sofa(fixture.household.id, { startingCents: 300_000 })
 
     await tickAt(await app.container.make(GoalReachedJob), NOW)
@@ -218,6 +217,21 @@ test.group('Goal reached push', (group) => {
     )
     await goal.refresh()
     assert.isNotNull(goal.reachedNotifiedAt)
+  })
+
+  test('test_the_summary_switch_no_longer_silences_the_goal_push', async ({ assert, cleanup }) => {
+    const push = fakePush(cleanup)
+    const fixture = await createHousehold({ users: 2 })
+    const [owner, partner] = fixture.users
+    const ownerPhone = await subscribeDevice(owner, fixture.household)
+    const partnerPhone = await subscribeDevice(partner, fixture.household)
+    await preferNotifications(partner, { summaryReady: false, goalReached: true })
+    await sofa(fixture.household.id, { startingCents: 300_000 })
+
+    await tickAt(await app.container.make(GoalReachedJob), NOW)
+
+    assert.lengthOf(push.to(ownerPhone.endpoint), 1)
+    assert.lengthOf(push.to(partnerPhone.endpoint), 1)
   })
 
   test('test_a_goal_marked_reached_or_archived_is_not_announced', async ({ assert, cleanup }) => {

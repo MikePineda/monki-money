@@ -19,11 +19,13 @@ script:post-response {
 assert {
   res.status: eq 200
   res.body.data.summaryReady: isBoolean
+  res.body.data.goalReached: isBoolean
   res.body.data.dailyReminder: isBoolean
   res.body.data.reminderTime: isString
 }
 
 docs {
   `me.notifications.show`: `NotificationSettings` (`summaryReady`,
-  `dailyReminder`, `reminderTime` 'HH:mm'), the defaults until saved.
+  `goalReached`, `dailyReminder`, `reminderTime` 'HH:mm', `reminderWeekdays`),
+  the defaults until saved.
 }

@@ -17,6 +17,7 @@ test.group('Notification preferences', () => {
     response.assertBody({
       data: {
         summaryReady: true,
+        goalReached: true,
         dailyReminder: false,
         reminderTime: '20:00',
         reminderWeekdays: EVERY_DAY,
@@ -39,6 +40,7 @@ test.group('Notification preferences', () => {
     first.assertBody({
       data: {
         summaryReady: true,
+        goalReached: true,
         dailyReminder: true,
         reminderTime: '21:30',
         reminderWeekdays: EVERY_DAY,
@@ -52,6 +54,7 @@ test.group('Notification preferences', () => {
     second.assertBody({
       data: {
         summaryReady: false,
+        goalReached: true,
         dailyReminder: true,
         reminderTime: '21:30',
         reminderWeekdays: EVERY_DAY,
@@ -72,6 +75,7 @@ test.group('Notification preferences', () => {
     response.assertBody({
       data: {
         summaryReady: true,
+        goalReached: true,
         dailyReminder: false,
         reminderTime: '20:00',
         reminderWeekdays: EVERY_DAY,
@@ -92,6 +96,7 @@ test.group('Notification preferences', () => {
       ['reminderTime', '19:30:00'],
       ['reminderTime', 1930],
       ['summaryReady', 'yes'],
+      ['goalReached', 'no'],
       ['dailyReminder', 1],
     ] as const) {
       const response = await client
@@ -174,6 +179,54 @@ test.group('Notification preferences', () => {
     })
   })
 
+  test('test_the_goal_reached_push_has_its_own_switch', async ({ client, assert }) => {
+    const { owner } = await createHousehold()
+
+    const response = await client
+      .patch('/api/v1/me/notifications')
+      .json({ goalReached: false })
+      .actingAs(owner)
+
+    response.assertStatus(200)
+    response.assertBodyContains({ data: { summaryReady: true, goalReached: false } })
+    const row = await UserNotificationSetting.findByOrFail('user_id', owner.id)
+    assert.isFalse(row.goalReached)
+    assert.isTrue(row.summaryReady)
+  })
+
+  test('test_a_patch_without_goal_reached_keeps_the_stored_choice', async ({ client }) => {
+    const { owner } = await createHousehold()
+    await client
+      .patch('/api/v1/me/notifications')
+      .json({ goalReached: false })
+      .actingAs(owner)
+
+    // An installed app that predates the switch sends only the fields it knows.
+    const response = await client
+      .patch('/api/v1/me/notifications')
+      .json({ summaryReady: false, dailyReminder: true })
+      .actingAs(owner)
+
+    response.assertStatus(200)
+    response.assertBodyContains({
+      data: { summaryReady: false, goalReached: false, dailyReminder: true },
+    })
+  })
+
+  test('test_a_non_boolean_goal_reached_is_named_in_the_message', async ({ client }) => {
+    const { owner } = await createHousehold()
+
+    const response = await client
+      .patch('/api/v1/me/notifications')
+      .json({ goalReached: 'off' })
+      .actingAs(owner)
+
+    response.assertStatus(422)
+    response.assertBodyContains({
+      errors: [{ field: 'goalReached', message: 'The goal reached notification must be true or false' }],
+    })
+  })
+
   test('test_preferences_belong_to_one_person_only', async ({ client }) => {
     const { owner, member } = await createHousehold({ users: 2 })
 
@@ -186,6 +239,7 @@ test.group('Notification preferences', () => {
     partners.assertBody({
       data: {
         summaryReady: true,
+        goalReached: true,
         dailyReminder: false,
         reminderTime: '20:00',
         reminderWeekdays: EVERY_DAY,

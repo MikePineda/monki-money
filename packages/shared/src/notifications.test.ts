@@ -10,9 +10,10 @@ import {
   sortedWeekdays,
 } from './notifications.ts'
 
-test('the summary is on and the daily reminder off at 20:00 every day by default', () => {
+test('the summary and goal pushes are on and the daily reminder off at 20:00 every day by default', () => {
   assert.deepEqual(DEFAULT_NOTIFICATION_SETTINGS, {
     summaryReady: true,
+    goalReached: true,
     dailyReminder: false,
     reminderTime: '20:00',
     reminderWeekdays: [1, 2, 3, 4, 5, 6, 7],
