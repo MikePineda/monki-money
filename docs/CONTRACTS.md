@@ -1057,7 +1057,7 @@ created or changed, in the same database transaction (`AssistantWriteLog.record`
 is gone), `client_name` (the connection's trusted name at write time, the
 consent screen's rule: the known name for a known callback, a local
 program's own name, otherwise the redirect host; never a remote client's
-self-chosen name), `tool`, `action` (`created` | `updated`), `created_at`.
+self-chosen name; cut to 200 characters), `tool`, `action` (`created` | `updated`), `created_at`.
 Never what was written. It cascades from the household and the
 transaction; deleting an account removes its grants, and the trace stays
 with the household's rows, unlinked. A table rather than a new

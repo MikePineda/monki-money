@@ -93,6 +93,30 @@ test.group('MCP: assistant writes trace', (group) => {
     assert.equal(trace.client_name, 'connector.example')
   })
 
+  test('test_record_cuts_a_connection_name_longer_than_200_characters', async ({ assert }) => {
+    const { fixture, base } = await household()
+    const row = await TransactionFactory.merge(base).create()
+    // A host near the DNS limit plus a port: the name an unknown client gets.
+    const host = `${['a', 'b', 'c', 'd'].map((letter) => letter.repeat(60)).join('.')}.example`
+    const grant = await createGrant(fixture, fixture.owner, {
+      scopes: ['read', 'write'],
+      redirectUri: `https://${host}:8443/callback`,
+    })
+
+    await db.transaction(async (trx) =>
+      AssistantWriteLog.record(trx, {
+        principal: await resolveGrantPrincipal(grant),
+        tool: 'add_transaction',
+        action: 'created',
+        transactionIds: [row.id],
+      })
+    )
+
+    const trace = await db.from('assistant_writes').where('transaction_id', row.id).firstOrFail()
+    assert.lengthOf(trace.client_name, 200)
+    assert.equal(trace.client_name, `${host}:8443`.slice(0, 200))
+  })
+
   test('test_record_rolls_back_with_the_callers_transaction', async ({ assert }) => {
     const { fixture, base } = await household()
     const row = await TransactionFactory.merge(base).create()
