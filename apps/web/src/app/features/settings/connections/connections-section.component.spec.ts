@@ -27,7 +27,7 @@ const CONNECTIONS: OauthConnection[] = [
   },
   {
     id: 8,
-    displayName: '127.0.0.1',
+    displayName: 'Inspector',
     trust: 'local',
     host: '127.0.0.1',
     scopes: ['read'],
@@ -149,6 +149,15 @@ describe('ConnectionsSectionComponent', () => {
     expect(claude).toContain('Connected 1 Dec 2026')
     expect(claude).toContain('used 2 hours ago')
     expect(find('connections.item.8')?.textContent).toContain('not used yet')
+  })
+
+  it('test_anything_but_claude_also_shows_its_host_beside_the_name_it_picked', async () => {
+    const { find } = await render()
+
+    expect(find('connections.item.7')?.querySelector('[data-testid="connections.host"]')).toBeNull()
+    expect(
+      find('connections.item.8')?.querySelector('[data-testid="connections.host"]')?.textContent
+    ).toBe('127.0.0.1')
   })
 
   it('test_an_empty_list_says_nothing_is_connected_yet', async () => {

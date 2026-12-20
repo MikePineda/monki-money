@@ -34,7 +34,8 @@ const SHEET_KEYS = {
  * Settings → Connections: the MCP connector, for people who want Claude
  * (or another assistant) to read their monkimoney. The server URL
  * (`<origin>/mcp`) with a copy button, three short steps for Claude, and
- * the person's own connections (name, since when, last used) with
+ * the person's own connections (name, host unless it is Claude, since
+ * when, last used) with
  * Disconnect behind a confirmation. Only the person's own: a connection is
  * a personal security setting, the partner never sees it. Hidden while the
  * API's kill switch is off (`mcpEnabled` in `GET /config`).
@@ -129,6 +130,9 @@ const SHEET_KEYS = {
                         row.connection.displayName
                       }}</span>
                       <span class="text-caption text-ink-3">
+                        @if (row.host; as host) {
+                          <span data-testid="connections.host">{{ host }}</span> ·
+                        }
                         {{ 'connections.since' | transloco: { date: row.since } }} ·
                         @if (row.lastUsed; as when) {
                           {{ 'connections.lastUsed' | transloco: { when } }}
@@ -183,6 +187,11 @@ export class ConnectionsSectionComponent implements OnInit {
     const now = new Date()
     return this.connections().map((connection) => ({
       connection,
+      // A name anyone could pick: anything but Claude also shows its host.
+      host:
+        connection.trust !== 'known' && connection.host !== connection.displayName
+          ? connection.host
+          : null,
       since: formatDay(connection.createdAt, locale, timeZone),
       lastUsed: connection.lastUsedAt ? relativeTime(connection.lastUsedAt, now, locale) : null,
     }))
