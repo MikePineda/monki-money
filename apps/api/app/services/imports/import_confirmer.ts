@@ -790,7 +790,10 @@ export default class ImportConfirmer {
    *
    * So the ledger never holds more transfers than the bank's rows support.
    * A partner that is anything else (an expense, an income, a transfer with
-   * a third account) refuses the transfer, when it is tied to its row.
+   * a third account) refuses the transfer, when it is tied to its row. Only
+   * the dates tie rows with no equal reference: a transfer with a third
+   * account then says where that money came from, so it is another movement
+   * and leaves nothing for `row`.
    */
   protected async followMatches(
     partner: ImportRow,
@@ -805,7 +808,8 @@ export default class ImportConfirmer {
     while (theirs !== undefined && !seen.has(theirs.id)) {
       seen.add(theirs.id)
       const here = await this.legHereOf(theirs, row, trx)
-      if (here === null) {
+      if (here === 'third_account' && !sameBankReference(theirs, own)) return null
+      if (here === null || here === 'third_account') {
         if (!isTied(theirs, own)) return null
         throw transferClaimed(row, other, await this.unlessHidden(theirs, viewer, trx))
       }
@@ -853,16 +857,21 @@ export default class ImportConfirmer {
 
   /**
    * The leg in `row`'s account of the transfer `theirs` stands for: the one
-   * it was confirmed as, or the one its open match points at. Null when it
-   * stands for anything else.
+   * it was confirmed as, or the one its open match points at.
+   * `third_account` when that transfer (or the one a person chose for it) is
+   * with another account. Null when it stands for anything else.
    */
   protected async legHereOf(
     theirs: ImportRow,
     row: ImportRow,
     trx: TransactionClientContract
-  ): Promise<Transaction | null> {
-    const matched =
-      theirs.resolution === 'auto_matched' ? effectiveRow(theirs).matchTransactionId : null
+  ): Promise<Transaction | 'third_account' | null> {
+    const effective = effectiveRow(theirs)
+    if (theirs.transactionId === null && theirs.resolution === 'transfer_leg') {
+      const chosen = effective.transferAccountId
+      return chosen !== null && chosen !== row.accountId ? 'third_account' : null
+    }
+    const matched = theirs.resolution === 'auto_matched' ? effective.matchTransactionId : null
     const standsFor = theirs.transactionId ?? matched
     if (standsFor === null) return null
     const filed = await Transaction.query({ client: trx })
@@ -870,13 +879,14 @@ export default class ImportConfirmer {
       .where('id', standsFor)
       .first()
     if (!filed || filed.transferId === null) return null
-    return Transaction.query({ client: trx })
+    const here = await Transaction.query({ client: trx })
       .where('household_id', row.householdId)
       .where('transfer_id', filed.transferId)
       .where('account_id', row.accountId)
       .where('amount_cents', row.amountCents)
       .forUpdate()
       .first()
+    return here ?? 'third_account'
   }
 
   /** The other bank row of `row`'s account that `leg` belongs to: confirmed, or matched in this batch. */

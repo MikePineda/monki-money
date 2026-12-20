@@ -72,7 +72,7 @@ async function stageBoth(client: ApiClient, home: Home, transfers: readonly Real
         date: april(side === 'everyday' ? transfer.debit : transfer.credit),
         amountCents: side === 'everyday' ? -CENTS : CENTS,
         type: side === 'everyday' ? 'TRANSFER DEBIT' : 'TRANSFER CREDIT',
-        details: `ONLINE ${transfer.reference} ${transfer.memo}`,
+        details: `${transfer.reference ? `ONLINE ${transfer.reference} ` : ''}${transfer.memo}`,
         category: 'Internal transfers',
       }))
     ).exportLines('2026-04-01', '2026-04-30')
@@ -259,6 +259,60 @@ test.group('Imports: equal transfers crossed between two accounts of one upload'
       assert.equal(row.resolution, 'auto_matched')
       assert.deepEqual(await ledger(home), rightLedger(1))
     })
+
+  test('test_a_debit_turned_down_for_a_typed_transfer_its_credit_matched_is_linked_to_it', async ({
+    client,
+    assert,
+  }) => {
+    // No references. The person says the debit is another transfer than the
+    // typed one, whose savings side the credit already took. Nothing proves
+    // which debit the typed one is: the ledger keeps one transfer per pair
+    // of bank rows, and the next export brings the other pair.
+    const unreferenced = (debit: number, credit: number): RealTransfer => ({
+      ...A,
+      reference: '',
+      debit,
+      credit,
+    })
+    const home = await nabHousehold({ savingsNumber: SAVINGS_NUMBER })
+    const legs = await typeTransfer(client, home, 10)
+    const batches = await stageBoth(client, home, [unreferenced(10, 11)])
+    const debit = await ImportRow.query().where('import_batch_id', batches.everyday).firstOrFail()
+    const credit = await ImportRow.query().where('import_batch_id', batches.savings).firstOrFail()
+    assert.equal(debit.matchTransactionId, legs.everyday, 'the typed transfer is proposed')
+    assert.equal(credit.matchTransactionId, legs.savings)
+
+    const one = await confirm(client, home, batches.everyday, [
+      { rowId: debit.id, resolution: 'transfer_leg', transferAccountId: home.savings.id },
+    ])
+    one.assertStatus(200)
+    const two = await confirm(client, home, batches.savings)
+    two.assertStatus(200)
+
+    await debit.refresh()
+    assert.equal(debit.transactionId, legs.everyday)
+    assert.deepEqual(await ledger(home), rightLedger(1))
+
+    const next = await stageBoth(client, home, [unreferenced(10, 11), unreferenced(12, 13)])
+    for (const side of SIDES) {
+      const rows = await ImportRow.query()
+        .where('import_batch_id', next[side])
+        .where('resolution', 'needs_confirmation')
+      const done = await confirm(
+        client,
+        home,
+        next[side],
+        rows.map((row) => ({
+          rowId: row.id,
+          resolution: 'transfer_leg',
+          transferAccountId: home[otherSide(side)].id,
+        }))
+      )
+      done.assertStatus(200)
+      assert.isTrue(done.body().data.reconciliation.balanced, side)
+    }
+    assert.deepEqual(await ledger(home), rightLedger(2))
+  })
 
   /** A's debit and B's credit are matched to the typed transfer: B's debit and A's credit are left. */
   async function crossed(client: ApiClient) {

@@ -459,10 +459,18 @@ checks again, since a person may change or confirm either row:
     holder's own partner (A's credit), which becomes the leg when it is free.
     A holder with no partner in the upload leaves nothing, so this row files
     with a leg of its own.
+  - no reference, and the person turned that typed transfer down for this
+    row: it is linked to it all the same, because the other side's bank row
+    already matched it; the ledger agrees with the bank's rows and the next
+    export brings the other pair.
+- **The other bank row is a transfer with a third account and no equal
+  reference ties the two** (typed before or picked by a person): that money
+  came from elsewhere, so this row files with a leg of its own, which its own
+  credit claims in a later export.
 - **The other bank row, or the one a crossing leaves, points back (or the
   reference proves the pair) and is something else**: a person decided it as
-  an expense, an income or a transfer with a third account, or it reached the
-  ledger that way. The transfer would count the movement twice: 422
+  an expense, an income or, with the same reference, a transfer with a third
+  account, or it reached the ledger that way. The transfer would count the movement twice: 422
   `E_IMPORT_TRANSFER_CLAIMED`, whichever batch is confirmed first.
 - **The other bank row was ignored and confirmed**: it counts nowhere, so
   the transfer files with both legs.
@@ -476,7 +484,11 @@ other side is a ledger row private to the uploader and someone else
 confirms. It is never a dead end: the refused row can be filed as new,
 ignored or sent to another account; a decided, unconfirmed other row can be
 changed or reset; and cancelling the refused batch and uploading it again
-pairs its row with an expense or income already in the ledger.
+pairs its row with an expense or income already in the ledger. When the two
+rows are different movements (the other one is an income and this row's own
+credit is not in the export yet), the person ignores the refused row and
+types that transfer in the app: the later export links its credit to the
+typed leg, and the ignored row never comes back. The message says so.
 
 Every other such row is `needs_confirmation` with `transfer_rule_unproven`,
 whatever detected it: a learned rule, a bank default rule (`Linked Acc

@@ -28,6 +28,7 @@ const CENTS = 25_000
 
 type Home = Awaited<ReturnType<typeof nabHousehold>>
 type Side = 'everyday' | 'savings'
+const SIDES = ['everyday', 'savings'] as const
 const otherSide = (side: Side): Side => (side === 'everyday' ? 'savings' : 'everyday')
 
 /** One internal transfer line: a debit of the everyday account or a credit of savings. */
@@ -273,6 +274,176 @@ test.group('Imports: both sides of a transfer in one upload', (group) => {
       assert.include(after, expected)
       const toThird = Number(cell.filedAs !== 'new') + Number(cell.wayOut === 'another_account')
       assert.equal(after.transfers, toThird)
+    })
+
+  /** A transfer typed by hand in the app. */
+  async function typeTransfer(
+    client: ApiClient,
+    home: Home,
+    from: number,
+    to: number,
+    day: string
+  ) {
+    const typed = await client
+      .post('/api/v1/transfers')
+      .json({
+        fromAccountId: from,
+        toAccountId: to,
+        date: `2026-10-${day}`,
+        amountCents: CENTS,
+      })
+      .actingAs(home.owner)
+    typed.assertStatus(201)
+  }
+
+  /** Stages a later savings export and confirms it, taking the leg it proposes when it asks. */
+  async function nextSavingsExport(client: ApiClient, home: Home, lines: string[]) {
+    const { savings } = await stage(client, home, lines)
+    const rows = await ImportRow.query()
+      .where('import_batch_id', savings)
+      .where('resolution', 'needs_confirmation')
+    const done = await confirm(
+      client,
+      home.owner,
+      savings,
+      rows.map((row) => ({
+        rowId: row.id,
+        resolution: 'auto_matched',
+        matchTransactionId: row.matchTransactionId,
+      }))
+    )
+    done.assertStatus(200)
+  }
+
+  /**
+   * The savings credit really came from a third account (the wallet), and
+   * the debit's own credit is not in the export yet. Without a reference
+   * only the dates tie the two rows: the person said what each one is.
+   */
+  const THIRD = SIDES.flatMap((first) =>
+    (['typed', 'chosen'] as const).flatMap((filed) =>
+      (['', 'ONLINE C1000000011 '] as const).map((reference) => ({
+        label: `${first} first, ${filed}, ${reference ? 'same reference' : 'no reference'}`,
+        first,
+        filed,
+        reference,
+      }))
+    )
+  )
+
+  test('test_a_credit_from_a_third_account_blocks_the_debit_only_with_the_same_reference ({label})')
+    .with(THIRD)
+    .run(async ({ client, assert }, { first, filed, reference }) => {
+      const home = await nabHousehold({ savingsNumber: SAVINGS_NUMBER })
+      if (filed === 'typed') {
+        await typeTransfer(client, home, home.hnry.id, home.savings.id, '02')
+      }
+      const creditLine = leg('savings', '02', `${reference}Top up`)
+      const batches = await stage(client, home, [
+        leg('everyday', '01', `${reference}Monthly saving`),
+        creditLine,
+      ])
+      const debit = await rowOf(home, 'everyday', `${reference}Monthly saving`)
+      const credit = await rowOf(home, 'savings', `${reference}Top up`)
+      assert.isTrue(
+        debit.transferLegHash === credit.externalHash ||
+          credit.transferLegHash === debit.externalHash,
+        'staging ties the two rows'
+      )
+      if (filed === 'typed') {
+        assert.equal(credit.resolution, 'auto_matched', "the wallet's typed transfer")
+      } else {
+        await decide(client, home, credit, {
+          resolution: 'transfer_leg',
+          transferAccountId: home.hnry.id,
+        })
+      }
+      await decide(client, home, debit, {
+        resolution: 'transfer_leg',
+        transferAccountId: home.savings.id,
+      })
+
+      if (reference) {
+        if (first === 'savings') {
+          const done = await confirm(client, home.owner, batches.savings)
+          done.assertStatus(200)
+        }
+        const refused = await confirm(client, home.owner, batches.everyday)
+        refused.assertStatus(422)
+        refused.assertBodyContains({ code: 'E_IMPORT_TRANSFER_CLAIMED', rowId: debit.id })
+        return
+      }
+      for (const side of [first, otherSide(first)]) {
+        const done = await confirm(client, home.owner, batches[side])
+        done.assertStatus(200)
+      }
+      const right = { everyday: -CENTS, savings: 2 * CENTS, transfers: 2 }
+      assert.deepEqual(await ledger(home), right)
+
+      await nextSavingsExport(client, home, [leg('savings', '03', 'Monthly saving'), creditLine])
+      assert.deepEqual(await ledger(home), right, "the debit's own credit is its leg's bank row")
+    })
+
+  /**
+   * As above, but the credit was filed as new (an income). The debit's
+   * transfer stays refused: if both rows are one movement it would count
+   * twice. If they are not, the person ignores the debit and types that
+   * transfer in the app; the next exports then find everything in place.
+   */
+  const IGNORED = SIDES.flatMap((first) =>
+    (['03', '08'] as const).map((day) => ({
+      label: `${first} first, its credit shows on the ${day}`,
+      first,
+      day,
+    }))
+  )
+
+  test('test_a_debit_refused_for_an_income_ends_right_ignored_and_typed_by_hand ({label})')
+    .with(IGNORED)
+    .run(async ({ client, assert }, { first, day }) => {
+      const home = await nabHousehold({ savingsNumber: SAVINGS_NUMBER })
+      const debitLine = leg('everyday', '01', 'Monthly saving')
+      const creditLine = leg('savings', '02', 'Top up')
+      const batches = await stage(client, home, [debitLine, creditLine])
+      const debit = await rowOf(home, 'everyday', 'Monthly saving')
+      const credit = await rowOf(home, 'savings', 'Top up')
+      await decide(client, home, credit, { resolution: 'new' })
+      if (first === 'savings') {
+        const income = await confirm(client, home.owner, batches.savings)
+        income.assertStatus(200)
+      }
+      const refused = await confirm(client, home.owner, batches.everyday, [
+        { rowId: debit.id, resolution: 'transfer_leg', transferAccountId: home.savings.id },
+      ])
+      refused.assertStatus(422)
+      refused.assertBodyContains({ code: 'E_IMPORT_TRANSFER_CLAIMED', rowId: debit.id })
+      assert.include(refused.body().message, 'ignore this one and add the transfer by hand')
+
+      const ignored = await confirm(client, home.owner, batches.everyday, [
+        { rowId: debit.id, resolution: 'ignored' },
+      ])
+      ignored.assertStatus(200)
+      await typeTransfer(client, home, home.everyday.id, home.savings.id, '01')
+      if (first === 'everyday') {
+        const income = await confirm(client, home.owner, batches.savings)
+        income.assertStatus(200)
+      }
+      const right = { everyday: -CENTS, savings: 2 * CENTS, transfers: 1 }
+      assert.deepEqual(await ledger(home), right)
+
+      await nextSavingsExport(client, home, [leg('savings', day, 'Monthly saving'), creditLine])
+      assert.deepEqual(await ledger(home), right, 'the late credit is the typed leg')
+      const late = await rowOf(home, 'savings', 'Monthly saving')
+      const typedLeg = await Transaction.query()
+        .where('account_id', home.savings.id)
+        .where('kind', 'transfer')
+        .firstOrFail()
+      assert.equal(late.transactionId, typedLeg.id)
+      const again = await stage(client, home, [debitLine])
+      const repeated = await rowOf(home, 'everyday', 'Monthly saving')
+      assert.equal(repeated.resolution, 'duplicate')
+      assert.isDefined(again.everyday)
+      assert.deepEqual(await ledger(home), right, 'the ignored debit never comes back')
     })
 
   test('test_a_refused_side_cancelled_and_uploaded_again_pairs_with_the_filed_row', async ({
