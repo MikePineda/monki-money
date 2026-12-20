@@ -54,6 +54,7 @@ import { StatTileComponent } from '../../shared/ui/stat-tile/stat-tile.component
 import { provideMonthScope } from './month.scope'
 import { CommittedCardComponent } from './ui/committed-card.component'
 import { InstallCardComponent } from './ui/install-card.component'
+import { InsightsStore } from './data-access/insights.store'
 import { InsightSummaryCardComponent } from './ui/insight-summary/insight-summary-card.component'
 import { MonthHeroComponent } from './ui/month-hero.component'
 
@@ -165,7 +166,7 @@ function markColor(person: Person): ChartColor {
     </header>
 
     <div class="flex flex-col gap-8 px-4 pt-6 pb-8">
-      <app-install-card />
+      <app-install-card [mascot]="installMascot()" />
       @if (store.status() === 'error') {
         <app-banner
           data-testid="month.error"
@@ -369,6 +370,7 @@ export default class MonthPage {
   private readonly locale = inject(APP_LOCALE)
   private readonly recurring = inject(RecurringApi)
   private readonly toasts = inject(ToastStore)
+  private readonly insightsStore = inject(InsightsStore)
 
   /** `/month/:ym`, bound by the router; missing or invalid means the current month. */
   readonly ym = input<string | undefined>(undefined)
@@ -417,6 +419,21 @@ export default class MonthPage {
     this.dimmed() ? 'reloading' : 'ready'
   )
   protected readonly isEmpty = computed(() => (this.report()?.transactionCount ?? 0) === 0)
+  /**
+   * One Eme per screen (DESIGN.md, Mascot: Eme): the install card shows its
+   * own only on a loaded month with activity whose summary is not being
+   * written. The empty month, "Writing your summary" and the failed load all
+   * own the screen's Eme (or may, on the error state), and while the month
+   * loads it is not yet known which one it will be.
+   */
+  protected readonly installMascot = computed(
+    () =>
+      this.store.status() !== 'error' &&
+      this.store.status() !== 'loading' &&
+      this.report() !== undefined &&
+      !this.isEmpty() &&
+      this.insightsStore.view().status !== 'generating'
+  )
   /** "Committed this month" is about the month being lived. */
   protected readonly isCurrent = computed(() => this.shownMonth() === this.current())
   /** A month already over: its card shows what the recurring payments took in it. */

@@ -11,6 +11,8 @@ describe('InstallCardComponent', () => {
     installed?: boolean
     ios?: boolean
     lang?: 'en' | 'es'
+    /** The page has no other Eme on screen, so the card may show one. */
+    mascot?: boolean
   }
 
   let install: {
@@ -32,6 +34,9 @@ describe('InstallCardComponent', () => {
       providers: [i18nTestingProviders(), { provide: InstallService, useValue: install }],
     })
     const fixture = TestBed.createComponent(InstallCardComponent)
+    if (device.mascot !== undefined) {
+      fixture.componentRef.setInput('mascot', device.mascot)
+    }
     await fixture.whenStable()
     const root = fixture.nativeElement as HTMLElement
     return { fixture, root, card: () => root.querySelector('[data-testid="month.install"]') }
@@ -63,6 +68,29 @@ describe('InstallCardComponent', () => {
       expect(text(card(), 'p')).toBe('In Safari, tap Share, then Add to Home Screen.')
     )
     expect(card()?.querySelector('[data-testid="month.install.action"]')).toBeNull()
+  })
+
+  it('test_with_the_page_allowing_it_eme_says_hello_at_48px', async () => {
+    const { card } = await render({ canPrompt: true, mascot: true })
+
+    await vi.waitFor(() => expect(card()).not.toBeNull())
+    const eme = card()?.querySelectorAll('app-mascot') ?? []
+    expect(eme).toHaveLength(1)
+    expect(eme[0].querySelector('svg')?.getAttribute('data-pose')).toBe('hello')
+    expect(eme[0].querySelector('svg')?.getAttribute('width')).toBe('48')
+    // Decorative: the heading says what the card is about.
+    expect(eme[0].getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('test_without_the_page_allowing_it_the_card_has_no_eme', async () => {
+    const withDefault = await render({ canPrompt: true })
+    await vi.waitFor(() => expect(withDefault.card()).not.toBeNull())
+    expect(withDefault.card()?.querySelector('app-mascot')).toBeNull()
+
+    TestBed.resetTestingModule()
+    const refused = await render({ ios: true, mascot: false })
+    await vi.waitFor(() => expect(refused.card()).not.toBeNull())
+    expect(refused.card()?.querySelector('app-mascot')).toBeNull()
   })
 
   it('test_never_shows_inside_the_installed_app', async () => {
