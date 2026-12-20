@@ -30,9 +30,10 @@ function containing(term: string) {
  */
 export default class TransactionListing {
   async paginate(household: Household, viewer: PrivacyViewer, filters: TransactionFilters) {
-    const query = this.matching(household, viewer, filters).preload('splits', (splits) =>
-      splits.orderBy('sort_order').orderBy('id')
-    )
+    // `assistantCreation` (`addedWith`): one query for the page, not one per row.
+    const query = this.matching(household, viewer, filters)
+      .preload('splits', (splits) => splits.orderBy('sort_order').orderBy('id'))
+      .preload('assistantCreation')
     this.sort(query, filters.sort ?? '-date')
     return query.paginate(filters.page ?? 1, filters.perPage ?? DEFAULT_PER_PAGE)
   }

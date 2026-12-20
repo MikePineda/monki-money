@@ -1,10 +1,14 @@
+import { DateTime } from 'luxon'
+import { randomUUID } from 'node:crypto'
 import type User from '#models/user'
+import OauthGrant from '#models/oauth_grant'
+import OauthClient from '#models/oauth_client'
 import AccountCard from '#models/account_card'
 import Transaction from '#models/transaction'
 import type { ApiClient } from '@japa/api-client'
 import { Client } from '@modelcontextprotocol/client'
 import { categoryBySlug } from '#tests/helpers/ledger'
-import { InMemoryTransport } from '@modelcontextprotocol/server'
+import { InMemoryTransport, type McpServer } from '@modelcontextprotocol/server'
 import type { McpPrincipal } from '#mcp/principal'
 import { createHousehold, type TestHousehold } from '#tests/helpers/household'
 import { TransactionFactory, TransferFactory } from '#database/factories/transaction_factory'
@@ -31,7 +35,11 @@ export function principalFor(fixture: TestHousehold, user: User): McpPrincipal {
  * as the stateless door builds one per request.
  */
 export async function connectMcp(principal: McpPrincipal, options: McpServerOptions = {}) {
-  const server = createMcpServer(principal, options)
+  return connectServer(createMcpServer(principal, options))
+}
+
+/** A real SDK client connected in memory to `server` (any set of tools). */
+export async function connectServer(server: McpServer) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
   await server.connect(serverTransport)
   const client = new Client({ name: 'monkimoney-tests', version: '1.0.0' })
@@ -67,7 +75,36 @@ export async function connectMcp(principal: McpPrincipal, options: McpServerOpti
   }
 }
 
-export type McpTestClient = Awaited<ReturnType<typeof connectMcp>>
+export type McpTestClient = Awaited<ReturnType<typeof connectServer>>
+
+/**
+ * A real grant row of `user` (synthetic client) with `scopes`, as the
+ * consent screen would create it; `redirectUri` decides the trusted name
+ * (the Claude callback by default).
+ */
+export async function createGrant(
+  fixture: TestHousehold,
+  user: User,
+  options: { scopes?: string[]; redirectUri?: string; clientName?: string | null } = {}
+) {
+  const redirectUri = options.redirectUri ?? 'https://claude.ai/api/mcp/auth_callback'
+  const client = await OauthClient.create({
+    clientId: `mm_client_test_${randomUUID()}`,
+    clientName: options.clientName === undefined ? 'Test connector' : options.clientName,
+    redirectUris: [redirectUri],
+    lastGrantedAt: DateTime.now(),
+  })
+  return OauthGrant.create({
+    userId: user.id,
+    householdId: fixture.household.id,
+    oauthClientId: client.id,
+    redirectUri,
+    scopes: options.scopes ?? ['read'],
+    sessionVersion: user.sessionVersion,
+    lastUsedAt: null,
+    revokedAt: null,
+  })
+}
 
 /** Mid-October 2026 in Brisbane (the fixture household's time zone). */
 export const MCP_NOW = '2026-10-15T09:00:00+10:00'

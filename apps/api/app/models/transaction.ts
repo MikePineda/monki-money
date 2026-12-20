@@ -6,9 +6,10 @@ import Household from '#models/household'
 import { compose } from '@adonisjs/core/helpers'
 import { TransactionSchema } from '#database/schema'
 import TransactionSplit from '#models/transaction_split'
-import { belongsTo, hasMany } from '@adonisjs/lucid/orm'
+import AssistantWrite from '#models/assistant_write'
+import { belongsTo, hasMany, hasOne } from '@adonisjs/lucid/orm'
 import { HouseholdScoped } from '#models/mixins/household_scoped'
-import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
+import type { BelongsTo, HasMany, HasOne } from '@adonisjs/lucid/types/relations'
 
 /**
  * A ledger row. `amountCents` is signed (negative leaves the account);
@@ -34,6 +35,15 @@ export default class Transaction extends compose(TransactionSchema, HouseholdSco
 
   @hasMany(() => TransactionSplit)
   declare splits: HasMany<typeof TransactionSplit>
+
+  /**
+   * The trace of the assistant that created this row, if one did
+   * (`addedWith` on the detail). Updates never count.
+   */
+  @hasOne(() => AssistantWrite, {
+    onQuery: (query) => query.where('action', 'created').orderBy('id'),
+  })
+  declare assistantCreation: HasOne<typeof AssistantWrite>
 
   get isTransferLeg() {
     return this.kind === 'transfer'

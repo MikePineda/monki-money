@@ -78,7 +78,11 @@ export default class TransactionService {
 
   async find(household: HouseholdRef, transactionId: number) {
     const transaction = await findInHousehold(Transaction, household, transactionId)
-    await transaction.load('splits', (splits) => splits.orderBy('sort_order').orderBy('id'))
+    await transaction.load((loader) =>
+      loader
+        .load('splits', (splits) => splits.orderBy('sort_order').orderBy('id'))
+        .load('assistantCreation')
+    )
     return transaction
   }
 
