@@ -3,21 +3,15 @@ import { TestBed } from '@angular/core/testing'
 import { COUPLE, aMe, aMemberSummary, sessionStubOf } from '../../../testing/session-fixtures'
 import type { Me } from '../auth/auth.api'
 import { SessionStore } from '../auth/session.store'
-import { HouseholdApi } from './household.api'
 import { MembersStore } from './members.store'
 
 describe('MembersStore', () => {
   let me: ReturnType<typeof signal<Me | null>>
-  let api: { members: ReturnType<typeof vi.fn> }
 
   function createStore(kind: 'owner' | 'member' = 'member'): MembersStore {
     me = signal<Me | null>(aMe(kind, [], COUPLE))
-    api = { members: vi.fn(async () => []) }
     TestBed.configureTestingModule({
-      providers: [
-        { provide: HouseholdApi, useValue: api },
-        { provide: SessionStore, useValue: sessionStubOf(me) },
-      ],
+      providers: [{ provide: SessionStore, useValue: sessionStubOf(me) }],
     })
     return TestBed.inject(MembersStore)
   }
@@ -34,9 +28,8 @@ describe('MembersStore', () => {
   it('test_names_come_from_the_session_without_a_request', () => {
     const store = createStore()
 
+    // GET /auth/me already carried them: no HouseholdApi is provided, so a request would throw.
     expect(store.partner()?.name).toBe('Sam')
-    // GET /auth/me already carried them: GET /household/members is for Settings only.
-    expect(api.members).not.toHaveBeenCalled()
   })
 
   it('test_joint_and_unknown_payers_get_the_shared_mark', () => {
