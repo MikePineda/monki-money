@@ -86,7 +86,9 @@ export async function serveMcp(ctx: HttpContext) {
         return {
           token,
           clientId: access.clientId,
-          scopes: access.scopes,
+          // The grant's scopes as they are now (resolved from its row on
+          // this very call), the same list the tools check.
+          scopes: [...access.principal.scopes],
           expiresAt: access.expiresAt,
           resource: new URL(urls.resource),
           extra: { grantId: access.principal.grantId },

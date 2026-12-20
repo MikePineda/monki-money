@@ -12,12 +12,15 @@ export interface McpPrincipal {
   user: User
   household: Household
   membership: HouseholdMember
-  /** Scopes granted to the token. Only `read` exists in phase 1. */
+  /**
+   * The grant's scopes as they are now (read from its row on every call,
+   * never the token's copy): `['read']` or `['read', 'write']`.
+   */
   scopes: readonly string[]
   /** The OAuth grant behind the token (for logs, never shown to the model). */
   grantId: number
 }
 
-/** Scopes the authorization server knows. `write` is reserved for phase 2. */
-export const MCP_SCOPES = ['read'] as const
+/** Scopes a grant can hold. `write` is switched on by the person, never asked for by a client. */
+export const MCP_SCOPES = ['read', 'write'] as const
 export type McpScope = (typeof MCP_SCOPES)[number]
