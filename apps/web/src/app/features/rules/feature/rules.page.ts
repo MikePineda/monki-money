@@ -1,7 +1,7 @@
 import { Component, Injector, computed, inject } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco'
-import type { MerchantRule } from '../../../core/api/api-types'
+import type { LinkedHolderAccount, MerchantRule } from '../../../core/api/api-types'
 import { categoryIcon } from '../../../shared/icons/category-icons'
 import { IconComponent } from '../../../shared/icons/icon.component'
 import type { IconName } from '../../../shared/icons/icon-names'
@@ -28,6 +28,13 @@ interface RuleView {
   meta: string
 }
 
+interface HolderView {
+  key: string
+  /** As the bank writes it on the transfer ('morrow aj'). */
+  name: string
+  accounts: { pair: LinkedHolderAccount; name: string; meta: string }[]
+}
+
 /**
  * Keys read from TypeScript:
  * t(rules.matchType.merchant, rules.matchType.contains, rules.matchType.regex)
@@ -35,6 +42,10 @@ interface RuleView {
  * t(rules.hits, rules.transferTo, rules.noTarget, rules.actions.title)
  * t(rules.actions.edit, rules.actions.apply, rules.actions.delete, rules.deleteSheet.title)
  * t(rules.deleteSheet.body, rules.deleteSheet.confirm, rules.deleteSheet.keep)
+ * t(rules.holders.confirmed, rules.holders.unknownAccount, rules.holders.forgetSheet.title)
+ * t(rules.holders.forgetSheet.lastAccount, rules.holders.forgetSheet.otherAccounts)
+ * t(rules.holders.forgetSheet.rules, rules.holders.forgetSheet.confirm)
+ * t(rules.holders.forgetSheet.keep)
  */
 const KEYS = {
   hits: 'rules.hits',
@@ -56,6 +67,10 @@ const CATALOGUE_PROBE = 'title'
  * bank defaults). "New rule" writes one by hand; tap a rule to edit it, to
  * apply it to the transactions still in review, or to delete it (asked
  * first). Rules are also learned in the import and transaction flows.
+ * Below them, outside the rules' loading and empty states, the linked
+ * holders: each person the bank names on internal transfers with the
+ * accounts those transfers were confirmed to, and a "forget" per account
+ * (asked first).
  */
 @Component({
   selector: 'app-rules-page',
@@ -175,6 +190,74 @@ const CATALOGUE_PROBE = 'title'
         }
       </ul>
     }
+
+    <section
+      class="flex flex-col gap-2 px-4 pt-4 pb-8"
+      data-testid="rules.holders"
+      aria-labelledby="rules-holders-title"
+    >
+      <h2 id="rules-holders-title" class="text-label text-ink-1">
+        {{ 'rules.holders.title' | transloco }}
+      </h2>
+      <p class="text-caption text-ink-2">{{ 'rules.holders.intro' | transloco }}</p>
+      @if (store.holdersFirstLoad()) {
+        <div class="flex flex-col gap-2" role="status">
+          <span class="sr-only">{{ 'rules.holders.loading' | transloco }}</span>
+          <app-skeleton height="56px" />
+        </div>
+      } @else if (store.holdersFailed()) {
+        <div class="flex flex-col items-start gap-2" data-testid="rules.holders.error">
+          <p class="text-body text-ink-2">{{ 'rules.holders.error' | transloco }}</p>
+          <button
+            appButton
+            type="button"
+            variant="secondary"
+            icon="refresh-cw"
+            (click)="store.retryHolders()"
+          >
+            {{ 'errors.retry' | transloco }}
+          </button>
+        </div>
+      } @else if (holderViews().length === 0) {
+        <p class="text-body text-ink-3" data-testid="rules.holders.empty">
+          {{ 'rules.holders.empty' | transloco }}
+        </p>
+      } @else {
+        <ul class="flex flex-col" [attr.aria-label]="'rules.holders.title' | transloco">
+          @for (holder of holderViews(); track holder.key) {
+            <li class="border-b border-line py-2" data-testid="rules.holder">
+              <span class="text-body text-ink-1 capitalize">{{ holder.name }}</span>
+              <ul class="flex flex-col">
+                @for (account of holder.accounts; track account.pair.id) {
+                  <li class="flex min-h-12 items-center gap-3" data-testid="rules.holders.account">
+                    <span
+                      class="grid size-9 shrink-0 place-items-center rounded-md bg-surface-2 text-ink-1"
+                    >
+                      <app-icon name="arrow-left-right" />
+                    </span>
+                    <span class="flex min-w-0 flex-1 flex-col">
+                      <span class="truncate text-body text-ink-1">{{ account.name }}</span>
+                      <span class="truncate text-caption text-ink-3">{{ account.meta }}</span>
+                    </span>
+                    <button
+                      appIconButton
+                      type="button"
+                      icon="trash-2"
+                      data-testid="rules.holders.forget"
+                      [label]="
+                        'rules.holders.forget'
+                          | transloco: { account: account.name, holder: holder.name }
+                      "
+                      (click)="confirmForget(holder, account)"
+                    ></button>
+                  </li>
+                }
+              </ul>
+            </li>
+          }
+        </ul>
+      }
+    </section>
   `,
   host: { class: 'block' },
 })
@@ -210,6 +293,20 @@ export default class RulesPage {
         ].join(' · '),
       }
     })
+  })
+
+  protected readonly holderViews = computed<HolderView[]>(() => {
+    this.catalogue()
+    const directory = this.store.directory
+    return this.store.holders().map((holder) => ({
+      key: holder.holderKey,
+      name: holder.holderName,
+      accounts: holder.accounts.map((pair) => ({
+        pair,
+        name: directory.account(pair.accountId)?.name ?? this.t('rules.holders.unknownAccount'),
+        meta: this.t('rules.holders.confirmed', { count: pair.confirmedCount }),
+      })),
+    }))
   })
 
   protected actions(rule: MerchantRule): void {
@@ -250,6 +347,29 @@ export default class RulesPage {
     }).subscribe((confirmed) => {
       if (confirmed) {
         void this.store.remove(rule)
+      }
+    })
+  }
+
+  /**
+   * Asks before forgetting a pair. Only the holder's last account makes the
+   * next transfer ask again; with others left it just stops counting this one.
+   */
+  protected confirmForget(holder: HolderView, account: HolderView['accounts'][number]): void {
+    const params = { holder: holder.name, account: account.name }
+    const consequence =
+      holder.accounts.length === 1
+        ? this.t('rules.holders.forgetSheet.lastAccount', params)
+        : this.t('rules.holders.forgetSheet.otherAccounts', params)
+    openConfirmSheet(this.sheets, {
+      title: this.t('rules.holders.forgetSheet.title'),
+      body: `${consequence} ${this.t('rules.holders.forgetSheet.rules', params)}`,
+      confirmLabel: this.t('rules.holders.forgetSheet.confirm'),
+      cancelLabel: this.t('rules.holders.forgetSheet.keep'),
+      destructive: true,
+    }).subscribe((confirmed) => {
+      if (confirmed) {
+        void this.store.forget(account.pair)
       }
     })
   }
