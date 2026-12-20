@@ -18,9 +18,14 @@ type ConfirmResult = Awaited<ReturnType<ImportService['confirm']>>
  *
  * `node ace import:nab --confirm-staged <batchId> --household <id>` skips
  * staging (no file, no --account) and confirms an already staged batch the
- * same way --confirm-auto does: undecided rows stay staged. It is scoped like
- * `POST /imports/:id/confirm`: a batch of another household fails as not
- * found, a completed or cancelled one with E_IMPORT_BATCH_CLOSED.
+ * same way --confirm-auto does: rows waiting for a person (a possible match,
+ * an unproven or guessed transfer, no category) stay staged; a new row whose
+ * category is only tentative files with it, flagged `needs_review`. It acts
+ * as the member who uploaded the batch, who sees what staging saw (their own
+ * private rows included), and refuses when they are no longer a member. It
+ * is scoped like `POST /imports/:id/confirm`: a batch of another household
+ * fails as not found, a completed or cancelled one with
+ * E_IMPORT_BATCH_CLOSED.
  */
 export default class ImportNab extends BaseCommand {
   static override commandName = 'import:nab'
@@ -54,10 +59,12 @@ export default class ImportNab extends BaseCommand {
     // App code is imported lazily, after the app (and its providers) booted.
     const { default: Account } = await import('#models/account')
     const { default: Household } = await import('#models/household')
+    const { default: ImportBatch } = await import('#models/import_batch')
     const { default: HouseholdMember } = await import('#models/household_member')
     const { default: ImportServiceClass } = await import('#services/imports/import_service')
     const { CsvImportError } = await import('#importers/errors')
     const { FieldError } = await import('#exceptions/field_error')
+    const { ImportBatchClosed } = await import('#exceptions/errors')
     const { Exception } = await import('@adonisjs/core/exceptions')
 
     const staging = this.confirmStaged === undefined
@@ -68,32 +75,46 @@ export default class ImportNab extends BaseCommand {
     const household = await Household.find(this.household)
     if (!household) return this.fail(`Household ${this.household} not found`)
 
-    const ownership = await HouseholdMember.query()
-      .where('household_id', household.id)
-      .where('role', 'owner')
-      .preload('user')
-      .orderBy('id')
-      .first()
-    if (!ownership) return this.fail(`Household ${household.id} has no owner`)
-
     const imports = await this.app.container.make(ImportServiceClass)
     try {
       if (!staging) {
         const batchId = this.confirmStaged!
-        const result = await imports
-          .confirm(household, ownership.user, batchId, {}, 'ready')
-          .catch((error) => {
-            // Another household's batch is "not found", exactly like the endpoint's 404.
-            if ((error as { code?: string }).code === 'E_ROW_NOT_FOUND') return null
-            throw error
-          })
-        if (!result) {
+        const batch = await ImportBatch.query()
+          .where('household_id', household.id)
+          .where('id', batchId)
+          .first()
+        if (!batch) {
+          // Another household's batch is "not found", exactly like the endpoint's 404.
           return this.fail(
             `E_ROW_NOT_FOUND: import batch #${batchId} not found in household ${household.id}`
           )
         }
+        if (!batch.isStaged) throw new ImportBatchClosed()
+        const uploader =
+          batch.uploadedByUserId === null
+            ? null
+            : await HouseholdMember.query()
+                .where('household_id', household.id)
+                .where('user_id', batch.uploadedByUserId)
+                .preload('user')
+                .first()
+        if (!uploader) {
+          return this.fail(
+            `The person who uploaded batch #${batchId} is no longer a member of household ` +
+              `${household.id}: confirm or cancel it from the review screen`
+          )
+        }
+        const result = await imports.confirm(household, uploader.user, batchId, {}, 'ready')
         return this.printConfirmation(batchId, result)
       }
+
+      const ownership = await HouseholdMember.query()
+        .where('household_id', household.id)
+        .where('role', 'owner')
+        .preload('user')
+        .orderBy('id')
+        .first()
+      if (!ownership) return this.fail(`Household ${household.id} has no owner`)
 
       const accounts = await Account.query().where('household_id', household.id)
       const account =
