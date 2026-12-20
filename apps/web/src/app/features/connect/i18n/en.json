@@ -1,0 +1,41 @@
+{
+  "title": "Connect an assistant",
+  "loading": "Loading the request",
+  "who": {
+    "known": "{name} wants to read your monkimoney.",
+    "local": "A program on this device wants to read your monkimoney.",
+    "unknown": "monkimoney cannot confirm who is asking. Only continue if you started this yourself."
+  },
+  "started": "Only continue if you started this yourself.",
+  "host": "Answers go to",
+  "account": "Signed in as {email}",
+  "canSee": {
+    "title": "It will be able to see",
+    "ledger": "Your household's movements, balances and goals",
+    "shared": "Your own private movements in full; of your partner's, only the date, amount, account and who paid, never what it was for",
+    "readOnly": "Read only: it cannot add, change or delete anything"
+  },
+  "provider": "What it reads goes to that assistant's provider, under its terms. You can disconnect it any time in Settings.",
+  "approve": "Allow read access",
+  "cancel": "Cancel",
+  "leaving": "Taking you back",
+  "expired": {
+    "title": "This request is no longer valid",
+    "body": "It expired or was already answered. Start again from the assistant."
+  },
+  "verify": {
+    "title": "Verify your email first",
+    "body": "An assistant can only connect to a verified account. Once that is done you come back here.",
+    "action": "Verify email"
+  },
+  "household": {
+    "title": "Create your household first",
+    "body": "An assistant reads a household's money. Once you have one you come back here.",
+    "action": "Create household"
+  },
+  "inactive": {
+    "title": "Your household is not active",
+    "body": "Nothing can be connected while it is scheduled for deletion or suspended."
+  },
+  "home": "Go to monkimoney"
+}

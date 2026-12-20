@@ -65,6 +65,10 @@ COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
 COPY e2e/package.json e2e/
 RUN npm ci --omit=dev --omit=optional -w apps/api -w packages/shared --no-audit --no-fund
+# npm nests a package under the workspace when another version of it sits at
+# the root (e.g. @modelcontextprotocol/server: the API's vs a dev tool's).
+# The runtime copies that folder too; make sure it exists.
+RUN mkdir -p apps/api/node_modules
 
 ########################################################################
 # runtime
@@ -77,6 +81,7 @@ ENV NODE_ENV=production \
     NODE_OPTIONS=--max-old-space-size=384
 WORKDIR /app
 COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/apps/api/node_modules ./apps/api/node_modules
 # sharp's prebuilt libvips binaries (@img/sharp-<platform>) are optional
 # dependencies, so --omit=optional above drops them. The full install in
 # `deps` ran on this same platform: take exactly the ones it resolved.

@@ -6,6 +6,8 @@ import authEn from '../app/features/auth/i18n/en.json'
 import authEs from '../app/features/auth/i18n/es.json'
 import categoriesEn from '../app/features/categories/i18n/en.json'
 import categoriesEs from '../app/features/categories/i18n/es.json'
+import connectEn from '../app/features/connect/i18n/en.json'
+import connectEs from '../app/features/connect/i18n/es.json'
 import goalsEn from '../app/features/goals/i18n/en.json'
 import goalsEs from '../app/features/goals/i18n/es.json'
 import importEn from '../app/features/import/i18n/en.json'
@@ -30,6 +32,8 @@ import scanEn from '../app/features/scan/i18n/en.json'
 import scanEs from '../app/features/scan/i18n/es.json'
 import settingsEn from '../app/features/settings/i18n/en.json'
 import settingsEs from '../app/features/settings/i18n/es.json'
+import connectionsEn from '../app/features/settings/connections/i18n/en.json'
+import connectionsEs from '../app/features/settings/connections/i18n/es.json'
 import notificationsEn from '../app/features/settings/notifications/i18n/en.json'
 import notificationsEs from '../app/features/settings/notifications/i18n/es.json'
 import tagsEn from '../app/features/tags/i18n/en.json'
@@ -53,6 +57,8 @@ export const SCOPE_CATALOGUES = {
   auth: { en: authEn, es: authEs },
   categories: { en: categoriesEn, es: categoriesEs },
   charts: { en: chartsEn, es: chartsEs },
+  connect: { en: connectEn, es: connectEs },
+  connections: { en: connectionsEn, es: connectionsEs },
   goals: { en: goalsEn, es: goalsEs },
   import: { en: importEn, es: importEs },
   insights: { en: insightsEn, es: insightsEs },

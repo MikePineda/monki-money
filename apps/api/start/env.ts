@@ -57,6 +57,10 @@ const env = await Env.create(new URL('../', import.meta.url), {
   // Locale when neither the user nor the browser picks a supported one (default en)
   APP_DEFAULT_LOCALE: Env.schema.enum.optional(['en', 'es'] as const),
 
+  // Remote MCP server (/mcp) and its OAuth authorization server. Empty = on;
+  // false answers 404 on /mcp, discovery, /api/oauth/* and the consent API.
+  MCP_ENABLED: Env.schema.boolean.optional(),
+
   // Session and rate limiting
   SESSION_DRIVER: Env.schema.enum(['cookie', 'memory'] as const),
   LIMITER_STORE: Env.schema.enum(['database', 'memory'] as const),

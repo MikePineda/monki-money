@@ -7,6 +7,7 @@
   },
   "privacy": {
     "title": "Privacy policy",
-    "body": "monkimoney stores your name, email, household and the financial records you enter, only to run the app for your household. Nothing is sold or shared with advertisers. You can export your data or delete your household from Settings at any time."
+    "body": "monkimoney stores your name, email, household and the financial records you enter, only to run the app for your household. Nothing is sold or shared with advertisers. You can export your data or delete your household from Settings at any time.",
+    "assistants": "Connected assistants: if you connect an assistant such as Claude in Settings > Connections, it can read your household's movements, balances and goals, including your own private movements in full. Of your partner's private ones it receives only the date, amount, account, who paid and technical details such as status, never the merchant, notes, category or tags. It cannot change anything. What it reads goes to that assistant's provider and is handled under that provider's terms. You can disconnect it at any time in Settings."
   }
 }

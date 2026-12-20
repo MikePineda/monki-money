@@ -1,6 +1,7 @@
 import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { defineConfig, syncDestination, targets } from '@adonisjs/core/logger'
+import { redactLogArguments } from '#services/logging/redact_secrets'
 
 const loggerConfig = defineConfig({
   /**
@@ -24,6 +25,12 @@ const loggerConfig = defineConfig({
        * Minimum level to output (trace, debug, info, warn, error, fatal).
        */
       level: env.get('LOG_LEVEL'),
+
+      /**
+       * OAuth access/refresh tokens, codes and request ids never reach the
+       * logs, not even inside a URL or an error message.
+       */
+      hooks: { logMethod: redactLogArguments },
 
       /**
        * Use sync destination in non-production for immediate flush.

@@ -96,7 +96,13 @@ describe('SettingsPage', () => {
         { provide: SessionStore, useValue: session },
         { provide: OutboxStore, useValue: outbox },
         { provide: HouseholdApi, useValue: households },
-        { provide: AuthApi, useValue: { health: async () => ({ version: '1.2.3' }) } },
+        {
+          provide: AuthApi,
+          useValue: {
+            health: async () => ({ version: '1.2.3' }),
+            config: async () => ({ registrationOpen: false, mcpEnabled: false }),
+          },
+        },
         {
           provide: InstallService,
           useValue: {

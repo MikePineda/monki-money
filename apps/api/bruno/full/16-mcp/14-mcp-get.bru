@@ -1,0 +1,20 @@
+meta {
+  name: MCP GET without a token
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/mcp
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 401
+}
+
+docs {
+  `mcp.get`: authenticated first (401 without a token); with one, the
+  stateless server answers 405 (no server-initiated stream).
+}

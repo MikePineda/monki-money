@@ -32,6 +32,7 @@ import {
   type SegmentOption,
 } from '../../../shared/ui/segmented-control/segmented-control.component'
 import { openSelectSheet } from '../../../shared/ui/select-sheet/select-sheet.component'
+import { ConnectionsSectionComponent } from '../connections/connections-section.component'
 import { NotificationsSectionComponent } from '../notifications/notifications-section.component'
 import { provideSettingsScope } from '../settings.scope'
 import {
@@ -73,7 +74,7 @@ const LANGUAGE_KEYS = ['profile.languages.en', 'profile.languages.es']
  * Settings (DESIGN mock `settings`), one scrolling page of cards: profile
  * (name, language, password), appearance, the household (name, time zone,
  * members, invitations), accounts, the app (install, version, updates),
- * notifications (their own section), legal, and the danger zone (the
+ * notifications and connections (their own sections), legal, and the danger zone (the
  * owner exports or deletes, a member leaves). The owner can make the
  * partner the owner from the members list (then leave as a member).
  * Every change saves at once; owner-only controls are hidden from
@@ -84,6 +85,7 @@ const LANGUAGE_KEYS = ['profile.languages.en', 'profile.languages.es']
   imports: [
     ButtonComponent,
     CardComponent,
+    ConnectionsSectionComponent,
     IconButtonComponent,
     IconComponent,
     NotificationsSectionComponent,
@@ -332,6 +334,9 @@ const LANGUAGE_KEYS = ['profile.languages.en', 'profile.languages.es']
 
       <!-- Notifications (its own section: features/settings/notifications) -->
       <app-notifications-section />
+
+      <!-- Connections: the MCP connector (features/settings/connections), hidden while it is off -->
+      <app-connections-section />
 
       <!-- Legal -->
       <app-card class="gap-0! overflow-hidden p-0!">

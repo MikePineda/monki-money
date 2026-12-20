@@ -542,6 +542,114 @@ export class MonthlyInsightSchema extends BaseModel {
   declare updatedAt: DateTime
 }
 
+export class OauthAuthorizationRequestSchema extends BaseModel {
+  static $columns = ['codeChallenge', 'codeExpiresAt', 'codeHash', 'codeUsedAt', 'createdAt', 'decidedAt', 'decision', 'expiresAt', 'id', 'oauthClientId', 'oauthGrantId', 'redirectUri', 'requestHash', 'resource', 'scopes', 'state', 'updatedAt', 'userId'] as const
+  $columns = OauthAuthorizationRequestSchema.$columns
+  @column()
+  declare codeChallenge: string
+  @column.dateTime()
+  declare codeExpiresAt: DateTime | null
+  @column()
+  declare codeHash: string | null
+  @column.dateTime()
+  declare codeUsedAt: DateTime | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare decidedAt: DateTime | null
+  @column()
+  declare decision: string | null
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare oauthClientId: number
+  @column()
+  declare oauthGrantId: number | null
+  @column()
+  declare redirectUri: string
+  @column()
+  declare requestHash: string
+  @column()
+  declare resource: string | null
+  @jsonColumn()
+  declare scopes: string[]
+  @column()
+  declare state: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number | null
+}
+
+export class OauthClientSchema extends BaseModel {
+  static $columns = ['clientId', 'clientName', 'createdAt', 'id', 'lastGrantedAt', 'redirectUris', 'updatedAt'] as const
+  $columns = OauthClientSchema.$columns
+  @column()
+  declare clientId: string
+  @column()
+  declare clientName: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column.dateTime()
+  declare lastGrantedAt: DateTime | null
+  @jsonColumn()
+  declare redirectUris: string[]
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+}
+
+export class OauthGrantSchema extends BaseModel {
+  static $columns = ['createdAt', 'householdId', 'id', 'lastUsedAt', 'oauthClientId', 'redirectUri', 'revokedAt', 'scopes', 'sessionVersion', 'updatedAt', 'userId'] as const
+  $columns = OauthGrantSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare householdId: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column.dateTime()
+  declare lastUsedAt: DateTime | null
+  @column()
+  declare oauthClientId: number
+  @column()
+  declare redirectUri: string
+  @column.dateTime()
+  declare revokedAt: DateTime | null
+  @jsonColumn()
+  declare scopes: string[]
+  @column()
+  declare sessionVersion: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
+}
+
+export class OauthTokenSchema extends BaseModel {
+  static $columns = ['createdAt', 'expiresAt', 'id', 'kind', 'oauthGrantId', 'retryCount', 'tokenHash', 'usedAt'] as const
+  $columns = OauthTokenSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare kind: string
+  @column()
+  declare oauthGrantId: number
+  @column()
+  declare retryCount: number
+  @column()
+  declare tokenHash: string
+  @column.dateTime()
+  declare usedAt: DateTime | null
+}
+
 export class PayslipSchema extends BaseModel {
   static $columns = ['accountId', 'clientId', 'createdAt', 'createdByUserId', 'date', 'grossCents', 'householdId', 'id', 'memo', 'netCents', 'transferId', 'updatedAt', 'userId'] as const
   $columns = PayslipSchema.$columns

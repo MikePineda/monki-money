@@ -1,0 +1,41 @@
+{
+  "title": "Conectar un asistente",
+  "loading": "Cargando la solicitud",
+  "who": {
+    "known": "{name} quiere leer tu monkimoney.",
+    "local": "Un programa en este dispositivo quiere leer tu monkimoney.",
+    "unknown": "monkimoney no puede confirmar quién lo pide. Continúa solo si tú lo iniciaste."
+  },
+  "started": "Continúa solo si tú lo iniciaste.",
+  "host": "La respuesta va a",
+  "account": "Sesión de {email}",
+  "canSee": {
+    "title": "Podrá ver",
+    "ledger": "Los movimientos, saldos y metas de tu hogar",
+    "shared": "Tus movimientos privados completos; de los de tu pareja, solo fecha, monto, cuenta y quién pagó, nunca en qué fue",
+    "readOnly": "Solo lectura: no puede agregar, cambiar ni borrar nada"
+  },
+  "provider": "Lo que lea llega al proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
+  "approve": "Permitir lectura",
+  "cancel": "Cancelar",
+  "leaving": "Regresándote",
+  "expired": {
+    "title": "Esta solicitud ya no es válida",
+    "body": "Venció o ya se respondió. Empieza de nuevo desde el asistente."
+  },
+  "verify": {
+    "title": "Primero verifica tu correo",
+    "body": "Un asistente solo se conecta a una cuenta verificada. Al terminar, regresas aquí.",
+    "action": "Verificar correo"
+  },
+  "household": {
+    "title": "Primero crea tu hogar",
+    "body": "Un asistente lee el dinero de un hogar. Cuando tengas uno, regresas aquí.",
+    "action": "Crear hogar"
+  },
+  "inactive": {
+    "title": "Tu hogar no está activo",
+    "body": "No se puede conectar nada mientras esté programado para eliminarse o suspendido."
+  },
+  "home": "Ir a monkimoney"
+}

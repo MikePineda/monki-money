@@ -1,6 +1,7 @@
 # CI guards merges; it never deploys. Dokploy builds and deploys on merge to
-# main (ARM64, on the server), so there is no `docker build` here: the
-# faithful rehearsal is `docker build --target runtime .` on an ARM Mac.
+# main (ARM64, on the server). The `image` job builds the same Dockerfile on
+# the runner's x86-64 to prove the image serves; the faithful rehearsal is
+# `scripts/image-smoke.sh` on an ARM Mac.
 # Required checks (ruleset on main): `ci`, `commitlint` and `gitleaks`. No path filters on
 # purpose: a required check that does not run blocks the PR forever.
 name: CI
@@ -127,6 +128,20 @@ jobs:
       - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The production image (`--target runtime`) boots and serves, MCP included:
+  # every other job runs from the checkout, where a package the image lacks
+  # still resolves. No layer cache: restoring the npm layers costs about what
+  # `npm ci` does. Not a required check yet: add `image` to the ruleset.
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the production image and check that it serves
+        run: scripts/image-smoke.sh
 
   # Non-blocking until it proves stable; then add `e2e` to the ruleset.
   e2e:

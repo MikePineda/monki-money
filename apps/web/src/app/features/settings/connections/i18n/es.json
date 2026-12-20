@@ -1,0 +1,29 @@
+{
+  "title": "Conexiones",
+  "intro": "Deja que Claude u otro asistente lea tu monkimoney y responda preguntas sobre él. Solo lectura: no puede cambiar nada.",
+  "url": "URL del servidor",
+  "copy": "Copiar URL del servidor",
+  "copied": "URL del servidor copiada",
+  "copyFailed": "No se pudo copiar. Selecciona la URL y cópiala.",
+  "steps": {
+    "title": "Para conectar Claude",
+    "settings": "En Claude, abre Configuración > Conectores.",
+    "add": "Elige Agregar conector personalizado y pega la URL.",
+    "approve": "Inicia sesión en monkimoney y aprueba."
+  },
+  "yours": "Tus conexiones",
+  "loading": "Cargando conexiones",
+  "empty": "Todavía no hay ningún asistente conectado.",
+  "loadFailed": "No se pudieron cargar tus conexiones.",
+  "since": "Conectado el {date}",
+  "lastUsed": "usado {when}",
+  "neverUsed": "sin usar todavía",
+  "disconnect": "Desconectar",
+  "sheet": {
+    "title": "¿Desconectar {name}?",
+    "body": "Deja de leer tu monkimoney de inmediato. Puedes conectarlo de nuevo desde el asistente.",
+    "confirm": "Desconectar",
+    "cancel": "Mantener conectado"
+  },
+  "disconnected": "{name} desconectado"
+}

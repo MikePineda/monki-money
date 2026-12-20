@@ -34,9 +34,13 @@ server.use([
  * requests with a registered route.
  */
 router.use([
-  () => import('@adonisjs/core/bodyparser_middleware'),
-  () => import('@adonisjs/session/session_middleware'),
-  () => import('@adonisjs/shield/shield_middleware'),
+  // Before the body parser, so its errors carry no-store on OAuth routes.
+  () => import('#middleware/no_store_middleware'),
+  () => import('#middleware/body_parser_middleware'),
+  // Session and shield step aside on session-less routes (/mcp, OAuth,
+  // discovery): app/services/http/sessionless_routes.ts.
+  () => import('#middleware/session_middleware'),
+  () => import('#middleware/shield_middleware'),
   () => import('@adonisjs/auth/initialize_auth_middleware'),
   () => import('#middleware/silent_auth_middleware'),
   () => import('#middleware/detect_user_locale_middleware'),
@@ -52,4 +56,5 @@ export const middleware = router.named({
   sessionVersion: () => import('#middleware/verify_session_version_middleware'),
   verified: () => import('#middleware/ensure_email_verified_middleware'),
   household: () => import('#middleware/household_context_middleware'),
+  mcpEnabled: () => import('#middleware/mcp_enabled_middleware'),
 })
