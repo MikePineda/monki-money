@@ -132,8 +132,9 @@
     "surcharge": "{amount} más que el ticket, quizá una comisión de la tarjeta. Va en su propia línea."
   },
   "lookup": {
-    "notFound": "Nada en tu mes coincide con este ticket. Tus datos del banco llegan al {date}, así que una compra posterior todavía no está aquí. Puedes guardarlo ya: si una importación posterior trae el mismo monto en la misma cuenta, se enlaza con este o te pide confirmar.",
-    "notFoundNoDate": "Nada en tu mes coincide con este ticket. Puedes guardarlo ya: si una importación posterior trae el mismo monto en la misma cuenta, se enlaza con este o te pide confirmar.",
+    "notFound": "Ningún gasto sin desglose coincide con este ticket. El banco llega al {date}. Guárdalo en la cuenta con la que pagaste y, al importar, revisa que se haya enlazado.",
+    "notFoundNoDate": "Ningún gasto sin desglose coincide con este ticket. Guárdalo en la cuenta con la que pagaste y, al importar, revisa que se haya enlazado.",
+    "alreadySplit": "Ya hay un gasto igual con su desglose en estas fechas. Si es este ticket, no lo guardes otra vez.",
     "failed": "No se pudo revisar tu mes para esta compra, así que quizá ya esté ahí. Puedes guardarlo de todos modos o revisar Movimientos primero."
   },
   "toast": {

@@ -38,6 +38,8 @@ export interface ReceiptMatches {
   rows: Transaction[]
   /** The latest bank date the reader may see (YYYY-MM-DD), null before any import. */
   bankThrough: string | null
+  /** A row the reader may see matches but has its breakdown already. */
+  alreadySplit: boolean
 }
 
 export interface PutOptions {
@@ -90,7 +92,9 @@ export class ReceiptsApi {
   /**
    * Expenses already in the ledger this receipt probably belongs to (the
    * exact total first, then up to 3% above it), in its currency when it was
-   * read (null = any), and how far the bank data reaches.
+   * read (null = any), how far the bank data reaches and whether a match is
+   * split already. An older API (during a deploy or after a rollback) may
+   * answer without some or all of `meta`: the rows still count.
    */
   async matches(
     totalCents: number,
@@ -99,8 +103,13 @@ export class ReceiptsApi {
     signal?: AbortSignal
   ): Promise<ReceiptMatches> {
     const query = currencyCode ? { totalCents, date, currencyCode } : { totalCents, date }
-    const { data, meta } = await (await this.api()).request('receipts.matches', { query, signal })
-    return { rows: data, bankThrough: meta.bankThrough }
+    const answer = await (await this.api()).request('receipts.matches', { query, signal })
+    const meta: Partial<typeof answer.meta> | undefined = answer.meta
+    return {
+      rows: answer.data,
+      bankThrough: meta?.bankThrough ?? null,
+      alreadySplit: meta?.alreadySplit ?? false,
+    }
   }
 
   /** Applies the receipt's breakdown to an existing transaction (one `PATCH`). */

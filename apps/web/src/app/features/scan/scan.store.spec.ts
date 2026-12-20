@@ -34,8 +34,12 @@ const RECEIPT: ReceiptDraft = {
 }
 
 /** `GET /receipts/matches` as the API answers it. */
-function found(rows: Transaction[], bankThrough: string | null = '2026-09-20') {
-  return { rows, bankThrough }
+function found(
+  rows: Transaction[],
+  bankThrough: string | null = '2026-09-20',
+  alreadySplit = false
+) {
+  return { rows, bankThrough, alreadySplit }
 }
 
 function photo(type = 'image/jpeg', size = 3_000_000, name = 'IMG_0001.jpg'): File {
@@ -472,6 +476,26 @@ describe('ScanStore', () => {
       await store.pick(photo())
 
       expect(store.lookup()).toEqual({ state: 'notFound', bankThrough: null })
+    })
+
+    it('test_a_matching_row_already_split_is_not_nothing_found', async () => {
+      const store = setup()
+      api.matches.mockResolvedValueOnce(found([], '2026-09-20', true))
+
+      await store.pick(photo())
+
+      expect(store.offering()).toBe(false)
+      expect(store.lookup()).toEqual({ state: 'alreadySplit' })
+    })
+
+    it('test_an_offered_row_wins_over_another_already_split', async () => {
+      const store = setup()
+      api.matches.mockResolvedValueOnce(found([aTransaction({ id: 77 })], '2026-09-20', true))
+
+      await store.pick(photo())
+
+      expect(store.offering()).toBe(true)
+      expect(store.lookup()).toEqual({ state: 'found' })
     })
 
     it('test_a_failed_lookup_offers_nothing_and_says_the_month_was_not_checked', async () => {

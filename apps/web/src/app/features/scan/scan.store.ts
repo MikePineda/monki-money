@@ -106,14 +106,16 @@ class SupersededError extends Error {}
 
 /**
  * What the match lookup ended with, for the review: rows were offered
- * (`found`), none matched (`notFound`, with how far the bank data
- * reaches, null before any import), or the lookup failed or ran out of
+ * (`found`), the only match has its breakdown already (`alreadySplit`),
+ * none matched (`notFound`, with how far the bank data reaches, null
+ * before any import), or the lookup failed or ran out of
  * time (`failed`: the month could not be checked). `none` when nothing was
  * looked up (a scan for a given transaction, a receipt without a total).
  */
 export type MatchLookup =
   | { state: 'none' }
   | { state: 'found' }
+  | { state: 'alreadySplit' }
   | { state: 'notFound'; bankThrough: string | null }
   | { state: 'failed' }
 
@@ -468,7 +470,10 @@ function lookupOf(answer: ReceiptMatches | null): MatchLookup {
   if (answer === null) {
     return { state: 'failed' }
   }
-  return answer.rows.length > 0
-    ? { state: 'found' }
+  if (answer.rows.length > 0) {
+    return { state: 'found' }
+  }
+  return answer.alreadySplit
+    ? { state: 'alreadySplit' }
     : { state: 'notFound', bankThrough: answer.bankThrough }
 }

@@ -330,7 +330,7 @@ test.describe('journey 6: scan a receipt', () => {
     const notice = page.getByTestId('scan.review.lookup')
     await expect(notice).toHaveAttribute('data-state', 'notFound')
     await expect(notice).toContainText(
-      'Nothing in your month matches this receipt. Your bank data reaches Thu 10 Sept'
+      'No expense without a breakdown matches this receipt. Your bank data reaches Thu 10 Sept'
     )
     await scanner.save()
 

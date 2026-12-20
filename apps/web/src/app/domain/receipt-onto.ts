@@ -124,6 +124,8 @@ export interface OntoInput {
   otherMemo: string
   /** The receipt's merchant when the row has no payee yet, else null (never overwritten). */
   payee: string | null
+  /** The row's review flag when it is a pending bank hold, else null. */
+  holdNeedsReview: boolean | null
 }
 
 /** `PATCH /transactions/:id` for the breakdown. */
@@ -131,11 +133,15 @@ export interface OntoPatch {
   splits?: ReceiptSplit[]
   categoryId?: number
   payee?: string
+  needsReview?: boolean
 }
 
 /**
  * The request body: the lines (plus the "Other" line when the lines leave
  * something) as `splits`, or, when that makes a single line, its category.
+ * The API takes a category for a review and clears the flag, which on a hold
+ * would lose "the bank dropped or changed it": a single category on a hold
+ * sends the flag as it is (a split keeps it by itself).
  * Throws while {@link ontoIssues} reports a problem.
  */
 export function ontoPatch(input: OntoInput): OntoPatch {
@@ -162,7 +168,8 @@ export function ontoPatch(input: OntoInput): OntoPatch {
   const payee = input.payee?.trim() ? { payee: input.payee.trim() } : {}
   const [only] = splits
   if (splits.length === 1 && only) {
-    return { categoryId: only.categoryId, ...payee }
+    const flag = input.holdNeedsReview === null ? {} : { needsReview: input.holdNeedsReview }
+    return { categoryId: only.categoryId, ...flag, ...payee }
   }
   return { splits, ...payee }
 }

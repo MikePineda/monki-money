@@ -30,8 +30,8 @@ import { ScanCaptureComponent } from './ui/scan-capture.component'
  * and the review adds the breakdown to it. Without it, the rows already in
  * the ledger the receipt probably belongs to are offered before the review
  * (pick one or "Save as new"); when none is, the review says why
- * (nothing matched up to the bank data's latest date, or the month could
- * not be checked) and saving stays possible.
+ * (nothing matched up to the bank data's latest date, the match has its
+ * breakdown already, or the month could not be checked) and saving stays possible.
  *
  * Keys read dynamically:
  * t(scan.onto.problem.private, scan.onto.problem.transfer, scan.onto.problem.payslip)

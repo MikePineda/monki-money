@@ -428,7 +428,11 @@ describe('ScanPage', () => {
 
     it('test_scan_offers_the_bank_row_instead_of_a_new_transaction', async () => {
       const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
-        mock.matches.mockResolvedValue({ rows: [bankRow()], bankThrough: '2026-09-15' })
+        mock.matches.mockResolvedValue({
+          rows: [bankRow()],
+          bankThrough: '2026-09-15',
+          alreadySplit: false,
+        })
       )
       await pick(photo())
       await offered(root)
@@ -461,7 +465,11 @@ describe('ScanPage', () => {
 
     it('test_save_as_new_goes_on_with_todays_review', async () => {
       const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
-        mock.matches.mockResolvedValue({ rows: [bankRow()], bankThrough: '2026-09-15' })
+        mock.matches.mockResolvedValue({
+          rows: [bankRow()],
+          bankThrough: '2026-09-15',
+          alreadySplit: false,
+        })
       )
       await pick(photo())
       await offered(root)
@@ -484,6 +492,7 @@ describe('ScanPage', () => {
             bankRow({ id: 78, date: '2026-09-12' }),
           ],
           bankThrough: '2026-09-15',
+          alreadySplit: false,
         })
       )
       await pick(photo())
@@ -509,6 +518,7 @@ describe('ScanPage', () => {
         mock.matches.mockResolvedValue({
           rows: [bankRow({ status: 'pending' })],
           bankThrough: '2026-09-15',
+          alreadySplit: false,
         })
       )
       await pick(photo())
@@ -532,6 +542,7 @@ describe('ScanPage', () => {
         mock.matches.mockResolvedValue({
           rows: [bankRow({ amountCents: -2400 })],
           bankThrough: '2026-09-15',
+          alreadySplit: false,
         })
       )
       await pick(photo())
@@ -563,7 +574,7 @@ describe('ScanPage', () => {
 
     it('test_nothing_found_says_how_far_the_bank_data_reaches_and_still_saves', async () => {
       const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
-        mock.matches.mockResolvedValue({ rows: [], bankThrough: '2026-09-10' })
+        mock.matches.mockResolvedValue({ rows: [], bankThrough: '2026-09-10', alreadySplit: false })
       )
       await pick(photo())
       await reviewOpen(root)
@@ -571,7 +582,7 @@ describe('ScanPage', () => {
       const notice = el<HTMLElement>(root, 'scan.review.lookup')
       expect(notice.getAttribute('data-state')).toBe('notFound')
       expect(text(notice, 'p')).toMatch(
-        /^Nothing in your month matches this receipt\. Your bank data reaches Thu 10 Sept?, so a purchase after that is not here yet\./
+        /^No expense without a breakdown matches this receipt\. Your bank data reaches Thu 10 Sept?\. Save it on the account you paid with and, when you import, check that it was linked\.$/
       )
       el(root, 'scan.review.save').click()
       await settle()
@@ -581,14 +592,31 @@ describe('ScanPage', () => {
 
     it('test_nothing_found_before_any_import_mentions_no_date', async () => {
       const { root, pick } = await open(aReceipt(), '/scan', (mock) =>
-        mock.matches.mockResolvedValue({ rows: [], bankThrough: null })
+        mock.matches.mockResolvedValue({ rows: [], bankThrough: null, alreadySplit: false })
       )
       await pick(photo())
       await reviewOpen(root)
 
       const message = text(el<HTMLElement>(root, 'scan.review.lookup'), 'p')
-      expect(message).toMatch(/^Nothing in your month matches this receipt\. You can save it now/)
-      expect(message).not.toMatch(/reaches/)
+      expect(message).toBe(
+        'No expense without a breakdown matches this receipt. Save it on the account you paid with and, when you import, check that it was linked.'
+      )
+    })
+
+    it('test_a_matching_row_already_split_warns_before_saving_it_again', async () => {
+      const { root, pick } = await open(aReceipt(), '/scan', (mock) =>
+        mock.matches.mockResolvedValue({ rows: [], bankThrough: '2026-09-15', alreadySplit: true })
+      )
+      await pick(photo())
+      await reviewOpen(root)
+
+      const notice = el<HTMLElement>(root, 'scan.review.lookup')
+      expect(notice.getAttribute('data-state')).toBe('alreadySplit')
+      expect(text(notice, 'p')).toBe(
+        "An expense like this already has its breakdown around these dates. If it is this receipt, don't save it again."
+      )
+      // Said, never blocked: it can be another purchase of the same amount.
+      expect(el(root, 'scan.review.save').disabled).toBe(false)
     })
 
     it('test_a_failed_lookup_says_the_month_could_not_be_checked_and_still_saves', async () => {
@@ -612,7 +640,11 @@ describe('ScanPage', () => {
 
     it('test_save_as_new_after_an_offer_says_nothing_about_the_lookup', async () => {
       const { root, pick, settle } = await open(aReceipt(), '/scan', (mock) =>
-        mock.matches.mockResolvedValue({ rows: [bankRow()], bankThrough: '2026-09-15' })
+        mock.matches.mockResolvedValue({
+          rows: [bankRow()],
+          bankThrough: '2026-09-15',
+          alreadySplit: false,
+        })
       )
       await pick(photo())
       await offered(root)

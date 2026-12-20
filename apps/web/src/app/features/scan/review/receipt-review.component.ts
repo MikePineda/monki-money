@@ -54,6 +54,7 @@ import { ReceiptReviewStore } from './receipt-review.store'
  * t(scan.review.photo.show, scan.review.photo.hide)
  * t(scan.onto.other, scan.onto.noPayee, scan.onto.noLines)
  * t(scan.lookup.notFound, scan.lookup.notFoundNoDate, scan.lookup.failed)
+ * t(scan.lookup.alreadySplit)
  */
 const PEOPLE_KEYS = ['review.who.you', 'review.who.joint']
 
@@ -230,7 +231,7 @@ const CONFIDENCE_CLASS: Record<ReceiptConfidence, string> = {
               class="mx-4"
               data-testid="scan.review.lookup"
               [attr.data-state]="notice.state"
-              [status]="notice.state === 'failed' ? 'warning' : null"
+              [status]="notice.state === 'notFound' ? null : 'warning'"
               [icon]="'search'"
               [message]="notice.key | transloco: notice.params"
             />
@@ -448,7 +449,8 @@ export class ReceiptReviewComponent {
   /**
    * How the scanner's match lookup ended: with no row to apply the
    * receipt to, the review says why nothing was offered (none matched up
-   * to the bank data's latest date, or the month could not be checked).
+   * to the bank data's latest date, the match has its breakdown already, or
+   * the month could not be checked).
    */
   readonly lookup = input<MatchLookup>({ state: 'none' })
   /** The receipt is in the ledger. */
@@ -471,6 +473,8 @@ export class ReceiptReviewComponent {
     switch (lookup.state) {
       case 'failed':
         return { state: lookup.state, key: 'scan.lookup.failed', params: {} }
+      case 'alreadySplit':
+        return { state: lookup.state, key: 'scan.lookup.alreadySplit', params: {} }
       case 'notFound':
         return lookup.bankThrough === null
           ? { state: lookup.state, key: 'scan.lookup.notFoundNoDate', params: {} }
