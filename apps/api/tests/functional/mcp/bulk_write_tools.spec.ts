@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { randomUUID } from 'node:crypto'
 import drive from '@adonisjs/drive/services/main'
 import Transaction from '#models/transaction'
 import MerchantRule from '#models/merchant_rule'
@@ -587,6 +588,58 @@ test.group('MCP: write tools never learn merchant rules', (group) => {
       .actingAs(home.owner)
     learned.assertStatus(200)
     assert.notDeepEqual(await rules(), rulesBefore)
+    await mcp.close()
+  })
+
+  test('test_no_write_tool_learns_a_merchant_rule', async ({ assert, client }) => {
+    const home = await nabHousehold()
+    const upload = await uploadCsv(client, home.owner, nabFixture('sample.csv'))
+    await client.post(`/api/v1/imports/${upload.body().data[0].id}/confirm`).actingAs(home.owner)
+    const personalCare = await categoryBySlug(home.household.id, 'personal-care')
+    const misc = await categoryBySlug(home.household.id, 'misc')
+    const merchant = await Transaction.query()
+      .where('account_id', home.everyday.id)
+      .where('raw_description', 'like', 'V1111 02/09 SAMPLE SERVICES%')
+      .firstOrFail()
+    const rules = () =>
+      MerchantRule.query()
+        .where('household_id', home.household.id)
+        .orderBy('id')
+        .then((found) => found.map((rule) => rule.serialize()))
+    const rulesBefore = await rules()
+    const { mcp } = await connectWriter(home)
+
+    // Every write tool, each giving the merchant a category or a tag.
+    const categorized = await mcp.data('categorize_transactions', {
+      transactionIds: [merchant.id],
+      categoryId: misc.id,
+    })
+    const saved = await mcp.data('save_receipt', {
+      transactionId: merchant.id,
+      currencyCode: 'AUD',
+      lines: [{ categoryId: personalCare.id, amountCents: Math.abs(merchant.amountCents) }],
+    })
+    const tagged = await mcp.data('tag_transactions', {
+      transactionIds: [merchant.id],
+      add: ['self-care'],
+    })
+    const added = await mcp.data('add_transaction', {
+      clientId: randomUUID(),
+      kind: 'expense',
+      date: '2026-10-14',
+      accountId: home.everyday.id,
+      amountCents: 4_200,
+      currencyCode: 'AUD',
+      payee: merchant.payee ?? 'Sample Services',
+      categoryId: personalCare.id,
+      confirmedNotDuplicate: true,
+    })
+
+    assert.lengthOf(categorized.changed, 1)
+    assert.lengthOf(saved.changed, 1)
+    assert.lengthOf(tagged.changed, 1)
+    assert.isTrue(added.added)
+    assert.deepEqual(await rules(), rulesBefore, 'no tool created or changed a rule')
     await mcp.close()
   })
 })
