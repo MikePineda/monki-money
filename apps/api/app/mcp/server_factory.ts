@@ -27,8 +27,9 @@ export interface McpServerOptions {
 
 /**
  * Builds one fresh MCP server for one request (the /mcp door is stateless):
- * the instructions and the read-only tools, every one a thin layer over
- * the services, repositories and transformers the API controllers use, so
+ * the instructions and the tools (the write ones behind the `write` scope),
+ * every one a thin layer over the services, repositories and transformers
+ * the API controllers use, so
  * the caller sees exactly what they see in the app.
  */
 export function createMcpServer(
