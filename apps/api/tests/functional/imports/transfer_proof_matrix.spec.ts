@@ -543,6 +543,77 @@ test.group('Imports: a row with no proof never files a new transfer by itself', 
     assert.deepEqual(after.serialize(), expense.serialize(), 'the wallet expense stays an expense')
   })
 
+  test('test_typed_transfers_the_bank_dates_a_day_later_are_never_filed_again ({label})')
+    .with([
+      { label: 'no references, later one typed first', referenced: false, typed: ['09', '08'] },
+      { label: 'no references, earlier one typed first', referenced: false, typed: ['08', '09'] },
+      { label: 'references, later one typed first', referenced: true, typed: ['09', '08'] },
+      { label: 'references, earlier one typed first', referenced: true, typed: ['08', '09'] },
+    ])
+    .run(async ({ client, assert }, { referenced, typed }) => {
+      // Equal transfers typed on 8 and 9 April, dated 9 and 10 by the bank,
+      // and a third debit of 5 April nobody typed.
+      const home = await everydayImported(client, assert)
+      const cents = 6_400
+      const transfersBefore = await transferCount(home.household.id)
+      const before = await elsewhere(home.household.id, home.everyday.id)
+      for (const day of typed) {
+        const entered = await client
+          .post('/api/v1/transfers')
+          .json({
+            fromAccountId: home.everyday.id,
+            toAccountId: home.savings.id,
+            date: `2026-04-${day}`,
+            amountCents: cents,
+          })
+          .actingAs(home.owner)
+        entered.assertStatus(201)
+      }
+      const later = new BankHistory(EVERYDAY_NUMBER, 100_000, [
+        ...EVERYDAY.movements,
+        ...['05', '09', '10'].map((day) => ({
+          date: `2026-04-${day}`,
+          amountCents: -cents,
+          type: 'TRANSFER DEBIT',
+          details: `${referenced ? `ONLINE K00000000${day} ` : ''}Bills`,
+          category: 'Internal transfers',
+        })),
+      ])
+
+      const upload = await uploadCsv(client, home.owner, later.export('2026-04-01', '2026-04-30'))
+
+      upload.assertStatus(201)
+      const batch = upload.body().data[0]
+      const rows = await showRows(client, home.owner, batch.id)
+      const untyped = rows.find((row) => row.date === '2026-04-05')
+      assert.include(untyped, { resolution: 'transfer_leg', match: null }, 'its own transfer')
+      // Both legs may be the 10 April debit's: the person takes the one proposed.
+      const asked = rows.filter((row) => row.resolution === 'needs_confirmation')
+      assert.deepEqual(
+        asked.map((row) => row.date),
+        typed[0] === '09' ? [] : ['2026-04-10']
+      )
+      const done = await confirm(
+        client,
+        home.owner,
+        batch.id,
+        asked.map((row) => ({
+          rowId: row.id,
+          resolution: 'auto_matched',
+          matchTransactionId: row.match.transactionId,
+        }))
+      )
+      done.assertStatus(200)
+      assert.isTrue(done.body().data.reconciliation.balanced, 'everyday is what the bank says')
+      assert.equal(await transferCount(home.household.id), transfersBefore + 3)
+      const after = await elsewhere(home.household.id, home.everyday.id)
+      assert.equal(after.cents - before.cents, 3 * cents, 'savings got each transfer once')
+      const everyday = await Transaction.query()
+        .where('account_id', home.everyday.id)
+        .where('amount_cents', -cents)
+      assert.lengthOf(everyday, 3)
+    })
+
   test('test_a_proven_leg_in_another_savings_wins_over_a_late_income_in_the_rules_account', async ({
     client,
     assert,

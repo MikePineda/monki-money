@@ -5,7 +5,11 @@ import {
   suggestionInputFor,
 } from '#domain/importing/suggesters/category_suggester'
 import { daysBetween } from '#domain/importing/iso_days'
-import { TRANSFER_LEG_WINDOW_DAYS, detectTransfer } from '#domain/importing/transfer_detector'
+import {
+  TRANSFER_LEG_WINDOW_DAYS,
+  detectTransfer,
+  isLateLeg,
+} from '#domain/importing/transfer_detector'
 import {
   holderCounterparts,
   knownLinkedHolderKeys,
@@ -106,7 +110,9 @@ export class ZeroAmountStep implements ResolverStep {
  * row that creates a transfer may do so without a person is decided once,
  * after every step: `TransferProofStep`.
  * Each opposite leg is claimed by one row only: the one whose reference the
- * leg's bank row carries, when the file has it.
+ * leg's bank row carries, when the file has it. Late legs (`isLateLeg`) are
+ * offered last, to transfers still without a leg, so a row never loses the
+ * leg of its own days to one that could only take it as late.
  */
 export class TransferStep implements ResolverStep {
   run(rows: readonly ResolvedRow[], context: ResolverContext): ResolvedRow[] {
@@ -120,24 +126,31 @@ export class TransferStep implements ResolverStep {
       linkedHolders,
       rows.map((resolved) => resolved.row)
     )
-    return rows.map((resolved) => {
-      if (resolved.settled) return resolved
-      const own = resolved.row.transferReference ?? null
+    const detect = ({ row }: ResolvedRow, late: boolean) => {
+      const own = row.transferReference ?? null
       // A leg the reference proves belongs to another row of the file is kept for it.
       const legs = context.transferLegs.filter((leg) => {
         const reference = leg.bankRow?.reference ?? null
         const anothers = reference !== null && reference !== own && references.has(reference)
-        return !claimed.has(leg) && !anothers
+        return !claimed.has(leg) && !anothers && (late || !isLateLeg(row, leg))
       })
-      const transfer = detectTransfer(resolved.row, {
+      const transfer = detectTransfer(row, {
         rules: context.rules,
         legs,
         accounts: context.accounts,
         linkedHolders,
         holderKeys,
       })
+      if (transfer?.oppositeLeg) claimed.add(transfer.oppositeLeg)
+      return transfer
+    }
+    const near = rows.map((resolved) => (resolved.settled ? null : detect(resolved, false)))
+    const transfers = near.map((transfer, index) =>
+      transfer && !transfer.oppositeLeg ? detect(rows[index], true) : transfer
+    )
+    return rows.map((resolved, index) => {
+      const transfer = transfers[index]
       if (!transfer) return resolved
-      if (transfer.oppositeLeg) claimed.add(transfer.oppositeLeg)
 
       const known = transfer.counterpartAccountId !== null
       const reason = !known

@@ -90,6 +90,51 @@ const linkedTransfer = stagedRow({
   cardSuffix: null,
 })
 
+/** A 25.00 debit of the everyday account to savings (`savingContext`'s learned rule). */
+function savingDebit({ date, ...overrides }: Partial<StagedRow> & { date: string }): StagedRow {
+  return stagedRow({
+    accountId: EVERYDAY,
+    amountCents: -2500,
+    date,
+    bankDate: date,
+    externalHash: `saving-${date}-${overrides.transferReference ?? ''}`,
+    details: `${overrides.transferReference ? `ONLINE ${overrides.transferReference} ` : ''}Monthly saving`,
+    descriptionNormalized: 'Monthly saving',
+    merchantKey: 'monthly saving',
+    merchantFullKey: 'monthly saving',
+    nabCategory: 'Internal transfers',
+    nabMerchant: null,
+    cardSuffix: null,
+    ...overrides,
+  })
+}
+
+/** Both accounts imported before, and a learned rule sends `Monthly saving` to savings. */
+function savingContext(overrides: Partial<ResolverContext>): ResolverContext {
+  return context({
+    accounts: [
+      householdAccount({ id: EVERYDAY, kind: 'transaction' }),
+      householdAccount({ id: SAVINGS }),
+    ],
+    rules: [
+      merchantRule({ pattern: 'monthly saving', categoryId: null, transferAccountId: SAVINGS }),
+    ],
+    importedAccountIds: new Set([EVERYDAY, SAVINGS]),
+    ...overrides,
+  })
+}
+
+/** Deterministic numbers in [0, 1) (mulberry32). */
+function seeded(seed: number): () => number {
+  let state = seed
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
 test.group('Importing / resolver', () => {
   test('test_reimporting_the_same_file_is_all_duplicates', async ({ assert }) => {
     const rows = sampleRows()
@@ -807,6 +852,102 @@ test.group('Importing / resolver', () => {
     assert.equal(pair.transfer?.oppositeLeg, credit, 'the same reference')
     assert.equal(pair.resolution, 'transfer_leg')
     assert.isNull(other.transfer?.oppositeLeg ?? null)
+  })
+
+  test('test_a_late_leg_is_never_taken_from_the_row_it_belongs_to_by_day', async ({ assert }) => {
+    // Savings already shows the 6 April credit, no references. The 10 April
+    // debit comes first in the file and could only take that credit as late.
+    const [tenth, sixth] = ['2026-04-10', '2026-04-06'].map((date) => savingDebit({ date }))
+    const credit = transferLeg({
+      accountId: SAVINGS,
+      amountCents: 2500,
+      date: '2026-04-06',
+      transactionId: 77,
+      bankRow: { reference: null, internalTransfer: true },
+    })
+
+    const [later, pair] = await resolve([tenth, sixth], savingContext({ transferLegs: [credit] }))
+
+    assert.equal(pair.transfer?.oppositeLeg, credit)
+    assert.equal(pair.resolution, 'transfer_leg')
+    assert.isNull(later.transfer?.oppositeLeg ?? null, 'its own transfer')
+
+    // Alone, the late credit is still offered to a person.
+    const [alone] = await resolve([tenth], savingContext({ transferLegs: [credit] }))
+    assert.equal(alone.resolution, 'needs_confirmation')
+    assert.equal(alone.transfer?.oppositeLeg, credit)
+  })
+
+  /**
+   * Equal debits within two weeks, some typed in the app up to two days
+   * before the bank dated them. The person answers what is asked from the
+   * truth: a typed debit is one of the typed transfers still free (equal
+   * amounts: any of them), any other is a new transfer.
+   *
+   * Left out, because docs/import-pipeline.md lists it as ambiguous: a leg
+   * with no reference (a typed one never has it) proposed for a debit nobody
+   * typed. The person turns it down, and an equal debit that lost that leg
+   * has already filed alone, as before the late legs existed.
+   */
+  test('test_equal_transfers_typed_and_imported_never_outnumber_the_banks_debits', async ({
+    assert,
+  }) => {
+    const seeds = 600
+    let checked = 0
+    for (let seed = 1; seed <= seeds; seed++) {
+      const random = seeded(seed)
+      const day = (number: number) => `2026-04-${String(number).padStart(2, '0')}`
+      const referenced = random() < 0.5
+      const debits = Array.from({ length: 2 + Math.floor(random() * 4) }, (_, index) => {
+        const posted = 3 + Math.floor(random() * 14)
+        const typedOn = random() < 0.6 ? posted - Math.floor(random() * 3) : null
+        return { index, posted, typedOn }
+      }).sort((a, b) => b.posted - a.posted)
+      const typed = debits
+        .filter((debit) => debit.typedOn !== null)
+        .map((debit) => ({ debit, order: random() }))
+        .sort((a, b) => a.order - b.order)
+        .map(({ debit }, position) =>
+          candidate({
+            id: 900 + position,
+            accountId: EVERYDAY,
+            amountCents: -2500,
+            date: day(debit.typedOn!),
+            payee: null,
+            transferLeg: true,
+            provenReference: null,
+          })
+        )
+      const rows = debits.map((debit) =>
+        savingDebit({
+          date: day(debit.posted),
+          ...(referenced ? { transferReference: `C${String(debit.index).padStart(10, '0')}` } : {}),
+        })
+      )
+
+      const resolved = await resolve(rows, savingContext({ candidates: typed }))
+
+      const turnedDown = resolved.some(
+        (row, index) => row.resolution === 'needs_confirmation' && debits[index].typedOn === null
+      )
+      if (turnedDown) continue
+      checked++
+
+      const free = new Set(typed.map((leg) => leg.id))
+      for (const row of resolved) {
+        if (row.resolution === 'auto_matched') free.delete(row.matchTransactionId!)
+      }
+      let transfers = typed.length
+      resolved.forEach((row, index) => {
+        if (row.resolution === 'auto_matched') return
+        const [pick] = free
+        const answer = row.resolution === 'needs_confirmation' && debits[index].typedOn !== null
+        if (answer && pick !== undefined) free.delete(pick)
+        else transfers++
+      })
+      assert.isAtMost(transfers, debits.length, `seed ${seed}: ${JSON.stringify(debits)}`)
+    }
+    assert.isAbove(checked, seeds * 0.9, 'the ambiguous cases are the exception')
   })
 
   test('test_two_staged_rows_file_only_as_each_others_leg', ({ assert }) => {

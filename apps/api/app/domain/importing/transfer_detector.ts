@@ -61,6 +61,11 @@ function legStrength(row: TransferSubject, leg: TransferLeg): 0 | 1 | 2 {
   return Math.abs(daysBetween(row.date, leg.date)) <= TRANSFER_LEG_WINDOW_DAYS ? 1 : 2
 }
 
+/** A leg only offered because the bank may date one side late: beyond two days, nothing proves it. */
+export function isLateLeg(row: TransferSubject, leg: TransferLeg): boolean {
+  return legStrength(row, leg) === 2
+}
+
 /**
  * Opposite amount, another account, within two days; closest first. A leg
  * whose bank row carries the row's own reference wins over every other

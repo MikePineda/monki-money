@@ -110,6 +110,15 @@ export function isMatchCandidate(row: MatchableRow, candidate: CandidateTx): boo
   )
 }
 
+/** A candidate only the slack lets in: outside the date window, and nothing proves it. */
+export function isLateCandidate(row: MatchableRow, candidate: CandidateTx): boolean {
+  return (
+    isMatchCandidate(row, candidate) &&
+    !inWindow(row, candidate) &&
+    referenceCheck(row, candidate) !== 'equal'
+  )
+}
+
 function datePoints(row: MatchableRow, candidate: CandidateTx): number {
   const distance = Math.min(
     Math.abs(daysBetween(row.date, candidate.date)),
@@ -185,9 +194,7 @@ function scoreCandidate(
  * nothing about today's purchase. It counts when there is no other.
  */
 function uniqueCandidate(row: MatchableRow, eligible: readonly CandidateTx[]): CandidateTx | null {
-  const close = eligible.filter(
-    (candidate) => inWindow(row, candidate) || referenceCheck(row, candidate) === 'equal'
-  )
+  const close = eligible.filter((candidate) => !isLateCandidate(row, candidate))
   const counted = close.length > 0 ? close : eligible
   return counted.length === 1 ? counted[0] : null
 }

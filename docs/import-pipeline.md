@@ -62,7 +62,8 @@ rows only (partial unique index `WHERE resolution <> 'duplicate'`).
    a leg whose bank row carries the row's own reference wins over all and
    counts up to a week away, a leg with another reference is never taken,
    and an unproven leg 3 to 7 days away is taken last so the row asks; a leg
-   whose reference another row of the file carries is kept for that row),
+   whose reference another row of the file carries is kept for that row, and
+   those late legs are only offered once every row took the leg of its days),
    else the rule's account; on a row with the bank's transfer signal, a rule
    nobody typed (learned, or a bank default such as `Linked Acc Trns` ->
    savings) yields to an opposite leg in another account at the same bank
@@ -104,10 +105,17 @@ rows only (partial unique index `WHERE resolution <> 'duplicate'`).
    candidate inside the window or proven by the reference).
    Tiers: >= 80 `auto_matched`; 50-79 `needs_confirmation`; < 50 unchanged;
    two candidates >= 80 -> `needs_confirmation`. A batch never claims a
-   candidate twice. Future-dated rows are never auto-matched. A transfer
-   leg is never linked without a person unless the bank proves it (see
-   "The bank reference and parked legs"): a row without the bank's transfer
-   signal stays below 80 whatever its points.
+   candidate twice, and assigns in two passes (`assignMatches`): first the
+   candidates inside the window or proven by the reference, then, for the
+   rows left without a match, the late legs nobody took (up to a week beyond
+   the window), which only a person accepts. So a late leg never takes a
+   match from the row it belongs to by day. Ambiguous, and not solved: among
+   equal transfers with no reference, a leg proposed for a row that turns out
+   not to be its own stays free once the person turns it down, while an equal
+   row that lost it may already file alone. Future-dated rows are never
+   auto-matched. A transfer leg is never linked without a person unless the
+   bank proves it (see "The bank reference and parked legs"): a row without
+   the bank's transfer signal stays below 80 whatever its points.
 5. **Suggest category** for rows that will become new spending/income
    (rule -> NAB map -> LLM -> none; a trusted answer stops the chain, a later
    link replaces a tentative one when trusted or more confident).
@@ -507,7 +515,7 @@ rule's destination or trust, with its guard and the spec that covers it
 | `transfer` reuses a ledger row as the other leg (`existingLeg`)   | `TransferProofStep` pairing proof (same reference up to a week; with none, the bank's own transfer row in the named account within two days; one side only asks); else asks, and `existingLeg` only takes a row in the picked account (a proven one private to someone else refuses the confirm) | matrix `pairing` and `late_pairing` doors, `…reference_on_one_side_only…split_expense…`, `…hand_typed_expense_in_the_wallet…`, `…proven_leg_in_another_savings_wins…`, `upload_pairs_matrix` `…partner_confirming…`, `savings_catchup` `…late_savings_credit…`, unit `…ledger_row…only_with_proof` |
 | `transfer` links another batch's staged row (`stagedLeg`)         | staging: the same pairing proof from that bank row, then both must end as each other's `transfer_leg` (`unpairedStagedLegs`); confirm: the other row files or still waits for this transfer; tied to this one and filed or decided as something else, 422 `E_IMPORT_TRANSFER_CLAIMED`            | `staging` `…links_both_legs_once`, `…never_pair_across_different_references`, `…ask_when_one_side_lacks_the_reference`, `…both_asked_legs…whatever_the_confirm_order`, `…refused_when_the_other_bank_row…`; `upload_pairs_matrix` (both confirm orders)                                            |
 | `match` -> `moveLeg` moves a parked leg here                      | the matcher auto-matches a parked leg only when the reference proves it; else a person picks it                                                                                                                                                                                                  | `savings_never_exported` `…claim_their_legs…`, `…parked_legs_are_offered…`                                                                                                                                                                                                                         |
-| `match` links a leg of this account dated late (up to a week)     | only the same reference auto-matches it; without one it is offered below the auto tier                                                                                                                                                                                                           | `savings_catchup` `…late_savings_credit…`, unit `…late_leg_of_this_account…`                                                                                                                                                                                                                       |
+| `match` links a leg of this account dated late (up to a week)     | only the same reference auto-matches it; without one it is offered below the auto tier                                                                                                                                                                                                           | `savings_catchup` `…late_savings_credit…`, unit `…late_leg_of_this_account…`, `…late_leg_is_offered_only_after_every_row…`, matrix `…typed_transfers_the_bank_dates_a_day_later…`                                                                                                                  |
 | Unattended backfill (`import:nab`, `isAutoConfirmable`)           | `--confirm-auto` and `--confirm-staged` confirm only rows the resolver settled (the invariant ran at staging); guessed transfers and asked rows stay; `--confirm-staged` acts as the uploader                                                                                                    | `import_nab_command`                                                                                                                                                                                                                                                                               |
 | Bulk "accept suggested"                                           | sets `transfer_leg` only on a guessed transfer (already past the invariant); asked rows carry nothing                                                                                                                                                                                            | web `import-row.spec.ts`; matrix (asked rows stay undecided)                                                                                                                                                                                                                                       |
 | `retarget` moves a learned rule after a claim                     | proven claims only, never when the memo names another account; sets `retargeted_from_account_id`                                                                                                                                                                                                 | `savings_never_exported` `…claim_moved_asks…`, `…also_names_a_never_exported_account`                                                                                                                                                                                                              |

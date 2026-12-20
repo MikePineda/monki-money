@@ -431,6 +431,49 @@ test.group('Importing / match assignment', () => {
     )
   })
 
+  test('test_a_late_leg_is_offered_only_after_every_row_took_its_own ({label})')
+    .with([
+      { label: 'no references, 9 October typed first', referenced: false, typed: [9, 8] },
+      { label: 'no references, 8 October typed first', referenced: false, typed: [8, 9] },
+      { label: 'references, 9 October typed first', referenced: true, typed: [9, 8] },
+      { label: 'references, 8 October typed first', referenced: true, typed: [8, 9] },
+    ])
+    .run(({ assert }, { referenced, typed }) => {
+      // Typed on 8 and 9 October, dated 9 and 10 by the bank; nobody typed the 5 October one.
+      const day = (number: number) => `2026-10-${String(number).padStart(2, '0')}`
+      const row = (date: number) =>
+        transferCredit({
+          details: `${referenced ? `ONLINE B00000000${String(date).padStart(2, '0')} ` : ''}Bills`,
+          externalHash: `row-${date}`,
+          date: day(date),
+          bankDate: day(date),
+          suggestedPaidByUserId: null,
+        })
+      const legs = typed.map((date, index) =>
+        parkedLeg({
+          id: 400 + index,
+          date: day(date),
+          parkedInAccountId: undefined,
+          paidByUserId: null,
+        })
+      )
+      const idOf = (date: number) => legs.find((leg) => leg.date === day(date))!.id
+
+      const outcome = (results: ReturnType<typeof assignMatches>) =>
+        results.map((result) => [result.resolution, result.transactionId])
+      assert.deepEqual(outcome(assignMatches([row(10), row(9), row(5)], legs)), [
+        // Both legs are two days or less from it: alone or asked, it is the 8 October one.
+        [typed[0] === 9 ? 'auto_matched' : 'needs_confirmation', idOf(8)],
+        ['auto_matched', idOf(9)],
+        ['new', null],
+      ])
+      // Left over, the late leg is still offered to a person.
+      assert.deepEqual(outcome(assignMatches([row(9), row(5)], legs)), [
+        ['auto_matched', idOf(9)],
+        ['needs_confirmation', idOf(8)],
+      ])
+    })
+
   test('test_a_late_leg_of_this_account_is_proven_by_the_reference_or_offered_to_a_person', ({
     assert,
   }) => {
