@@ -5,9 +5,10 @@ import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/trans
 import type { Transaction } from '../../../core/api/api-types'
 import { failureMessage } from '../../../core/api/error-messages'
 import { toApiError } from '../../../core/api/http-errors'
+import { HOUSEHOLD_TIME_ZONE } from '../../../core/platform/time-zone.token'
 import { TagsStore } from '../../../core/ledger/tags.store'
 import { ToastStore } from '../../../core/ui/toast.store'
-import { formatWeekdayDate } from '../../../domain/dates'
+import { formatDay, formatWeekdayDate } from '../../../domain/dates'
 import { receiptTargetProblem } from '../../../domain/receipt-onto'
 import { AmountDisplayComponent } from '../../../shared/ui/amount-display/amount-display.component'
 import { APP_LOCALE } from '../../../shared/ui/app-locale.token'
@@ -83,7 +84,8 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
  *   split. With unsaved edits the button is disabled and says to save or
  *   undo them first;
  * - a row an assistant added says so in a quiet caption under the title
- *   ("Added with Claude").
+ *   ("Added with Claude"); one it only changed (a tagged transfer too) says
+ *   that and the day ("Changed with Claude on 20 Dec 2026").
  * Field errors from a 422 stay under their fields; the list updates
  * optimistically behind the sheet.
  */
@@ -105,18 +107,24 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
         @if (failure(); as message) {
           <app-banner class="mx-4" status="critical" [message]="message" />
         }
+        @if (mode() === 'entry' || mode() === 'transfer') {
+          <!-- Quiet metadata, right under the title: who added the row, or last changed it. -->
+          @if (row()?.addedWith; as name) {
+            <p class="mx-4 text-caption text-ink-3" data-testid="transactions.edit.addedWith">
+              {{ 'transactions.edit.addedWith' | transloco: { name } }}
+            </p>
+          } @else if (changedWith(); as change) {
+            <p class="mx-4 text-caption text-ink-3" data-testid="transactions.edit.changedWith">
+              {{ 'transactions.edit.changedWith' | transloco: change }}
+            </p>
+          }
+        }
         @switch (mode()) {
           @case ('loading') {
             <app-skeleton class="mx-4" height="48px" />
             <app-skeleton class="mx-4" height="48px" />
           }
           @case ('entry') {
-            <!-- Quiet metadata, right under the title: who added the row. -->
-            @if (row()?.addedWith; as name) {
-              <p class="mx-4 text-caption text-ink-3" data-testid="transactions.edit.addedWith">
-                {{ 'transactions.edit.addedWith' | transloco: { name } }}
-              </p>
-            }
             @if (row()?.payslipId) {
               <app-banner
                 class="mx-4"
@@ -289,6 +297,7 @@ export class EditSheetComponent implements OnInit {
   private readonly transloco = inject(TranslocoService)
   private readonly injector = inject(Injector)
   private readonly locale = inject(APP_LOCALE)
+  private readonly timeZone = inject(HOUSEHOLD_TIME_ZONE)
   private readonly router = inject(Router)
 
   private readonly form = viewChild(TransactionFormComponent)
@@ -374,6 +383,14 @@ export class EditSheetComponent implements OnInit {
       { label: words[8] ?? '', value: day(row.date) },
       { label: words[11] ?? '', value: this.payerName() || (words[5] ?? '') },
     ]
+  })
+
+  /** The assistant that last changed the row, and the day in the household's time zone. */
+  protected readonly changedWith = computed(() => {
+    const change = this.row()?.changedWith
+    return change
+      ? { name: change.name, date: formatDay(change.at, this.locale(), this.timeZone()) }
+      : null
   })
 
   /** The form holds edits not saved yet. */
