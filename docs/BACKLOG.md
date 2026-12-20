@@ -68,3 +68,6 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-06 Import: when a person files a moved rule's row under a third account the learner points the rule there and it keeps asking; settle the rule on that pick or leave it untouched.
 - 2026-12-06 Import: a credit from a same-bank savings account asks on every everyday import unless the savings export came first; let rules remember the account they were learned on so a confirmed pair can file alone again.
 - 2026-12-06 `import:nab`: a batch it staged can only be confirmed from the review screen (a second run is refused while a batch is staged); add `--confirm-staged <batch>` for backfills.
+- 2026-12-20 Receipts: stop offering a pending hold that is missing from a newer export covering its date (the bank dropped or changed it).
+- 2026-12-20 Receipts: `bankThrough` is the latest date over all accounts, so a purchase on an account imported less recently reads as covered; report the reach per account.
+- 2026-12-20 Receipts: Cancel on the surcharge warning discards the whole scan; go back to the offer instead.
