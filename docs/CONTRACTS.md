@@ -104,7 +104,9 @@ The SPA fallback route (`spa.fallback`) is excluded from the registry
 ## Session and CSRF
 
 Cookie session (`monkimoney_session`, httpOnly, `secure` in production,
-`SameSite=Lax`, 30 days). Every request sets the `XSRF-TOKEN` cookie; every
+`SameSite=Lax`, 30 days). Every request sets the `XSRF-TOKEN` cookie
+(except the session-less MCP routes: `/mcp`, `/.well-known/oauth-*`,
+`/api/oauth/*`, see "MCP connector"); every
 POST/PUT/PATCH/DELETE must send it back as `X-XSRF-TOKEN` (Tuyau does it).
 SPA boot: `GET /api/v1/auth/me` (401 for guests, but the cookie is set), then
 `POST /api/v1/auth/login`. Login, logout-all, password change and password
@@ -232,6 +234,11 @@ carry the same tables, rows and columns (`app/services/households/export_tables.
 | `ownershipTransfers` | `ownership_transfers.csv` | Ownership handovers (from, to, when)                                                                                                                     |
 | `linkedHolders`      | `linked_holders.csv`      | Linked holders' accounts: one row per (holder key, account) with its confirmation count and last confirmation                                            |
 
+- Not exported: MCP connections (`oauth_grants`), registered OAuth clients,
+  authorization requests and tokens. A connection is a person's own security
+  setting, not household data (the owner's export would otherwise reveal
+  which apps the partner connected); each person sees theirs in Settings
+  (`oauth.connections.index`).
 - Only the current household's rows, read page by page in id order with
   a keyset (memory stays flat; rows added or deleted mid-export never
   repeat nor vanish). No secrets: password hashes, tokens, invitation
@@ -742,3 +749,136 @@ name, never by what it holds.
 | `push.subscriptions.store`   | `POST /push/subscriptions`       | Household. `PushSubscription.toJSON()`: `{ endpoint (https on an allowed push service host, see the runbook, ≤ 2048), expirationTime?, keys: { p256dh (65-byte P-256 point), auth (16 bytes) } }` → 201 `PushSubscription` (new) or 200 (the same endpoint again: keys, user agent and household refreshed, `failures` reset; both stamp `lastSeenAt`; at most 10 devices per person, the least recently registered goes). 404 `E_ROW_NOT_FOUND` when the endpoint is someone else's (nothing changes; the browser subscribes anew). 422 `endpoint`/`pushEndpoint`, `keys.p256dh` \| `keys.auth`/`pushKey` |
 | `push.subscriptions.destroy` | `DELETE /push/subscriptions`     | Household. `{ endpoint }` → 204; 404 `E_ROW_NOT_FOUND` for an endpoint that is not one of the person's devices in this household                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `push.subscriptions.remove`  | `DELETE /push/subscriptions/:id` | Household. One of the person's devices (Settings) → 204; 404 `E_ROW_NOT_FOUND` for a partner's, another household's or a missing id                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+## MCP connector
+
+monkimoney is a remote MCP server (read only in this phase) that a person
+adds to Claude as a custom connector: `<APP_URL>/mcp`. Two doors, never
+mixed:
+
+- the cookie API (`/api/v1`, session + CSRF) for the SPA, including the
+  consent screen and Settings > Connections below;
+- `/mcp`, which only a `Bearer` access token opens. The session cookie
+  opens nothing there and a Bearer token opens nothing under `/api/v1`.
+
+`/mcp`, the discovery documents and `/api/oauth/*` never create, read or
+write a session (no `Set-Cookie`, no CSRF; `app/services/http/sessionless_routes.ts`).
+`MCP_ENABLED=false` (the kill switch) answers 404 on all of them and on
+`oauth.*`; `GET /config` reports it as `mcpEnabled`.
+
+### Discovery
+
+| Name                                 | Method and path                                 | Notes                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `oauth_server.resource_metadata_mcp` | `GET /.well-known/oauth-protected-resource/mcp` | RFC 9728: `{ resource: '<origin>/mcp', authorization_servers: ['<origin>'], scopes_supported: ['read'], bearer_methods_supported: ['header'], resource_name }`. `no-store`                                                                                                                                                                                     |
+| `oauth_server.resource_metadata`     | `GET /.well-known/oauth-protected-resource`     | The same document at the root path                                                                                                                                                                                                                                                                                                                             |
+| `oauth_server.metadata`              | `GET /.well-known/oauth-authorization-server`   | RFC 8414: issuer (`APP_URL`'s origin), the four endpoints below, `response_types_supported: ['code']`, `grant_types_supported: ['authorization_code', 'refresh_token']`, `code_challenge_methods_supported: ['S256']`, `token_endpoint_auth_methods_supported: ['none']`, `scopes_supported: ['read']`, `authorization_response_iss_parameter_supported: true` |
+
+Everything is derived from `APP_URL`; these are routes at the root of the
+origin, never the SPA.
+
+### Authorization server
+
+Under `/api/oauth/` on purpose: the installed PWA's service worker answers
+every other navigation with `index.html` (`ngsw-config.json` excludes only
+`/api/**`). Protocol errors answer `{ error, error_description }` (RFC 6749
+§5.2; `invalid_client` 401, the rest 400) with `Cache-Control: no-store`;
+descriptions are for client developers, not user copy.
+
+| Name                     | Method and path            | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `oauth_server.register`  | `POST /api/oauth/register` | RFC 7591, JSON. Public clients only: `token_endpoint_auth_method` absent or `none` (else `invalid_client_metadata`), `grant_types` ⊆ `authorization_code, refresh_token`, `response_types` ⊆ `code`, `client_name` ≤ 200 (trimmed). `redirect_uris` (1-10): https on any host or http on a loopback host (`127.0.0.1`, `[::1]`, `localhost`), no fragment, no userinfo, ≤ 2000 characters (else `invalid_redirect_uri`) → 201 `{ client_id (mm_client_…), client_id_issued_at, client_name?, redirect_uris, grant_types, response_types: ['code'], token_endpoint_auth_method: 'none', scope: 'read' }`. Any requested scope answers `read`; the client is never tied to the scopes it registered with                                                                                                                                                                                                 |
+| `oauth_server.authorize` | `GET /api/oauth/authorize` | Checks `client_id` and `redirect_uri` FIRST: unknown client → 400 `E_OAUTH_INVALID_CLIENT`, redirect URI not registered → 400 `E_OAUTH_INVALID_REDIRECT_URI` (`{ message, code }`, translated, never a redirect). `redirect_uri` is the exact registered string, except loopback URIs, which match on any port (RFC 8252). Then, back to the client with `error`, `error_description`, `state` and `iss` (RFC 9207): `response_type` not `code` → `unsupported_response_type`; `code_challenge` missing or malformed, or `code_challenge_method` not `S256` (plain, or absent) → `invalid_request`; `resource` present and not `<origin>/mcp` (one trailing slash tolerated, see below) → `invalid_target`; `state` over 1000 characters → `invalid_request`. Otherwise the request is parked (15 minutes, scopes `['read']` whatever `scope` asked) → 302 to `<APP_URL>/connect?request=<request id>` |
+| `oauth_server.token`     | `POST /api/oauth/token`    | Form-encoded body (never the query string). `grant_type=authorization_code` with `code`, `client_id`, `code_verifier` (PKCE S256), optional `redirect_uri` (must equal the authorize one) and `resource`; `grant_type=refresh_token` with `refresh_token`, optional `client_id` (must be the grant's client), `resource` and `scope` (ignored: the grant's scopes are returned) → `{ access_token, token_type: 'Bearer', expires_in: 3600, refresh_token, scope: 'read' }`, `Cache-Control: no-store`. Errors: `invalid_request` (missing parameter), `invalid_client` (unknown `client_id`, 401), `invalid_grant` (code or refresh token unknown, expired, already used, of another client, wrong verifier or redirect URI; the grant revoked; the person no longer resolves, see "Who a token acts for"), `invalid_target`, `unsupported_grant_type`                                                 |
+| `oauth_server.revoke`    | `POST /api/oauth/revoke`   | RFC 7009, form-encoded `token` (access or refresh), optional `token_type_hint`, `client_id`. Revokes the whole grant. Always 200 (unknown token, another client's `client_id`: nothing happens)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+Lifetimes: parked request 15 minutes, code 5 minutes, access token 1 hour,
+refresh token 60 days, rotated on every use. Scopes: only `read` exists and
+is granted; `scopes_supported: ['read']`. A later `write` scope will be
+granted through a new consent, without registering the client again.
+
+`resource` (RFC 8707) is compared as a string with `<origin>/mcp`,
+tolerating one trailing slash (`<origin>/mcp/`): some clients normalise the
+URL that way. A query or a fragment never matches. Access tokens are only
+ever issued for that one resource.
+
+**Token formats.** Opaque random values (32 bytes, base64url) with a prefix
+per kind: access token `mm_at_`, refresh token `mm_rt_`, authorization code
+`mm_ac_`, request id `mm_rq_` (client ids are public: `mm_client_`). A
+refresh token never opens `/mcp` and an access token never refreshes. The
+database stores only their SHA-256; the prefixes let log redaction and
+secret scanners recognise them.
+
+**Retries and replays (strict OAuth 2.1, no grace window).** A code works
+once and a refresh token works once (rotation). Spending is one conditional
+`UPDATE … WHERE used_at IS NULL RETURNING`, so two racing requests get
+exactly one success. Presenting a code or a refresh token that was already
+spent answers `invalid_grant` and revokes the whole grant (every token of
+it), as RFC 6749 §4.1.2 and the OAuth 2.1 / Security BCP rotation rules ask:
+the server cannot tell a thief from a retry. A failed check (wrong verifier,
+another client) still burns the code. Consequence: a client that loses the
+response of a refresh (or refreshes twice in parallel) loses the connection
+and the person reconnects in Claude, one click. Why not a grace window: only
+hashes are stored, so a retry could only be answered with a new pair, which
+is exactly what rotation exists to stop a stolen token from getting; Claude
+refreshes from its servers, where a lost response is rare, and a reconnect
+costs little.
+
+### Consent and connections (cookie API)
+
+`:requestId` is the opaque id the authorize endpoint put in the consent
+URL. Every miss (unknown, expired, already approved or denied, by anyone)
+is the same 404 `E_OAUTH_REQUEST_NOT_FOUND`. A request is bound to nobody
+until it is approved; approving binds it to the logged-in person and their
+current household. CSRF applies like everywhere in `/api/v1`.
+
+| Name                        | Method and path                           | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `oauth.requests.show`       | `GET /oauth/requests/:requestId`          | Logged in. `{ data: { clientName (what the client calls itself, or null), displayName, trust, redirectHost, scopes: ['read'], expiresAt } }`. Trust is judged by the redirect host, never by the name: `claude.ai` or `claude.com` (exact hosts) → `known`, `displayName: 'Claude'`; a loopback host → `local` ("a program on this device"); anything else → `unknown` (show `redirectHost`). `displayName` falls back to the host                                                                                                                    |
+| `oauth.requests.approve`    | `POST /oauth/requests/:requestId/approve` | Household chain: 403 `E_EMAIL_NOT_VERIFIED` (verify first), `E_NO_HOUSEHOLD` (create or join one first), `E_HOUSEHOLD_PENDING_DELETION` / `E_HOUSEHOLD_SUSPENDED`; the request stays pending, so the person can fix it and come back. → `{ data: { redirectUrl } }`: the client's redirect URI with `code`, `state` and `iss`; the web navigates to it. Creates the grant with the person's `session_version`. A person keeps at most 10 active grants: approving an eleventh revokes the least recently used. Two racing approvals: one 200, one 404 |
+| `oauth.requests.deny`       | `POST /oauth/requests/:requestId/deny`    | Logged in. → `{ data: { redirectUrl } }` with `error=access_denied`, `state` and `iss`                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `oauth.connections.index`   | `GET /oauth/connections`                  | Logged in. The person's own active grants, newest first: `{ data: [{ id, displayName, trust, host, scopes, createdAt, lastUsedAt }] }` (`lastUsedAt`: last `/mcp` call, minute precision; null before the first). Never a token or a hash                                                                                                                                                                                                                                                                                                             |
+| `oauth.connections.destroy` | `DELETE /oauth/connections/:id`           | Logged in. Revokes one of the person's own active grants → 204; its tokens stop working at once. Anyone else's (the partner's included), a revoked or a missing id → 404 `E_OAUTH_CONNECTION_NOT_FOUND`                                                                                                                                                                                                                                                                                                                                               |
+
+### The `/mcp` door
+
+| Name         | Method and path | Notes                                                                                                                                                                                                                                                          |
+| ------------ | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp.post`   | `POST /mcp`     | MCP Streamable HTTP, stateless. 2026-07-28 clients get JSON responses (`responseMode: 'json'`); 2025-era clients (`initialize`, protocol 2025-06-18 / 2025-11-25) are served by the SDK's stateless legacy fallback. `Cache-Control: no-store`, never a cookie |
+| `mcp.get`    | `GET /mcp`      | Authenticated first; then 405 (no server-initiated stream on a stateless server)                                                                                                                                                                               |
+| `mcp.delete` | `DELETE /mcp`   | Authenticated first; then 405 (no session to end)                                                                                                                                                                                                              |
+
+Checks, in order: an `Origin` header, when present, must be `APP_URL`'s
+origin (else 403 `E_FORBIDDEN_ORIGIN`); `Authorization: Bearer <access
+token>` must be an unexpired access token of an unrevoked grant whose
+person still resolves (below), else 401 with `WWW-Authenticate: Bearer
+error="invalid_token", error_description="…", resource_metadata="<APP_URL>/.well-known/oauth-protected-resource/mcp"`
+(no `error` when no token was sent); then the per-grant rate limit.
+
+**Who a token acts for** is resolved again on every `/mcp` call and every
+refresh: the user exists, has the `session_version` stamped on the grant at
+approval, still has the grant's household as their current one, has a
+verified email, and that household is active (the same rules as the cookie
+API's household middleware: `resolveHouseholdContext`). "Log out
+everywhere", a password change or reset (a new `session_version`) and
+leaving the household revoke the grant; an unverified email, a suspended
+household or one pending deletion only refuse (401 / `invalid_grant`) until
+fixed. Deleting the account or the household deletes its grants and tokens
+(foreign keys cascade).
+
+Rate limits (429 with `Retry-After`; client IP from `clientIp(ctx)`):
+register 300/min per IP, token and revoke 600/min per IP, authorize 120/min
+per IP (many Claude users share Anthropic's egress addresses), `/mcp`
+1200/min per IP before the token is checked and 120/min per grant after.
+
+Housekeeping (on every registration and approval, no scheduler): requests
+whose request and code windows are over, expired tokens (a rotated refresh
+token is kept until its expiry so its replay is recognised), grants left
+without any token, grants revoked more than 30 days ago, and clients
+registered more than 24 hours ago that nobody ever approved (a client that
+once had a grant stays, so Claude can reuse its registration after a
+disconnect).
+
+### MCP tools
+
+TODO (tools package): the tools, their inputs and outputs.
