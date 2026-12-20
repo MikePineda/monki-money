@@ -212,6 +212,21 @@ test.group('OAuth authorize', () => {
       assert.lengthOf(await OauthAuthorizationRequest.all(), 0)
     })
 
+  test('test_an_overlong_state_is_refused_without_being_echoed', async ({ client, assert }) => {
+    const { client_id: clientId } = await registerClient(client)
+
+    const response = await authorize(client, { clientId, state: 's'.repeat(1001) })
+
+    response.assertStatus(302)
+    assert.deepEqual(errorRedirect(response.header('location')!), {
+      base: CLAUDE_CALLBACK,
+      error: 'invalid_request',
+      state: null,
+      iss: ORIGIN,
+      code: null,
+    })
+  })
+
   test('test_the_resource_may_carry_one_trailing_slash_or_be_left_out', async ({ client }) => {
     const { client_id: clientId } = await registerClient(client)
 

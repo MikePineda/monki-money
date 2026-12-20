@@ -14,8 +14,7 @@ function noStore(ctx: HttpContext) {
 /**
  * The OAuth endpoints machines (and, for authorize, browsers) call, under
  * `/api/oauth/` so the PWA's service worker never answers them. They run
- * without a session (app/services/http/sessionless_routes.ts) and are not
- * part of the Tuyau registry.
+ * without a session (app/services/http/sessionless_routes.ts).
  */
 @inject()
 export default class OauthServerController {

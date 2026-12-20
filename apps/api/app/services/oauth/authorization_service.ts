@@ -99,7 +99,12 @@ export default class AuthorizationService {
       })
 
     if (state && state.length > MAX_STATE_LENGTH) {
-      return fail('invalid_request', 'state is too long')
+      // Not echoed back: it is what is wrong.
+      return withQuery(redirectUri, {
+        error: 'invalid_request',
+        error_description: 'state is too long',
+        iss: urls.issuer,
+      })
     }
     if (query.response_type !== 'code') {
       return fail('unsupported_response_type', 'Only response_type=code is supported')

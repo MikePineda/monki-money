@@ -16,12 +16,12 @@
 | households); tests/functional/tenant_isolation.spec.ts fails when a new
 | `:id` route is not covered.
 |
-| MCP connector: `/mcp` (Bearer access tokens only), the OAuth discovery
-| documents and `/api/oauth/*` run WITHOUT a session (no cookie read or
-| set, no CSRF: app/services/http/sessionless_routes.ts) and are left out
-| of the Tuyau registry (`mcp.` / `oauth_server.` names, adonisrc.ts). The
-| consent and connections API (`oauth.*`) is ordinary cookie API. All of
-| them answer 404 while MCP_ENABLED=false (`mcpEnabled` middleware).
+| MCP connector: `/mcp` (Bearer access tokens only, `mcp.*`), the OAuth
+| discovery documents and `/api/oauth/*` (`oauth_server.*`) run WITHOUT a
+| session (no cookie read or set, no CSRF:
+| app/services/http/sessionless_routes.ts). The consent and connections API
+| (`oauth.*`) is ordinary cookie API. All of them answer 404 while
+| MCP_ENABLED=false (`mcpEnabled` middleware).
 |
 */
 
