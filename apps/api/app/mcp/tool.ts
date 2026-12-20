@@ -79,13 +79,20 @@ export function toolAnnotations(tool: ToolDefinition<z.ZodObject, z.ZodObject>) 
 }
 
 /**
- * Lets a write call through, or throws what the model reads: without the
- * grant's `write` scope nothing runs and nothing is counted; with it, the
- * call counts against the grant's hourly cap (shared limiter store, so it
- * holds across replicas).
+ * Lets a write call through the scope gate, or throws what the model reads:
+ * without the grant's `write` scope nothing runs and nothing is counted.
  */
-async function admitWrite(ctx: ToolContext) {
+function assertWriteScope(ctx: ToolContext) {
   if (!ctx.principal.scopes.includes('write')) throw ToolError.writeNotAllowed()
+}
+
+/**
+ * Counts a write call against the grant's hourly cap (shared limiter
+ * store, so it holds across replicas), or throws `write_rate_limited`.
+ * Called inside the grant's slot, just before the work: a call refused as
+ * busy never counts.
+ */
+async function consumeWriteCap(ctx: ToolContext) {
   try {
     await limiter
       .use({ requests: MCP_WRITES_PER_HOUR_PER_GRANT, duration: '1 hour' })
@@ -100,8 +107,9 @@ async function admitWrite(ctx: ToolContext) {
 
 /**
  * Registers `tool` behind the one wrapper every tool shares: a write tool
- * first passes the scope gate and the write cap (`admitWrite`); then it
- * waits for one of the grant's slots (app/mcp/tool_slots.ts), answers the
+ * first passes the scope gate; then every tool waits for one of the
+ * grant's slots (app/mcp/tool_slots.ts), where a write tool's call counts
+ * against the write cap just before it runs; it answers the
  * structured content plus the same JSON as text, maps failures to a short
  * message (`isError`), and logs each call (who, which tool, how long, the
  * outcome), never its arguments or its answer.
@@ -123,10 +131,11 @@ export function registerTool<Input extends z.ZodObject, Output extends z.ZodObje
     const durationMs = () => Math.round(performance.now() - started)
 
     try {
-      if (tool.access === 'write') await admitWrite(ctx)
-      const structuredContent = (await toolSlots.run(who.grantId, async () =>
-        tool.output.parse(await tool.run(args, ctx))
-      )) as Record<string, unknown>
+      if (tool.access === 'write') assertWriteScope(ctx)
+      const structuredContent = (await toolSlots.run(who.grantId, async () => {
+        if (tool.access === 'write') await consumeWriteCap(ctx)
+        return tool.output.parse(await tool.run(args, ctx))
+      })) as Record<string, unknown>
       logger.info({ mcp: { ...who, durationMs: durationMs(), outcome: 'ok' } }, 'mcp tool call')
       return {
         content: [{ type: 'text' as const, text: JSON.stringify(structuredContent) }],

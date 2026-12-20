@@ -4,6 +4,9 @@ import type { McpPrincipal } from '#mcp/principal'
 import { clientTrust } from '#domain/oauth/redirect_uri'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
+/** `assistant_writes.client_name` is varchar(200). */
+const CLIENT_NAME_MAX = 200
+
 export interface AssistantWriteEntry {
   principal: McpPrincipal
   /** The MCP tool that made the change (e.g. `add_transaction`). */
@@ -42,12 +45,17 @@ export default class AssistantWriteLog {
    * The name Settings > Connections and the consent screen show for the
    * grant (`clientTrust`: the known name, a local program's own name, or
    * the host for anyone else), never an unknown client's self-chosen name.
+   * Cut to the column's 200 characters: a long host plus its port can pass
+   * them, and the write must not fail for it.
    */
   static async connectionName(trx: TransactionClientContract, grantId: number) {
     const grant = await OauthGrant.query({ client: trx })
       .where('id', grantId)
       .preload('oauthClient')
       .firstOrFail()
-    return clientTrust(grant.redirectUri, grant.oauthClient.clientName).displayName
+    return clientTrust(grant.redirectUri, grant.oauthClient.clientName).displayName.slice(
+      0,
+      CLIENT_NAME_MAX
+    )
   }
 }

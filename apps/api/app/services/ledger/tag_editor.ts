@@ -8,7 +8,8 @@ import type { BulkEditOptions, BulkEditResult, BulkTagsInput } from '#services/l
 import { privacyViewer } from '#services/ledger/privacy_viewer'
 import { editTags, renameTag } from '#domain/ledger/tag_edits'
 import { isHiddenFrom, type PrivacyViewer } from '#domain/ledger/privacy'
-import type { HouseholdRef } from '#models/mixins/household_scoped'
+import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scoped'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Changes to tags across many rows: renaming (or merging) a tag on every
@@ -74,28 +75,12 @@ export default class TagEditor {
     const viewer = await privacyViewer(household, actor)
 
     return db.transaction(async (trx) => {
-      const selected = await Transaction.query({ client: trx })
-        .withScopes((scopes) => scopes.forHousehold(household))
-        .whereIn('id', ids)
-        .orderBy('id')
-        .forUpdate()
+      const all = await this.lockWithLegs(household, ids, trx)
+      const selected = all.filter((row) => ids.includes(row.id))
       if (options.hiddenAsMissing && selected.some((row) => isHiddenFrom(row, viewer))) {
         throw new FieldError('ids', 'database.exists')
       }
       if (selected.length !== ids.length) throw new FieldError('ids', 'database.exists')
-      const transferIds = [...new Set(selected.map((row) => row.transferId))].filter(
-        (id): id is number => id !== null
-      )
-      const otherLegs =
-        transferIds.length === 0
-          ? []
-          : await Transaction.query({ client: trx })
-              .withScopes((scopes) => scopes.forHousehold(household))
-              .whereIn('transfer_id', transferIds)
-              .whereNotIn('id', ids)
-              .orderBy('id')
-              .forUpdate()
-      const all = [...selected, ...otherLegs]
       await options.locked?.(
         trx,
         all.map((row) => row.id)
@@ -137,6 +122,49 @@ export default class TagEditor {
       const updated = outcomes.filter((outcome) => outcome.skipped === null).length
       return { updated, skipped: ids.length - updated, outcomes }
     })
+  }
+
+  /**
+   * Locks the rows `ids` and the other legs of their transfers in ONE
+   * query ordered by id, the order bulk categorize locks in too: locking
+   * the selection first and the legs after could deadlock against a
+   * categorize of both legs. A leg linked after the query's snapshot is
+   * locked afterwards (rare), so every transfer's legs are always held.
+   */
+  protected async lockWithLegs(
+    household: HouseholdRef,
+    ids: number[],
+    trx: TransactionClientContract
+  ): Promise<Transaction[]> {
+    const locked = await Transaction.query({ client: trx })
+      .withScopes((scopes) => scopes.forHousehold(household))
+      .where((rows) =>
+        rows
+          .whereIn('id', ids)
+          .orWhereIn('transfer_id', (legs) =>
+            legs
+              .from('transactions')
+              .where('household_id', householdIdOf(household))
+              .whereIn('id', ids)
+              .whereNotNull('transfer_id')
+              .select('transfer_id')
+          )
+      )
+      .orderBy('id')
+      .forUpdate()
+
+    const held = new Set(locked.map((row) => row.id))
+    const transferIds = [
+      ...new Set(locked.filter((row) => ids.includes(row.id)).map((row) => row.transferId)),
+    ].filter((id): id is number => id !== null)
+    if (transferIds.length === 0) return locked
+    const late = await Transaction.query({ client: trx })
+      .withScopes((scopes) => scopes.forHousehold(household))
+      .whereIn('transfer_id', transferIds)
+      .whereNotIn('id', [...held])
+      .orderBy('id')
+      .forUpdate()
+    return late.length === 0 ? locked : [...locked, ...late].sort((a, b) => a.id - b.id)
   }
 
   /**

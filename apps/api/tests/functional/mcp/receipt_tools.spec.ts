@@ -653,6 +653,56 @@ test.group('MCP: save_receipt', (group) => {
     await mcp.close()
   })
 
+  test('test_save_receipt_retried_with_one_resulting_line_changes_nothing_more', async ({
+    assert,
+  }) => {
+    const { fixture, base, groceries } = await household()
+    const posted = await bankRow(base)
+    const hold = await bankRow(base, { payee: 'Grocer' }).then(async (row) => {
+      row.merge({ status: 'pending' })
+      return row.save()
+    })
+    const { mcp } = await connectAs(fixture, fixture.owner)
+    const lines = [{ categoryId: groceries.id, amountCents: 5_000, memo: 'Weekly shop' }]
+
+    for (const row of [posted, hold]) {
+      const args = { transactionId: row.id, payee: 'Synthetic Grocer', lines }
+      const first = await saveReceipt(mcp, args)
+      const once = await Transaction.findOrFail(row.id)
+      const second = await saveReceipt(mcp, args)
+
+      assert.isFalse(first.isError, first.text)
+      assert.isFalse(second.isError, second.text)
+      assert.deepEqual(second.data.changed, [])
+      assert.deepEqual(second.data.skipped, [
+        { transactionId: row.id, reason: 'It already has this breakdown: nothing changed.' },
+      ])
+      const after = await Transaction.findOrFail(row.id)
+      assert.deepEqual(after.serialize(), once.serialize())
+      assert.lengthOf(await writesOf(row.id), 1)
+    }
+    await mcp.close()
+  })
+
+  test('test_save_receipt_with_the_rows_own_category_still_clears_its_review_flag', async ({
+    assert,
+  }) => {
+    const { fixture, base, groceries } = await household()
+    const row = await bankRow(base, { categoryId: groceries.id })
+    assert.isTrue(row.needsReview)
+    const { mcp } = await connectAs(fixture, fixture.owner)
+
+    const answer = await saveReceipt(mcp, {
+      transactionId: row.id,
+      lines: [{ categoryId: groceries.id, amountCents: 5_000 }],
+    })
+
+    assert.isFalse(answer.isError, answer.text)
+    assert.lengthOf(answer.data.changed, 1)
+    assert.include(await stored(row.id), { categoryId: groceries.id, needsReview: false })
+    await mcp.close()
+  })
+
   test('test_save_receipt_leaves_the_row_as_patch_transactions_does_with_the_same_body', async ({
     client,
     assert,

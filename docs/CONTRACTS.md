@@ -1047,8 +1047,10 @@ categorise" in monkimoney, Settings > Connections." (logged `errorCode:
 
 **Write cap.** 60 write-tool calls per hour per grant (key
 `mcp_write_<grantId>` in the shared limiter store, so it holds across
-replicas; a one-hour window from the first counted call). Every call that
-passes the scope gate counts, whatever its outcome. Past it: `isError`
+replicas; a one-hour window from the first counted call). A call counts
+once it gets one of the grant's slots, just before it runs, whatever its
+outcome (an invalid input or a "Not found" that ran counts too); a call
+refused as busy (no slot free) does not. Past it: `isError`
 "Too many changes in the last hour. Try again in N minutes." (`errorCode:
 'write_rate_limited'`). Read tools never count.
 
@@ -1069,7 +1071,7 @@ created or changed, in the same database transaction (`AssistantWriteLog.record`
 is gone), `client_name` (the connection's trusted name at write time, the
 consent screen's rule: the known name for a known callback, a local
 program's own name, otherwise the redirect host; never a remote client's
-self-chosen name), `tool`, `action` (`created` | `updated`), `created_at`.
+self-chosen name; cut to 200 characters), `tool`, `action` (`created` | `updated`), `created_at`.
 Never what was written. It cascades from the household and the
 transaction; deleting an account removes its grants, and the trace stays
 with the household's rows, unlinked. A table rather than a new
@@ -1117,7 +1119,8 @@ the same `Not found: …` (the endpoint answers 403 for the private row; the
 tool never reveals it). It runs `PATCH /transactions/:id`'s validator and
 `TransactionService.update` inside one database transaction with the
 trace, never with `applyToFuture` (no merchant rule is learnt). A repeat of
-a call that went through finds its own lines stored and answers
+a call that went through finds its own lines stored (or, for one resulting
+line, the same category, review flag and payee) and answers
 `changed: []`, `skipped: [{ reason: "It already has this breakdown: nothing
 changed." }]`; other lines on a split row are refused as already split.
 
@@ -1129,8 +1132,9 @@ currency (`currencyCode` must be the account's, else `Invalid input`
 naming both); split lines that do not add up say by how many cents they
 are short or over; then, for an expense without `confirmedNotDuplicate`,
 the receipt-matching rule (any account, same amount or up to 3% above,
-±3 days, not a transfer, payslip line or split row, never a partner's
-private row): a match adds nothing and answers `{ added: false,
+±3 days, not a transfer or payslip line, never a partner's private row;
+unlike `GET /receipts/matches`, a split row counts, so a receipt already
+saved onto a row with `save_receipt` is found): a match adds nothing and answers `{ added: false,
 duplicateOf }`. Otherwise `POST /transactions`' service with its defaults
 (payer from the account owner or the card, `cleared`, `manual` or
 `receipt` with `fromReceipt`), and the `created` trace in the insert's

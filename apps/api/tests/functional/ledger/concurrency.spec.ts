@@ -10,6 +10,7 @@ import AccountService from '#services/accounts/account_service'
 import CategoryService from '#services/categories/category_service'
 import TransferService from '#services/ledger/transfer_service'
 import TransactionService from '#services/ledger/transaction_service'
+import TagEditor from '#services/ledger/tag_editor'
 import { untilSomeoneWaitsOnALock, withoutGlobalTransaction } from '#tests/helpers/committed'
 import { TransactionFactory, TransferFactory } from '#database/factories/transaction_factory'
 
@@ -105,6 +106,89 @@ test.group('Ledger concurrency', () => {
       lines.reduce((total, line) => total + line.amountCents, 0),
       1_000
     )
+  })
+
+  test('test_bulk_tags_on_a_transfer_leg_locks_both_legs_in_id_order', async ({
+    assert,
+    cleanup,
+  }) => {
+    const committed = await withoutGlobalTransaction(cleanup)
+    const { household, owner, accounts } = committed.track(
+      await createHousehold({ accounts: [{}, {}] })
+    )
+    await TransactionFactory.merge({
+      householdId: household.id,
+      accountId: accounts[0].id,
+      amountCents: -1_000,
+    })
+      .apply('transfer')
+      .create()
+    const [lower, higher] = await Transaction.query()
+      .where('household_id', household.id)
+      .orderBy('id')
+    const tags = await app.container.make(TagEditor)
+
+    // Someone holds the lower leg; tagging the higher leg must wait for it
+    // before locking anything, as bulk categorize (ids in order) would.
+    const other = await db.transaction()
+    await other.from('transactions').where('id', lower.id).forUpdate()
+    const tagging = tags.bulk(household, owner, { ids: [higher.id], add: ['trip'] })
+    await untilSomeoneWaitsOnALock()
+    const probe = await db.transaction()
+    const higherFree = await probe
+      .rawQuery('SELECT id FROM transactions WHERE id = ? FOR UPDATE NOWAIT', [higher.id])
+      .then(() => true)
+      .catch(() => false)
+    await probe.rollback()
+    await other.commit()
+    await tagging
+
+    assert.isTrue(higherFree)
+    const legs = await Transaction.query().where('household_id', household.id).orderBy('id')
+    assert.deepEqual(
+      legs.map((leg) => leg.tags),
+      [['trip'], ['trip']]
+    )
+  })
+
+  test('test_concurrent_bulk_categorize_and_bulk_tags_on_transfer_legs_never_deadlock', async ({
+    assert,
+    cleanup,
+  }) => {
+    const committed = await withoutGlobalTransaction(cleanup)
+    const { household, owner, accounts } = committed.track(
+      await createHousehold({ taxonomy: true, accounts: [{}, {}] })
+    )
+    await TransactionFactory.merge({
+      householdId: household.id,
+      accountId: accounts[0].id,
+      amountCents: -1_000,
+    })
+      .apply('transfer')
+      .create()
+    const [lower, higher] = await Transaction.query()
+      .where('household_id', household.id)
+      .orderBy('id')
+    const groceries = await categoryBySlug(household.id, 'groceries')
+    const [transactions, tags] = await Promise.all([
+      app.container.make(TransactionService),
+      app.container.make(TagEditor),
+    ])
+
+    for (let round = 0; round < 10; round++) {
+      const results = await Promise.allSettled([
+        transactions.bulkCategorize(household, owner, {
+          ids: [lower.id, higher.id],
+          categoryId: groceries.id,
+        }),
+        tags.bulk(household, owner, { ids: [higher.id], add: [`round-${round}`] }),
+      ])
+      assert.deepEqual(
+        results.map((result) => result.status),
+        ['fulfilled', 'fulfilled'],
+        `round ${round}`
+      )
+    }
   })
 
   test('test_category_delete_racing_an_insert_answers_in_use', async ({ assert, cleanup }) => {
