@@ -58,7 +58,10 @@ rows only (partial unique index `WHERE resolution <> 'duplicate'`).
 2. **Zero amount** (card checks, cancelled holds) -> `ignored`.
 3. **Transfer**: the winning rule decides first (`transferAccountId` -> transfer;
    category -> not a transfer). The other account holds the opposite amount
-   within +/- 2 days in the rule's account (closest wins, one row per leg),
+   within +/- 2 days in the rule's account (closest wins, one row per leg;
+   a leg whose bank row carries the row's own reference wins over all and
+   counts up to a week away, a leg with another reference is never taken,
+   and an unproven leg 3 to 7 days away is taken last so the row asks),
    else the rule's account; on a row with the bank's transfer signal, a rule
    nobody typed (learned, or a bank default such as `Linked Acc Trns` ->
    savings) yields to an opposite leg in another account at the same bank.
@@ -303,6 +306,12 @@ the leg's proven side: the other leg's bank row in its own account
   a person, and the only claim that retargets the learned rule.
 - **Different references prove another transfer.** A parked leg is not
   offered at all; a leg of the row's own account stays below 80.
+- **A reference on one side only proves nothing**: the bank writes it on
+  both sides of its own transfers, so the other row is something else. A
+  pairing asks; a leg is offered to a person at most.
+- **A leg of the row's own account dated up to a week beyond the window**
+  (the bank dated one side of its transfer later) is offered too: matched
+  alone when the reference proves it, else at most `needs_confirmation`.
 - **No reference on either side**: a parked leg is at most
   `needs_confirmation`. The review screen shows the leg's proven side (its
   account, date and memo, `match.provenSide`) so a person does not pick
@@ -373,14 +382,24 @@ still files.
 A row that PAIRS with a row already in the ledger (the detector found the
 opposite amount in another account) turns that row into the other leg on
 confirm: a claim. It files alone only when the bank proves it: both bank
-rows carry the same reference, or the ledger row is the bank's own internal
-transfer (category or `Linked Acc Trns` memo) in the account the rule or
-the linked holder names, waiting for its other side, and no reference
-disproves it. A hand-typed expense, a row in another account or at another
-institution, an income the bank never called a transfer: the row asks, the
-ledger row stays as it is, and only a person who picks that account turns
-it into a leg. A pairing with another account's row of the same upload is
-two bank rows of one file, each shown in its own batch.
+rows carry the same reference (up to a week apart), or neither carries one,
+they are at most two days apart and the ledger row is the bank's own
+internal transfer (category or `Linked Acc Trns` memo) in the account the
+rule or the linked holder names, waiting for its other side. A reference on
+one side only, a hand-typed expense, a row in another account or at another
+institution, an income the bank never called a transfer, an unproven row 3
+to 7 days away: the row asks, the ledger row stays as it is, and only a
+person who picks that account turns it into a leg.
+
+A pairing with another account's row of the same upload needs the same
+proof from that bank row. Once every account of the upload is resolved,
+two such rows file only as each other's `transfer_leg`; any row pointing at
+a staged row that does not point back (or that asks) asks too. Confirm
+checks again, since a person may change either row: confirming one links
+the other bank row as its leg when that row files or still waits for this
+transfer (so confirming the second batch never adds a second transfer,
+whichever goes first), and refuses with 422 `transferAccountId`/`claimed`
+when a person decided the other row is something else.
 
 Every other such row is `needs_confirmation` with `transfer_rule_unproven`,
 whatever detected it: a learned rule, a bank default rule (`Linked Acc
@@ -408,6 +427,9 @@ What asks, and why:
 | A credit from an account at the file's bank (cases a and b)              | asks: an earlier import may have filed it                    |
 | A credit from a wallet, cash or another bank (cases a and b)             | files as before                                              |
 | A pairing with a ledger row nothing proves (typed by hand, elsewhere)    | asks; the ledger row stays untouched                         |
+| A pairing where only one bank row carries a reference                    | asks; the ledger row stays untouched                         |
+| A pairing with another account's row of the same upload, unproven        | asks on both rows                                            |
+| An unproven opposite row 3 to 7 days away                                | asks (with the same reference: files as a proven pairing)    |
 | A rule a person typed                                                    | files (case c)                                               |
 | A credit whose bank reference equals a parked leg's proven side          | claims that leg (`auto_matched`, `transfer_filed_elsewhere`) |
 
@@ -437,28 +459,32 @@ ledger row into a transfer leg, moves a leg between accounts or changes a
 rule's destination or trust, with its guard and the spec that covers it
 (`tests/functional/imports/` unless noted):
 
-| Path                                                              | Guard                                                                                                   | Spec                                                                                            |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `ImportConfirmer.transfer` creates both legs (row `transfer_leg`) | `TransferProofStep` cases (a)-(c) + the debit rule; else `needs_confirmation`, untouched confirm is 422 | `transfer_proof_matrix` (both matrices), `savings_never_exported` end to end (both kinds)       |
-| `transfer` reuses a ledger row as the other leg (`existingLeg`)   | `TransferProofStep` pairing proof; else asks, and `existingLeg` only takes a row in the picked account  | matrix `pairing` door, `…hand_typed_expense_in_the_wallet…`, unit `…ledger_row…only_with_proof` |
-| `transfer` links another batch's staged row (`stagedLeg`)         | both rows are bank rows of one upload; the other must itself be `transfer_leg` and unconfirmed          | `staging` `test_one_upload_with_two_accounts_links_both_legs_once`                              |
-| `match` -> `moveLeg` moves a parked leg here                      | the matcher auto-matches a parked leg only when the reference proves it; else a person picks it         | `savings_never_exported` `…claim_their_legs…`, `…parked_legs_are_offered…`                      |
-| Unattended backfill (`import:nab`, `isAutoConfirmable`)           | confirms only rows the resolver settled (the invariant ran at staging); guessed transfers stay          | `import_nab_command`                                                                            |
-| Bulk "accept suggested"                                           | sets `transfer_leg` only on a guessed transfer (already past the invariant); asked rows carry nothing   | web `import-row.spec.ts`; matrix (asked rows stay undecided)                                    |
-| `retarget` moves a learned rule after a claim                     | proven claims only, never when the memo names another account; sets `retargeted_from_account_id`        | `savings_never_exported` `…claim_moved_asks…`, `…also_names_a_never_exported_account`           |
-| `settleMovedRules` clears the marker                              | a person's transfer row to the rule's new or old account; nothing else                                  | `…settles_when_a_person_picks_its_new_account`, `…keeps_asking_after…ignored_or_filed_as_new`   |
-| `RuleLearner.learnFromImport` writes a rule's account             | undecided rows teach only what was proposed; guessed transfers teach nothing                            | `rules`, `confirm`                                                                              |
-| `LinkedHolders.remember` (holder -> account)                      | from confirmed transfers that are not guesses, or a reference-proven claim (`moveLeg`)                  | `linked_transfers`                                                                              |
-| `PATCH /rules/:id` (`RulesService.update`)                        | `origin = user` and the marker clear only when the pattern or the account changes                       | `…moved_rules_priority_in_settings_keeps_it_asking`, `…rewriting…settles_it`, `rules`           |
+| Path                                                              | Guard                                                                                                                                                                                                                                 | Spec                                                                                                                                                                                                         |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ImportConfirmer.transfer` creates both legs (row `transfer_leg`) | `TransferProofStep` cases (a)-(c) + the debit rule; else `needs_confirmation`, untouched confirm is 422                                                                                                                               | `transfer_proof_matrix` (both matrices), `savings_never_exported` end to end (both kinds)                                                                                                                    |
+| `transfer` reuses a ledger row as the other leg (`existingLeg`)   | `TransferProofStep` pairing proof (same reference up to a week; with none, the bank's own transfer row in the named account within two days; one side only asks); else asks, and `existingLeg` only takes a row in the picked account | matrix `pairing` and `late_pairing` doors, `…reference_on_one_side_only…split_expense…`, `…hand_typed_expense_in_the_wallet…`, `savings_catchup` `…late_savings_credit…`, unit `…ledger_row…only_with_proof` |
+| `transfer` links another batch's staged row (`stagedLeg`)         | staging: the same pairing proof from that bank row, then both must end as each other's `transfer_leg` (`unpairedStagedLegs`); confirm: the other row files or still waits for this transfer, else 422 `transferAccountId`/`claimed`   | `staging` `…links_both_legs_once`, `…never_pair_across_different_references`, `…ask_when_one_side_lacks_the_reference`, `…both_asked_legs…whatever_the_confirm_order`, `…refused_when_the_other_bank_row…`   |
+| `match` -> `moveLeg` moves a parked leg here                      | the matcher auto-matches a parked leg only when the reference proves it; else a person picks it                                                                                                                                       | `savings_never_exported` `…claim_their_legs…`, `…parked_legs_are_offered…`                                                                                                                                   |
+| `match` links a leg of this account dated late (up to a week)     | only the same reference auto-matches it; without one it is offered below the auto tier                                                                                                                                                | `savings_catchup` `…late_savings_credit…`, unit `…late_leg_of_this_account…`                                                                                                                                 |
+| Unattended backfill (`import:nab`, `isAutoConfirmable`)           | `--confirm-auto` and `--confirm-staged` confirm only rows the resolver settled (the invariant ran at staging); guessed transfers and asked rows stay                                                                                  | `import_nab_command`                                                                                                                                                                                         |
+| Bulk "accept suggested"                                           | sets `transfer_leg` only on a guessed transfer (already past the invariant); asked rows carry nothing                                                                                                                                 | web `import-row.spec.ts`; matrix (asked rows stay undecided)                                                                                                                                                 |
+| `retarget` moves a learned rule after a claim                     | proven claims only, never when the memo names another account; sets `retargeted_from_account_id`                                                                                                                                      | `savings_never_exported` `…claim_moved_asks…`, `…also_names_a_never_exported_account`                                                                                                                        |
+| `settleMovedRules` clears the marker                              | a person's transfer row to the rule's new or old account, or to a third account with learning on; nothing else                                                                                                                        | `…settles_when_a_person_picks_its_new_account`, `…third_account_settles_there_unless_learning_is_off`, `…keeps_asking_after…ignored_or_filed_as_new`                                                         |
+| `RuleLearner.learnFromImport` writes a rule's account             | undecided rows teach only what was proposed; guessed transfers teach nothing                                                                                                                                                          | `rules`, `confirm`                                                                                                                                                                                           |
+| `LinkedHolders.remember` (holder -> account)                      | from confirmed transfers that are not guesses, or a reference-proven claim (`moveLeg`)                                                                                                                                                | `linked_transfers`                                                                                                                                                                                           |
+| `PATCH /rules/:id` (`RulesService.update`)                        | `origin = user` and the marker clear only when the pattern or the account changes                                                                                                                                                     | `…moved_rules_priority_in_settings_keeps_it_asking`, `…rewriting…settles_it`, `rules`                                                                                                                        |
 
 What still files a transfer without a person, plainly: a debit of an
 everyday account already imported (or of the household's very first
 account) whose rule, holder or guess names the other account; a credit
 from a wallet, cash or another bank on those same accounts; any row of a
-rule a person typed; a pairing the bank's reference proves, or with the
-bank's own internal transfer row in the account the rule or holder names;
-a pairing between two accounts of the same upload; and a parked leg the
-reference proves (it moves to the claiming account).
+rule a person typed; a pairing the bank's reference proves on both rows
+(up to a week apart), or, when neither row carries a reference, with the
+bank's own internal transfer row in the account the rule or holder names
+at most two days away; the same two kinds of pairing between two accounts
+of the same upload, only when each row ends as the other's leg; and a leg
+the reference proves (parked under another account, it moves to the
+claiming account).
 
 ### Upload steps
 
