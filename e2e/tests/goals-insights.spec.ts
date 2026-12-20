@@ -124,7 +124,7 @@ test.describe('journey: savings goals and the monthly summary', () => {
     await detail.waitReady()
     await expect(detail.saved).toHaveText('$3,500.00')
     await expect(detail.actualPoints).toHaveCount(7)
-    await expect(detail.atTarget).toContainText('You reached your target')
+    await expect(detail.atTarget).toContainText('Goal met')
     await detail.atTarget.getByTestId('goal.markReached').click()
 
     await expect(detail.badge).toHaveText('Reached')

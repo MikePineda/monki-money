@@ -99,7 +99,7 @@ test.group('Daily reminder push', () => {
 
     assert.deepEqual(push.to(fixture.phone.endpoint), [
       {
-        title: 'Did you log anything today?',
+        title: 'Logged today?',
         body: 'A quick entry now keeps the month accurate.',
         url: '/add',
         tag: 'daily-reminder',
@@ -327,7 +327,7 @@ test.group('Daily reminder push', () => {
 
     assert.deepEqual(push.to(fixture.phone.endpoint), [
       {
-        title: '¿Registraste algo hoy?',
+        title: '¿Anotaste lo de hoy?',
         body: 'Un registro rápido ahora mantiene el mes al día.',
         url: '/add',
         tag: 'daily-reminder',
