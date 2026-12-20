@@ -36,5 +36,12 @@ export type ImportBatchDetail = Data.ImportBatchDetail
 export type ImportRow = Data.ImportRow
 /** A merchant rule (`origin`: user, learned or system). */
 export type MerchantRule = Data.MerchantRule
+/**
+ * A person the bank names on internal transfers, with the accounts those
+ * transfers were confirmed to (`accounts[].id` is the pair a forget removes).
+ */
+export type LinkedHolder = Data.LinkedHolder
+/** One (holder, account) pair of a linked holder. */
+export type LinkedHolderAccount = LinkedHolder['accounts'][number]
 /** A recurring payment (rent, a subscription): detected from the ledger or typed by hand. */
 export type RecurringItem = Data.RecurringItem

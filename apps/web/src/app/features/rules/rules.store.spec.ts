@@ -1,7 +1,7 @@
 import { ApplicationRef } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import type { Mock } from 'vitest'
-import { aRule } from '../../../testing/import-fixtures'
+import { aLinkedHolder, aRule } from '../../../testing/import-fixtures'
 import { httpError } from '../../../testing/session-fixtures'
 import { HouseholdDirectory } from '../../core/household/household-directory.store'
 import { MonthStore } from '../../core/month/month.store'
@@ -11,10 +11,14 @@ import { EMPTY_RULE_DRAFT, draftFromRule } from './rule-draft'
 import { RulesStore } from './rules.store'
 
 describe('RulesStore', () => {
-  let api: Record<'list' | 'create' | 'update' | 'remove' | 'apply', Mock>
+  let api: Record<
+    'list' | 'create' | 'update' | 'remove' | 'apply' | 'linkedHolders' | 'forgetLinkedHolder',
+    Mock
+  >
   let months: { invalidate: Mock; invalidateAll: Mock; selectedMonth: () => string }
 
-  async function setup() {
+  /** `tweak` changes the API mock before the store loads. */
+  async function setup(tweak: (mock: typeof api) => void = () => undefined) {
     api = {
       list: vi.fn(async () => [aRule({ id: 1 }), aRule({ id: 2, pattern: 'bean there cafe' })]),
       create: vi.fn(async (body: Record<string, unknown>) =>
@@ -25,7 +29,41 @@ describe('RulesStore', () => {
       ),
       remove: vi.fn(async () => undefined),
       apply: vi.fn(async () => 3),
+      linkedHolders: vi.fn(async () => [
+        aLinkedHolder({
+          confirmedCount: 5,
+          accounts: [
+            {
+              id: 31,
+              accountId: 2,
+              confirmedCount: 4,
+              lastConfirmedAt: '2026-10-22T10:00:00.000Z',
+            },
+            {
+              id: 32,
+              accountId: 1,
+              confirmedCount: 1,
+              lastConfirmedAt: '2026-09-02T10:00:00.000Z',
+            },
+          ],
+        }),
+        aLinkedHolder({
+          holderKey: 'linked acc trns quill rb',
+          holderName: 'quill rb',
+          confirmedCount: 1,
+          accounts: [
+            {
+              id: 40,
+              accountId: 2,
+              confirmedCount: 1,
+              lastConfirmedAt: '2026-10-01T10:00:00.000Z',
+            },
+          ],
+        }),
+      ]),
+      forgetLinkedHolder: vi.fn(async () => undefined),
     }
+    tweak(api)
     months = { invalidate: vi.fn(), invalidateAll: vi.fn(), selectedMonth: () => '2026-10' }
     TestBed.configureTestingModule({
       providers: [
@@ -65,6 +103,58 @@ describe('RulesStore', () => {
 
     expect(store.rules().map((rule) => rule.id)).toEqual([1, 2])
     expect(TestBed.inject(ToastStore).current()?.messageKey).toBe('errors.server')
+  })
+
+  it('test_loads_the_linked_holders_with_their_accounts', async () => {
+    const store = await setup()
+
+    expect(
+      store.holders().map((holder) => [holder.holderName, holder.accounts.map((pair) => pair.id)])
+    ).toEqual([
+      ['morrow aj', [31, 32]],
+      ['quill rb', [40]],
+    ])
+    expect(store.holdersFirstLoad()).toBe(false)
+  })
+
+  it('test_forgetting_an_account_removes_only_that_pair_and_says_so', async () => {
+    const store = await setup()
+    const [morrow] = store.holders()
+
+    await expect(store.forget(morrow.accounts[1])).resolves.toBe(true)
+
+    expect(api.forgetLinkedHolder).toHaveBeenCalledWith(32)
+    expect(store.holders()[0].accounts.map((pair) => pair.id)).toEqual([31])
+    expect(TestBed.inject(ToastStore).current()?.messageKey).toBe('rules.holders.toast.forgotten')
+  })
+
+  it('test_a_holder_whose_last_account_is_forgotten_leaves_the_list', async () => {
+    const store = await setup()
+    const quill = store.holders()[1]
+
+    await store.forget(quill.accounts[0])
+
+    expect(store.holders().map((holder) => holder.holderName)).toEqual(['morrow aj'])
+  })
+
+  it('test_a_refused_forget_puts_the_account_back', async () => {
+    const store = await setup()
+    api.forgetLinkedHolder.mockRejectedValueOnce(httpError(500))
+
+    await expect(store.forget(store.holders()[1].accounts[0])).resolves.toBe(false)
+
+    expect(store.holders().map((holder) => holder.holderName)).toEqual(['morrow aj', 'quill rb'])
+    expect(TestBed.inject(ToastStore).current()?.messageKey).toBe('errors.server')
+  })
+
+  it('test_holders_that_did_not_load_leave_the_rules_alone', async () => {
+    const store = await setup((mock) =>
+      mock.linkedHolders.mockRejectedValue(new TypeError('Failed to fetch'))
+    )
+
+    expect(store.holdersFailed()).toBe(true)
+    expect(store.failed()).toBe(false)
+    expect(store.rules().map((rule) => rule.id)).toEqual([1, 2])
   })
 
   it('test_applying_a_rule_reports_how_many_movements_it_categorised_and_reloads_every_month', async () => {

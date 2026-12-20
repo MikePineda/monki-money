@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, resource, signal } from '@angular/core'
-import type { MerchantRule } from '../../core/api/api-types'
+import type { LinkedHolder, LinkedHolderAccount, MerchantRule } from '../../core/api/api-types'
 import { failureMessage } from '../../core/api/error-messages'
 import { toApiError } from '../../core/api/http-errors'
 import { loadFailureOf, type LoadFailure } from '../../core/api/load-failure'
@@ -16,7 +16,10 @@ import { ruleInput, rulePatch, type RuleDraft } from './rule-draft'
  * the API refuses) and applying one to the transactions still in review,
  * which reports how many it categorized. A saved rule with a category
  * offers that apply as the toast's action. Saving changes no movement, so
- * only applying invalidates the months (all of them). Provided by the page.
+ * only applying invalidates the months (all of them). It also loads the
+ * linked holders on their own (a failure there leaves the rules alone) and
+ * forgets one (holder, account) pair the same optimistic way; a holder with
+ * no account left leaves the list. Provided by the page.
  */
 @Injectable()
 export class RulesStore {
@@ -40,12 +43,34 @@ export class RulesStore {
   /** Why the list did not load; read it while `failed()`. */
   readonly failure = computed<LoadFailure>(() => loadFailureOf(this.list.error()))
 
+  readonly holderList = resource({ loader: () => this.api.linkedHolders() })
+  /** Linked holder pairs removed on screen while their delete is on its way. */
+  private readonly forgotten = signal<ReadonlySet<number>>(new Set())
+
+  readonly holders = computed<LinkedHolder[]>(() => {
+    const forgotten = this.forgotten()
+    return (this.holderList.hasValue() ? this.holderList.value() : [])
+      .map((holder) => ({
+        ...holder,
+        accounts: holder.accounts.filter((pair) => !forgotten.has(pair.id)),
+      }))
+      .filter((holder) => holder.accounts.length > 0)
+  })
+  readonly holdersFirstLoad = computed(
+    () => !this.holderList.hasValue() && this.holderList.isLoading()
+  )
+  readonly holdersFailed = computed(() => this.holderList.status() === 'error')
+
   constructor() {
     void this.directory.load().catch(() => undefined)
   }
 
   retry(): void {
     this.list.reload()
+  }
+
+  retryHolders(): void {
+    this.holderList.reload()
   }
 
   /**
@@ -78,6 +103,31 @@ export class RulesStore {
       return false
     } finally {
       this.removed.update((current) => new Set([...current].filter((id) => id !== rule.id)))
+    }
+  }
+
+  /**
+   * Forgets one (holder, account) pair: that holder's next transfers no
+   * longer count the account. A merchant rule naming it stays.
+   */
+  async forget(pair: LinkedHolderAccount): Promise<boolean> {
+    this.forgotten.update((current) => new Set([...current, pair.id]))
+    try {
+      await this.api.forgetLinkedHolder(pair.id)
+      this.holderList.value.update((holders) =>
+        (holders ?? []).map((holder) => ({
+          ...holder,
+          accounts: holder.accounts.filter((item) => item.id !== pair.id),
+        }))
+      )
+      /** t(rules.holders.toast.forgotten) */
+      this.toasts.show({ messageKey: 'rules.holders.toast.forgotten' })
+      return true
+    } catch (error) {
+      this.fail(error)
+      return false
+    } finally {
+      this.forgotten.update((current) => new Set([...current].filter((id) => id !== pair.id)))
     }
   }
 

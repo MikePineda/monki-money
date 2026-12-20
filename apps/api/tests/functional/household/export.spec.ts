@@ -7,6 +7,7 @@ import ImportRow from '#models/import_row'
 import db from '@adonisjs/lucid/services/db'
 import ImportBatch from '#models/import_batch'
 import SavingsGoal from '#models/savings_goal'
+import GoalContribution from '#models/goal_contribution'
 import AccountCard from '#models/account_card'
 import MerchantRule from '#models/merchant_rule'
 import RecurringItem from '#models/recurring_item'
@@ -35,6 +36,7 @@ const TABLES = {
   importBatches: 'import_batches.csv',
   importRows: 'import_rows.csv',
   savingsGoals: 'savings_goals.csv',
+  goalContributions: 'goal_contributions.csv',
   recurringItems: 'recurring_items.csv',
   monthlyInsights: 'monthly_insights.csv',
   llmUsage: 'llm_usage.csv',
@@ -167,7 +169,7 @@ async function everything(fixture: TestHousehold) {
     }))
   )
 
-  await SavingsGoal.createMany([
+  const [, emergency] = await SavingsGoal.createMany([
     { householdId: household.id, name: 'Bali', targetCents: 300_000, accountId: savings.id },
     {
       householdId: household.id,
@@ -176,6 +178,23 @@ async function everything(fixture: TestHousehold) {
       status: 'reached',
       reachedAt: DateTime.fromISO('2026-09-30T08:00:00Z'),
       sortOrder: 1,
+    },
+  ])
+  await GoalContribution.createMany([
+    {
+      householdId: household.id,
+      goalId: emergency.id,
+      userId: owner.id,
+      amountCents: 120_000,
+      date: '2026-09-28',
+      memo: 'Tax refund',
+    },
+    {
+      householdId: household.id,
+      goalId: emergency.id,
+      userId: null,
+      amountCents: -20_000,
+      date: '2026-09-29',
     },
   ])
 
@@ -311,6 +330,7 @@ async function expectedCounts(householdId: number): Promise<Record<TableName, nu
     importBatches: await countIn('import_batches', householdId),
     importRows: await countIn('import_rows', householdId),
     savingsGoals: await countIn('savings_goals', householdId),
+    goalContributions: await countIn('goal_contributions', householdId),
     recurringItems: await countIn('recurring_items', householdId),
     monthlyInsights: await countIn('monthly_insights', householdId),
     llmUsage: Number(months.count),
@@ -433,6 +453,28 @@ test.group('Household / export', (group) => {
     assert.deepEqual(gym.editedFields, ['amountCents', 'cadence'])
     const reached = body.savingsGoals.find((goal: any) => goal.name === 'Emergency fund')
     assert.include(reached, { status: 'reached', reachedAt: '2026-09-30T08:00:00.000Z' })
+    assert.deepEqual(Object.keys(body.goalContributions[0]), [
+      'id',
+      'goalId',
+      'userId',
+      'amountCents',
+      'date',
+      'memo',
+      'createdAt',
+    ])
+    assert.deepEqual(
+      body.goalContributions.map((row: any) => [
+        row.goalId,
+        row.userId,
+        row.amountCents,
+        row.date,
+        row.memo,
+      ]),
+      [
+        [reached.id, owner.id, 120_000, '2026-09-28', 'Tax refund'],
+        [reached.id, null, -20_000, '2026-09-29', null],
+      ]
+    )
     assert.include(body.monthlyInsights[0], {
       month: '2026-09',
       headline: 'A calm September',

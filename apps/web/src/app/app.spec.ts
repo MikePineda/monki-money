@@ -3,7 +3,7 @@ import { Router, provideRouter, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing'
 import { provideServiceWorker } from '@angular/service-worker'
 import { i18nTesting, i18nTestingProviders } from '../testing/i18n-testing'
-import { aMe, aMember, anAccount, httpError, type SessionKind } from '../testing/session-fixtures'
+import { aMe, anAccount, httpError, type SessionKind } from '../testing/session-fixtures'
 import { App } from './app'
 import { routes } from './app.routes'
 import { AuthApi } from './core/auth/auth.api'
@@ -52,7 +52,7 @@ describe('app routes', () => {
         { provide: AccountsApi, useValue: accounts },
         {
           provide: HouseholdApi,
-          useValue: { members: async () => [aMember()], invitations: async () => [] },
+          useValue: { invitations: async () => [] },
         },
         { provide: CategoriesApi, useValue: { tree: async () => aCategoryTree() } },
         {

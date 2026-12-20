@@ -665,6 +665,8 @@ test.group('Tenant isolation', () => {
       accountId: attacker.accounts[0].id,
       payee: 'Mine',
     }).create()
+    // The victim has a goal contribution to leak, or its empty table would prove nothing.
+    assert.isNotNull(await GoalContribution.find(victim.contribution.id))
 
     const json = await client.get('/api/v1/household/export').actingAs(attacker.owner)
     const { response, archive } = await download(
@@ -699,6 +701,7 @@ test.group('Tenant isolation', () => {
       'importBatches',
       'importRows',
       'savingsGoals',
+      'goalContributions',
       'recurringItems',
       'monthlyInsights',
       'llmUsage',

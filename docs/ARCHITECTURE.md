@@ -72,8 +72,8 @@ what is committed) and `GET /reports/trend` (the 6-month chart, sparklines
 and the deterministic insights). `MonthStore` (`core/month`) keeps the last
 six months in memory. Who paid is named from the session: `GET /auth/me`
 carries the members' names and colours (`SessionStore.members`/`partner`,
-read by `MembersStore`), so only Settings reads `GET /household/members`
-(emails, invitations). Tapping the selected month in the strip opens the
+read by `MembersStore`), so the web never calls `GET /household/members`
+(Settings reads names and roles from the session too). Tapping the selected month in the strip opens the
 year grid sheet (`shared/ui/month-picker`, this year and the two before).
 
 Monthly summary card (web): the Month view's insights slot leads with

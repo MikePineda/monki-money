@@ -792,12 +792,14 @@ export class TransferSchema extends BaseModel {
 }
 
 export class UserNotificationSettingSchema extends BaseModel {
-  static $columns = ['createdAt', 'dailyReminder', 'id', 'reminderTime', 'reminderWeekdays', 'summaryReady', 'updatedAt', 'userId'] as const
+  static $columns = ['createdAt', 'dailyReminder', 'goalReached', 'id', 'reminderTime', 'reminderWeekdays', 'summaryReady', 'updatedAt', 'userId'] as const
   $columns = UserNotificationSettingSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
   declare dailyReminder: boolean
+  @column()
+  declare goalReached: boolean
   @column({ isPrimary: true })
   declare id: number
   @column()

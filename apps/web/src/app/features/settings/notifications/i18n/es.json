@@ -1,7 +1,7 @@
 {
   "title": "Notificaciones",
   "loading": "Revisando las notificaciones de este dispositivo",
-  "intro": "Te avisamos cuando tu resumen del mes esté listo y, si quieres, te recordamos en la noche los días en que no registraste nada.",
+  "intro": "Te avisamos cuando tu resumen del mes esté listo o alcancen una meta y, si quieres, te recordamos en la noche los días en que no registraste nada.",
   "iosHint": "En iPhone y iPad las notificaciones solo funcionan en la app instalada: agrega monkimoney a tu pantalla de inicio y ábrela desde ahí.",
   "enable": "Activar notificaciones",
   "enableFailed": "No se pudieron activar las notificaciones. Inténtalo de nuevo.",
@@ -12,6 +12,8 @@
   "enabled": "Activadas en este dispositivo.",
   "summary": "Resumen del mes listo",
   "summaryHint": "El día 1, cuando se escribe el resumen del mes anterior.",
+  "goalReached": "Meta alcanzada",
+  "goalReachedHint": "Cuando una meta de ahorro llega a su objetivo.",
   "reminder": "Recordatorio diario",
   "reminderHint": "Solo los días en que no hayas registrado nada.",
   "reminderTime": "Recuérdame a las",
@@ -25,6 +27,7 @@
     "thisDevice": "Este dispositivo",
     "lastUsed": "Última notificación {when}",
     "neverUsed": "Sin notificaciones todavía",
-    "remove": "Quitar {device}"
+    "remove": "Quitar {device}",
+    "lastSeen": "Visto {when}"
   }
 }
