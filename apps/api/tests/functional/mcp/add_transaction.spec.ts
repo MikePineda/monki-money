@@ -276,6 +276,45 @@ test.group('MCP: add_transaction', (group) => {
     await mcp.close()
   })
 
+  test('test_expense_already_split_by_a_saved_receipt_is_returned_as_the_duplicate', async ({
+    assert,
+  }) => {
+    const home = await household()
+    const bankRow = await TransactionFactory.merge({
+      householdId: home.household.id,
+      accountId: home.everyday.id,
+      createdByUserId: home.owner.id,
+      date: '2026-10-10',
+      amountCents: -4_250,
+      payee: null,
+      categoryId: null,
+    })
+      .apply('imported')
+      .create()
+    const { mcp } = await connectWriter(home)
+    await mcp.data('save_receipt', {
+      transactionId: bankRow.id,
+      currencyCode: 'AUD',
+      lines: [
+        { categoryId: home.groceries.id, amountCents: 3_000 },
+        { categoryId: home.alcohol.id, amountCents: 1_250 },
+      ],
+    })
+    await bankRow.refresh()
+    assert.isTrue(bankRow.isSplit)
+
+    // The same receipt sent again as a new purchase.
+    const data = await mcp.data('add_transaction', purchase(home))
+
+    assert.isFalse(data.added)
+    assert.deepEqual(
+      data.duplicateOf.map((row: any) => row.id),
+      [bankRow.id]
+    )
+    assert.lengthOf(await rowsOf(home), 1)
+    await mcp.close()
+  })
+
   test('test_client_id_replay_comes_before_the_duplicate_check', async ({ assert }) => {
     const home = await household()
     const { mcp } = await connectWriter(home)

@@ -169,11 +169,13 @@ export const addTransaction = defineTool({
 
     if (input.kind === 'expense' && !args.confirmedNotDuplicate) {
       const matches = await app.container.make(ReceiptMatches)
-      const duplicates = await matches.find(household, await privacyViewer(household, user), {
-        totalCents: input.amountCents,
-        date: input.date,
-        currencyCode: account.currencyCode,
-      })
+      // Split rows count: a receipt saved onto a row (save_receipt) splits it.
+      const duplicates = await matches.find(
+        household,
+        await privacyViewer(household, user),
+        { totalCents: input.amountCents, date: input.date, currencyCode: account.currencyCode },
+        { includeSplit: true }
+      )
       if (duplicates.length > 0) {
         // A concurrent call with this clientId may have just added the "duplicate".
         const replay = await service.findByClientId(household, args.clientId)

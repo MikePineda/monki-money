@@ -1123,8 +1123,9 @@ currency (`currencyCode` must be the account's, else `Invalid input`
 naming both); split lines that do not add up say by how many cents they
 are short or over; then, for an expense without `confirmedNotDuplicate`,
 the receipt-matching rule (any account, same amount or up to 3% above,
-±3 days, not a transfer, payslip line or split row, never a partner's
-private row): a match adds nothing and answers `{ added: false,
+±3 days, not a transfer or payslip line, never a partner's private row;
+unlike `GET /receipts/matches`, a split row counts, so a receipt already
+saved onto a row with `save_receipt` is found): a match adds nothing and answers `{ added: false,
 duplicateOf }`. Otherwise `POST /transactions`' service with its defaults
 (payer from the account owner or the card, `cleared`, `manual` or
 `receipt` with `fromReceipt`), and the `created` trace in the insert's
