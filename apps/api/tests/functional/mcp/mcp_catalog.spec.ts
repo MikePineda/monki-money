@@ -17,6 +17,9 @@ const TOOLS: Record<string, string> = {
   get_month_summary: 'Stored monthly summary',
   find_receipt_matches: 'Find receipt matches',
   save_receipt: 'Save receipt',
+  add_transaction: 'Add a transaction',
+  categorize_transactions: 'Categorise transactions',
+  tag_transactions: 'Tag transactions',
 }
 
 const READ_ONLY = {
@@ -26,14 +29,12 @@ const READ_ONLY = {
   openWorldHint: false,
 }
 
-/** Each write tool's hints, pinned; every other tool is read-only. */
-const WRITE_HINTS: Record<string, typeof READ_ONLY> = {
-  save_receipt: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
+/** The write tools' hints, pinned per tool (everything else is read-only). */
+const WRITE_HINTS: Record<string, { destructiveHint: boolean; idempotentHint: boolean }> = {
+  save_receipt: { destructiveHint: true, idempotentHint: true },
+  add_transaction: { destructiveHint: false, idempotentHint: true },
+  categorize_transactions: { destructiveHint: true, idempotentHint: true },
+  tag_transactions: { destructiveHint: true, idempotentHint: true },
 }
 
 test.group('MCP: tool catalogue', () => {
@@ -51,7 +52,14 @@ test.group('MCP: tool catalogue', () => {
     for (const tool of tools) {
       assert.deepEqual(
         tool.annotations,
-        { title: TOOLS[tool.name], ...(WRITE_HINTS[tool.name] ?? READ_ONLY) },
+        WRITE_HINTS[tool.name]
+          ? {
+              title: TOOLS[tool.name],
+              readOnlyHint: false,
+              ...WRITE_HINTS[tool.name],
+              openWorldHint: false,
+            }
+          : { title: TOOLS[tool.name], ...READ_ONLY },
         tool.name
       )
       assert.isAbove(tool.description?.length ?? 0, 20, `${tool.name} description`)

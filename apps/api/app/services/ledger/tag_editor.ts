@@ -4,7 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import { TagNotFound } from '#exceptions/errors'
 import { FieldError } from '#exceptions/field_error'
 import { idsInHousehold } from '#repositories/scoped'
-import type { BulkTagsInput } from '#services/ledger/dto'
+import type { BulkEditOptions, BulkEditResult, BulkTagsInput } from '#services/ledger/dto'
 import { privacyViewer } from '#services/ledger/privacy_viewer'
 import { editTags, renameTag } from '#domain/ledger/tag_edits'
 import { isHiddenFrom, type PrivacyViewer } from '#domain/ledger/privacy'
@@ -54,14 +54,16 @@ export default class TagEditor {
   /**
    * Adds and removes tags on the selected rows. A transfer leg changes
    * both legs (a transfer's tags sit on both). Skipped, never touched: the
-   * partner's private rows and a row that would pass 20 tags. A foreign or
-   * missing id answers 422 `ids`, like bulk categorize.
+   * partner's private rows (a transfer with such a leg too) and a row that
+   * would pass 20 tags. A foreign or missing id answers 422 `ids`, like
+   * bulk categorize, whose `options` this takes too.
    */
   async bulk(
     household: HouseholdRef,
     actor: User,
-    input: BulkTagsInput
-  ): Promise<{ updated: number; skipped: number }> {
+    input: BulkTagsInput,
+    options: BulkEditOptions = {}
+  ): Promise<BulkEditResult> {
     const changes = { add: input.add ?? [], remove: input.remove ?? [] }
     if (changes.add.length === 0 && changes.remove.length === 0) {
       throw new FieldError('add', 'required')
@@ -77,6 +79,10 @@ export default class TagEditor {
         .whereIn('id', ids)
         .orderBy('id')
         .forUpdate()
+      if (options.hiddenAsMissing && selected.some((row) => isHiddenFrom(row, viewer))) {
+        throw new FieldError('ids', 'database.exists')
+      }
+      if (selected.length !== ids.length) throw new FieldError('ids', 'database.exists')
       const transferIds = [...new Set(selected.map((row) => row.transferId))].filter(
         (id): id is number => id !== null
       )
@@ -90,21 +96,46 @@ export default class TagEditor {
               .orderBy('id')
               .forUpdate()
       const all = [...selected, ...otherLegs]
+      await options.locked?.(
+        trx,
+        all.map((row) => row.id)
+      )
 
-      let updated = 0
+      const outcomes: BulkEditResult['outcomes'] = []
+      const written = new Set<number>()
       for (const row of selected) {
+        // Both legs of a transfer may be selected: the first one changed them.
+        if (written.has(row.id)) {
+          outcomes.push({ id: row.id, skipped: null })
+          continue
+        }
         const group =
           row.transferId === null ? [row] : all.filter((leg) => leg.transferId === row.transferId)
-        if (this.writable(group, all, viewer).length !== group.length) continue
+        if (this.writable(group, all, viewer).length !== group.length) {
+          outcomes.push({ id: row.id, skipped: 'private' })
+          continue
+        }
         const edits = group.map((leg) => ({ leg, ...editTags(leg.tags, changes) }))
-        if (edits.some((edit) => !edit.fits)) continue
+        if (edits.some((edit) => !edit.fits)) {
+          outcomes.push({ id: row.id, skipped: 'tooManyTags' })
+          continue
+        }
+        const same = edits.every(({ leg, tags }) => sameTags(leg.tags, tags))
+        if (options.skipUnchanged && same) {
+          outcomes.push({ id: row.id, skipped: 'unchanged' })
+          continue
+        }
         for (const { leg, tags } of edits) {
           leg.merge({ tags, updatedByUserId: actor.id })
           await leg.save()
+          written.add(leg.id)
         }
-        updated++
+        outcomes.push({ id: row.id, skipped: null })
       }
-      return { updated, skipped: ids.length - updated }
+      if (written.size > 0) await options.written?.(trx, [...written])
+
+      const updated = outcomes.filter((outcome) => outcome.skipped === null).length
+      return { updated, skipped: ids.length - updated, outcomes }
     })
   }
 
@@ -122,4 +153,9 @@ export default class TagEditor {
         (row.transferId === null || !lockedTransfers.has(row.transferId))
     )
   }
+}
+
+/** The same labels in the same order. */
+function sameTags(before: readonly string[], after: readonly string[]) {
+  return before.length === after.length && before.every((tag, index) => tag === after[index])
 }
