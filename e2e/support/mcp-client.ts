@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { APIRequestContext } from '@playwright/test'
+import { expect, type APIRequestContext } from '@playwright/test'
 
 /**
  * A stand-in OAuth client on 127.0.0.1 (a random port): it registers, sends
@@ -70,4 +70,25 @@ export function rpcMessage(text: string): { result?: ToolResult } {
 /** The text blocks of a tool result, joined: where a refusal says why. */
 export function resultText(result: ToolResult | undefined): string {
   return (result?.content ?? []).map((block) => block.text ?? '').join('\n')
+}
+
+/** Registers a client for `redirectUri`, parks an authorize request, answers `/connect?request=`. */
+export async function parkedRequest(request: APIRequestContext, redirectUri: string, name: string) {
+  const registered = await request.post('/api/oauth/register', {
+    data: { client_name: name, redirect_uris: [redirectUri] },
+  })
+  expect(registered.status(), await registered.text()).toBe(201)
+  const { client_id: clientId } = (await registered.json()) as { client_id: string }
+  const query = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+    code_challenge_method: 'S256',
+    state: 'qa',
+  })
+  const parked = await request.get(`/api/oauth/authorize?${query}`, { maxRedirects: 0 })
+  expect(parked.status()).toBe(302)
+  const location = new URL(parked.headers()['location'] as string)
+  return `${location.pathname}${location.search}`
 }

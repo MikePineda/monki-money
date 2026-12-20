@@ -1,14 +1,15 @@
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { expect, signUpOwner, test, xsrfToken } from '../support/fixtures.ts'
+import { parkedRequest } from '../support/mcp-client.ts'
 
 /**
  * Design QA captures for the MCP write permission: the consent screen with
  * "It can also add and categorise" off and on, Settings > Connections with a
  * read and a write connection, the confirmation before switching writing on,
- * and a movement's detail with the "Added with" trace, at 390 x 844 in
- * Spanish, both themes, written to docs/design/qa/mcp-write/. Synthetic data
+ * and a movement's detail with the "Added with" and the "Changed with"
+ * trace, at 390 x 844 in Spanish, both themes, written to docs/design/qa/mcp-write/. Synthetic data
  * only: a fresh signed-up household; the connections and the trace's name
  * are route mocks.
  */
@@ -16,27 +17,6 @@ const OUT = fileURLToPath(new URL('../../docs/design/qa/mcp-write/', import.meta
 
 const THEMES = ['light', 'dark'] as const
 const HOUR = 60 * 60 * 1000
-
-/** Registers a client for `redirectUri`, parks an authorize request, answers `/connect?request=`. */
-async function parkedRequest(request: APIRequestContext, redirectUri: string, name: string) {
-  const registered = await request.post('/api/oauth/register', {
-    data: { client_name: name, redirect_uris: [redirectUri] },
-  })
-  expect(registered.status(), await registered.text()).toBe(201)
-  const { client_id: clientId } = (await registered.json()) as { client_id: string }
-  const query = new URLSearchParams({
-    response_type: 'code',
-    client_id: clientId,
-    redirect_uri: redirectUri,
-    code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
-    code_challenge_method: 'S256',
-    state: 'qa',
-  })
-  const parked = await request.get(`/api/oauth/authorize?${query}`, { maxRedirects: 0 })
-  expect(parked.status()).toBe(302)
-  const location = new URL(parked.headers()['location'] as string)
-  return `${location.pathname}${location.search}`
-}
 
 test.describe.configure({ mode: 'parallel' })
 
@@ -127,7 +107,7 @@ for (const theme of THEMES) {
       await shot(page, 'connections-write-confirm')
     })
 
-    test('movement detail with the trace', async ({ page, context }) => {
+    test('movement detail with the traces', async ({ page, context }) => {
       await signUpOwner(context, { locale: 'es', fullName: 'Alex Example' })
       const accounts = await context.request.get('/api/v1/accounts')
       const accountId = ((await accounts.json()) as { data: { id: number }[] }).data[0]?.id
@@ -144,22 +124,30 @@ for (const theme of THEMES) {
       expect(created.status(), await created.text()).toBe(201)
       const id = ((await created.json()) as { data: { id: number } }).data.id
 
-      // The trace's name, as if Claude had added it (the row itself is real).
+      // The trace, as if Claude had added or changed it (the row itself is real).
+      let trace: Record<string, unknown> = { addedWith: 'Claude' }
       await page.route(`**/api/v1/transactions/${id}`, async (route) => {
         if (route.request().method() !== 'GET') {
           return route.fallback()
         }
         const response = await route.fetch()
         const body = (await response.json()) as { data: Record<string, unknown> }
-        await route.fulfill({ response, json: { data: { ...body.data, addedWith: 'Claude' } } })
+        await route.fulfill({ response, json: { data: { ...body.data, ...trace } } })
       })
 
       await page.goto(`/transactions/${id}`)
-      const trace = page.getByTestId('transactions.edit.addedWith')
-      await expect(trace).toHaveText('Registrado con Claude')
+      const added = page.getByTestId('transactions.edit.addedWith')
+      await expect(added).toHaveText('Registrado con Claude')
       // The trace sits right under the sheet's title: no scrolling needed.
-      await expect(trace).toBeInViewport()
+      await expect(added).toBeInViewport()
       await shot(page, 'transaction-added-with')
+
+      trace = { changedWith: { name: 'Claude', at: new Date().toISOString() } }
+      await page.reload()
+      const changed = page.getByTestId('transactions.edit.changedWith')
+      await expect(changed).toHaveText(/^Cambiado con Claude el \d+ [a-z]+ \d{4}$/)
+      await expect(changed).toBeInViewport()
+      await shot(page, 'transaction-changed-with')
     })
   })
 }

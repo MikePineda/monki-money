@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, signUpOwner, test } from '../support/fixtures.ts'
-import { loopbackListener, mcp, pkcePair, resultText, rpcMessage } from '../support/mcp-client.ts'
+import { expect, signUpOwner, test, xsrfToken } from '../support/fixtures.ts'
+import {
+  loopbackListener,
+  mcp,
+  parkedRequest,
+  pkcePair,
+  resultText,
+  rpcMessage,
+} from '../support/mcp-client.ts'
 
 /**
  * Connects the stand-in loopback client through the consent screen with the
@@ -151,7 +158,36 @@ test.describe('journey: letting an assistant add and categorise (MCP write)', ()
         'Added with E2E tool'
       )
 
-      // 5. Switching it off needs no confirmation, and the next write is refused.
+      // 5. A movement the person typed and the assistant only tagged says "changed".
+      const typed = await context.request.post('/api/v1/transactions', {
+        headers: { 'X-XSRF-TOKEN': await xsrfToken(context) },
+        data: {
+          accountId,
+          kind: 'expense',
+          date: '2026-01-15',
+          amountCents: 4300,
+          payee: 'Cinema',
+        },
+      })
+      expect(typed.status(), await typed.text()).toBe(201)
+      const typedId = ((await typed.json()) as { data: { id: number } }).data.id
+      const tagged = await mcp(request, token, {
+        id: callId++,
+        method: 'tools/call',
+        params: {
+          name: 'tag_transactions',
+          arguments: { transactionIds: [typedId], add: ['date night'] },
+        },
+      })
+      const tagResult = rpcMessage(await tagged.text()).result
+      expect(tagResult?.isError, resultText(tagResult)).toBeFalsy()
+      await page.goto(`/transactions/${typedId}`)
+      await expect(page.getByTestId('transactions.edit.changedWith')).toHaveText(
+        /^\s*Changed with E2E tool on \d+ [A-Z][a-z]+ \d{4}\s*$/
+      )
+      await expect(page.getByTestId('transactions.edit.addedWith')).toHaveCount(0)
+
+      // 6. Switching it off needs no confirmation, and the next write is refused.
       await page.goto('/settings')
       await expect(writeSwitch).toBeChecked()
       await writeSwitch.click()
@@ -166,4 +202,59 @@ test.describe('journey: letting an assistant add and categorise (MCP write)', ()
       listener.server.close()
     }
   })
+})
+
+/** Who may be asking: each kind of client puts different lines on the screen. */
+const ASKING = [
+  { who: 'Claude', redirectUri: 'https://claude.ai/api/mcp/auth_callback' },
+  { who: 'an unknown host', redirectUri: 'https://assistant.example.com/callback' },
+]
+
+test.describe('consent screen at 390 x 844', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  for (const locale of ['es', 'en'] as const) {
+    for (const { who, redirectUri } of ASKING) {
+      test(`Allow and Cancel both show without scrolling (${locale}, ${who})`, async ({
+        page,
+        context,
+        request,
+      }) => {
+        await signUpOwner(context, { locale, fullName: 'Alex Example' })
+        await page.goto(await parkedRequest(request, redirectUri, 'Assistant'))
+        const writeSwitch = page.getByTestId('connect.write').locator('input[type=checkbox]')
+        const everything = [
+          page.getByTestId('connect.who'),
+          page.getByTestId('connect.writeHint'),
+          page.getByTestId('connect.account'),
+          page.getByTestId('connect.approve'),
+          page.getByTestId('connect.cancel'),
+        ]
+
+        for (const on of [false, true]) {
+          await writeSwitch.setChecked(on)
+          for (const part of everything) {
+            await expect(part).toBeInViewport({ ratio: 1 })
+          }
+          // Nothing sits under the bar with the two answers.
+          const account = await page.getByTestId('connect.account').boundingBox()
+          const bar = await page.getByTestId('connect.actions').boundingBox()
+          expect(account!.y + account!.height).toBeLessThanOrEqual(bar!.y)
+        }
+
+        // A shorter screen scrolls the facts above the bar; both answers stay.
+        await page.setViewportSize({ width: 390, height: 664 })
+        await expect(page.getByTestId('connect.approve')).toBeInViewport({ ratio: 1 })
+        await expect(page.getByTestId('connect.cancel')).toBeInViewport({ ratio: 1 })
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+        await expect
+          .poll(async () => {
+            const account = await page.getByTestId('connect.account').boundingBox()
+            const bar = await page.getByTestId('connect.actions').boundingBox()
+            return account!.y + account!.height <= bar!.y
+          })
+          .toBe(true)
+      })
+    }
+  }
 })
