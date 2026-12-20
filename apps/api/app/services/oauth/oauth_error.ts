@@ -12,22 +12,33 @@ export type OAuthErrorCode =
   | 'invalid_target'
   | 'invalid_redirect_uri'
   | 'invalid_client_metadata'
+  | 'temporarily_unavailable'
+
+const STATUS: Partial<Record<OAuthErrorCode, number>> = {
+  invalid_client: 401,
+  temporarily_unavailable: 503,
+}
 
 /**
  * A protocol error of the token or registration endpoint, rendered the way
  * OAuth clients read it: `{ error, error_description }` with `no-store`.
  * The description is for the client's developers (English, never user
- * copy, never a secret). `invalid_client` answers 401, the rest 400.
+ * copy, never a secret). `invalid_client` answers 401,
+ * `temporarily_unavailable` 503 with `Retry-After` (seconds), the rest 400.
  */
 export class OAuthProtocolError extends Exception {
   constructor(
     readonly error: OAuthErrorCode,
-    readonly description: string
+    readonly description: string,
+    readonly retryAfterSeconds?: number
   ) {
-    super(description, { status: error === 'invalid_client' ? 401 : 400, code: 'E_OAUTH' })
+    super(description, { status: STATUS[error] ?? 400, code: 'E_OAUTH' })
   }
 
   async handle(error: this, ctx: HttpContext) {
+    if (error.retryAfterSeconds !== undefined) {
+      ctx.response.header('Retry-After', String(error.retryAfterSeconds))
+    }
     ctx.response
       .status(error.status)
       .header('Cache-Control', 'no-store')

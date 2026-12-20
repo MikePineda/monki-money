@@ -40,8 +40,9 @@ export default class OauthServerController {
 
   /** POST /api/oauth/register: dynamic client registration (RFC 7591), 201. */
   async register(ctx: HttpContext) {
-    const registration = await this.registry.register(ctx.request.body())
+    // Prune first: the registry's ceiling counts what is left.
     await this.pruner.prune()
+    const registration = await this.registry.register(ctx.request.body())
     ctx.response.status(201)
     return registration
   }

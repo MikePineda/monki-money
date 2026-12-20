@@ -1,10 +1,16 @@
 import { randomBytes } from 'node:crypto'
 import OauthClient from '#models/oauth_client'
 import { OAuthProtocolError } from '#services/oauth/oauth_error'
-import { GRANTED_SCOPES } from '#services/oauth/oauth_config'
+import { DateTime } from 'luxon'
+import {
+  GRANTED_SCOPES,
+  MAX_REDIRECT_URIS_BYTES,
+  MAX_UNGRANTED_CLIENTS,
+  UNGRANTED_CLIENT_HOURS,
+} from '#services/oauth/oauth_config'
 import { redirectUriProblem } from '#domain/oauth/redirect_uri'
 
-/** At most this many redirect URIs per client. */
+/** At most this many redirect URIs per client (and MAX_REDIRECT_URIS_BYTES in total). */
 const MAX_REDIRECT_URIS = 10
 
 const CLIENT_NAME_MAX = 200
@@ -57,6 +63,12 @@ export default class ClientRegistry {
     if (redirectUris.length > MAX_REDIRECT_URIS) {
       throw new OAuthProtocolError('invalid_redirect_uri', 'Too many redirect_uris')
     }
+    if (Buffer.byteLength(JSON.stringify(redirectUris)) > MAX_REDIRECT_URIS_BYTES) {
+      throw new OAuthProtocolError(
+        'invalid_redirect_uri',
+        `redirect_uris may total at most ${MAX_REDIRECT_URIS_BYTES} bytes`
+      )
+    }
     for (const uri of redirectUris) {
       const problem = redirectUriProblem(uri)
       if (problem) {
@@ -103,6 +115,8 @@ export default class ClientRegistry {
         ? rawName.trim().slice(0, CLIENT_NAME_MAX)
         : null
 
+    await this.assertRoomForAnotherClient()
+
     const client = await OauthClient.create({
       clientId: `mm_client_${randomBytes(18).toString('base64url')}`,
       clientName,
@@ -119,6 +133,29 @@ export default class ClientRegistry {
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
       scope: GRANTED_SCOPES.join(' '),
+    }
+  }
+
+  /**
+   * A global ceiling on clients registered in the last
+   * UNGRANTED_CLIENT_HOURS that nobody approved: per-IP limits stay
+   * generous (Claude users share egress addresses), so this is what bounds
+   * the rows anonymous callers can create. Pruning deletes them after that
+   * window, so the door reopens by itself.
+   */
+  protected async assertRoomForAnotherClient() {
+    const since = DateTime.now().minus({ hours: UNGRANTED_CLIENT_HOURS }).toJSDate()
+    const row = await OauthClient.query()
+      .whereNull('last_granted_at')
+      .where('created_at', '>=', since)
+      .count('* as total')
+      .first()
+    if (Number(row?.$extras.total ?? 0) >= MAX_UNGRANTED_CLIENTS) {
+      throw new OAuthProtocolError(
+        'temporarily_unavailable',
+        'Too many clients are waiting for approval; try again later',
+        60 * 60
+      )
     }
   }
 }

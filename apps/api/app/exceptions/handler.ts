@@ -208,6 +208,12 @@ export default class HttpExceptionHandler extends ExceptionHandler {
       ctx.logger.warn({ err: error }, (error as Error).message)
       return
     }
+    if (code === 'E_OAUTH' && (error as { status?: number }).status === 503) {
+      // An OAuth protocol answer (a 503 when registration is at its
+      // ceiling): expected, never a crash.
+      ctx.logger.warn({ err: error }, (error as Error).message)
+      return
+    }
     return super.report(error, ctx)
   }
 }

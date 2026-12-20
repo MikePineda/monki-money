@@ -17,7 +17,12 @@ import {
   withQuery,
   type ClientTrust,
 } from '#domain/oauth/redirect_uri'
-import { GRANTED_SCOPES, OAUTH_LIFETIMES, oauthUrls } from '#services/oauth/oauth_config'
+import {
+  GRANTED_SCOPES,
+  MAX_PENDING_REQUESTS_PER_CLIENT,
+  OAUTH_LIFETIMES,
+  oauthUrls,
+} from '#services/oauth/oauth_config'
 import {
   OAuthInvalidClient,
   OAuthInvalidRedirectUri,
@@ -60,7 +65,8 @@ function text(value: unknown): string | undefined {
  *    URI FIRST (a bad one never redirects: 400), then the rest (errors go
  *    back to the client's redirect URI with `error`, `state` and `iss`), and
  *    parks the request for 15 minutes behind an opaque request id that only
- *    the browser sees (`/connect?request=`).
+ *    the browser sees (`/connect?request=`). Parking prunes the OAuth tables
+ *    and keeps at most MAX_PENDING_REQUESTS_PER_CLIENT pending per client.
  * 2. `pending`: the consent screen reads it (any logged-in person who holds
  *    the id; it is bound to nobody yet).
  * 3. `approve` / `deny`: one conditional UPDATE decides it, so two racing
@@ -120,6 +126,8 @@ export default class AuthorizationService {
       return fail('invalid_target', `resource must be ${urls.resource}`)
     }
 
+    const now = DateTime.now()
+    await this.pruner.prune(now)
     const requestId = newSecret('request')
     await OauthAuthorizationRequest.create({
       requestHash: hashSecret(requestId),
@@ -129,10 +137,35 @@ export default class AuthorizationService {
       codeChallenge: query.code_challenge,
       scopes: [...GRANTED_SCOPES],
       resource: resource ?? null,
-      expiresAt: DateTime.now().plus({ seconds: OAUTH_LIFETIMES.request }),
+      expiresAt: now.plus({ seconds: OAUTH_LIFETIMES.request }),
     })
+    await this.evictOldestPending(client.id, now)
 
     return withQuery(urls.consent, { request: requestId })
+  }
+
+  /**
+   * Keeps the newest MAX_PENDING_REQUESTS_PER_CLIENT undecided, unexpired
+   * requests of a client and deletes the rest (their ids then answer 404):
+   * a client id is public, so whoever knows one could otherwise park rows
+   * without end. Evicting rather than refusing keeps a fresh authorize
+   * working for the real person, who only ever needs the last one.
+   */
+  protected async evictOldestPending(clientId: number, now: DateTime) {
+    await db
+      .from('oauth_authorization_requests')
+      .whereIn('id', (query) =>
+        query
+          .from('oauth_authorization_requests')
+          .select('id')
+          .where('oauth_client_id', clientId)
+          .whereNull('decided_at')
+          .where('expires_at', '>', now.toJSDate())
+          .orderBy('created_at', 'desc')
+          .orderBy('id', 'desc')
+          .offset(MAX_PENDING_REQUESTS_PER_CLIENT)
+      )
+      .delete()
   }
 
   /** The undecided, unexpired request behind `requestId`, or 404. */

@@ -22,6 +22,19 @@ export const MAX_GRANTS_PER_USER = 10
 /** A registered client nobody approved is deleted after this many hours. */
 export const UNGRANTED_CLIENT_HOURS = 24
 
+/**
+ * At most this many clients registered in the last UNGRANTED_CLIENT_HOURS
+ * that nobody approved yet; registration answers 503 above it (a ceiling on
+ * what anonymous callers can make the database keep, whatever their IPs).
+ */
+export const MAX_UNGRANTED_CLIENTS = 5000
+
+/** Pending (undecided, unexpired) authorize requests per client; parking one more evicts the oldest. */
+export const MAX_PENDING_REQUESTS_PER_CLIENT = 20
+
+/** Total size of a client's `redirect_uris`, serialized as JSON. */
+export const MAX_REDIRECT_URIS_BYTES = 4096
+
 /** Revoked grants are kept this many days (Settings history, audit), then deleted. */
 export const REVOKED_GRANT_DAYS = 30
 

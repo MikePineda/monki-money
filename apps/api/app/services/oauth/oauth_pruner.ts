@@ -4,7 +4,8 @@ import { REVOKED_GRANT_DAYS, UNGRANTED_CLIENT_HOURS } from '#services/oauth/oaut
 
 /**
  * Housekeeping of the OAuth tables, run opportunistically on client
- * registration and on approval (the two writes that make them grow), so it
+ * registration, on authorize and on approval (the writes that make them
+ * grow), so it
  * needs no scheduler and runs in every environment:
  *
  * - authorization requests whose request and code windows are both over;

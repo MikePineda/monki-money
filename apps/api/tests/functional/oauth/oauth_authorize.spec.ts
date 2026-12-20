@@ -1,16 +1,23 @@
 import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
+import limiter from '@adonisjs/limiter/services/main'
 import OauthClient from '#models/oauth_client'
 import db from '@adonisjs/lucid/services/db'
 import OauthAuthorizationRequest from '#models/oauth_authorization_request'
 import { hashSecret } from '#domain/oauth/secrets'
+import { createHousehold } from '#tests/helpers/household'
 import {
   authorize,
   CLAUDE_CALLBACK,
   ORIGIN,
+  expectStatus,
   parkRequest,
   registerClient,
 } from '#tests/helpers/oauth'
+import {
+  MAX_PENDING_REQUESTS_PER_CLIENT,
+  MAX_UNGRANTED_CLIENTS,
+} from '#services/oauth/oauth_config'
 
 /** The error parameters of a redirect back to the client. */
 function errorRedirect(location: string) {
@@ -110,9 +117,107 @@ test.group('OAuth register (RFC 7591)', () => {
     assert.isNull(await OauthClient.findBy('client_id', stale.client_id))
     assert.isNotNull(await OauthClient.findBy('client_id', granted.client_id))
   })
+  test('test_registration_refuses_redirect_uris_over_4_kb_in_total', async ({ client }) => {
+    // Each URI is valid alone (under 2000 characters); together they are too much.
+    const uri = (n: number) => `https://example.com/${n}/${'a'.repeat(1500)}`
+
+    const response = await client
+      .post('/api/oauth/register')
+      .json({ redirect_uris: [uri(1), uri(2), uri(3)] })
+
+    response.assertStatus(400)
+    response.assertBodyContains({ error: 'invalid_redirect_uri' })
+    await expectStatus(
+      client.post('/api/oauth/register').json({ redirect_uris: [uri(1), uri(2)] }),
+      201
+    )
+  })
+
+  test('test_a_long_client_name_is_stored_cut_to_200_characters', async ({ client, assert }) => {
+    const response = await client
+      .post('/api/oauth/register')
+      .json({ redirect_uris: [CLAUDE_CALLBACK], client_name: 'n'.repeat(5000) })
+
+    response.assertStatus(201)
+    const stored = await OauthClient.findByOrFail('client_id', response.body().client_id)
+    assert.lengthOf(stored.clientName!, 200)
+  })
+
+  test('test_registration_answers_503_when_too_many_clients_await_approval_in_a_day', async ({
+    client,
+    assert,
+  }) => {
+    const row = (n: number, extra: Record<string, unknown> = {}) => ({
+      client_id: `mm_client_flood_${n}`,
+      client_name: null,
+      redirect_uris: JSON.stringify([CLAUDE_CALLBACK]),
+      last_granted_at: null,
+      created_at: new Date(),
+      updated_at: new Date(),
+      ...extra,
+    })
+    const day = DateTime.now().minus({ hours: 23 }).toJSDate()
+    // Approved clients and clients from before the last 24 hours do not count.
+    await db
+      .table('oauth_clients')
+      .multiInsert([
+        ...Array.from({ length: MAX_UNGRANTED_CLIENTS - 1 }, (_, n) => row(n)),
+        row(-1, { last_granted_at: day }),
+      ])
+    await expectStatus(
+      client.post('/api/oauth/register').json({ redirect_uris: [CLAUDE_CALLBACK] }),
+      201
+    )
+
+    const full = await client.post('/api/oauth/register').json({ redirect_uris: [CLAUDE_CALLBACK] })
+
+    full.assertStatus(503)
+    full.assertBodyContains({ error: 'temporarily_unavailable' })
+    assert.equal(full.header('cache-control'), 'no-store')
+    assert.isDefined(full.header('retry-after'))
+    const count = await db.from('oauth_clients').count('* as total').first()
+    assert.equal(Number(count.total), MAX_UNGRANTED_CLIENTS + 1)
+  })
 })
 
-test.group('OAuth authorize', () => {
+test.group('OAuth authorize', (group) => {
+  group.each.setup(() => limiter.clear())
+
+  test('test_a_client_keeps_at_most_20_pending_requests_and_the_oldest_is_evicted', async ({
+    client,
+    assert,
+  }) => {
+    const { owner } = await createHousehold()
+    const { client_id: clientId } = await registerClient(client)
+    const ids: string[] = []
+    for (let n = 0; n <= MAX_PENDING_REQUESTS_PER_CLIENT; n++) {
+      ids.push(await parkRequest(client, { clientId }))
+    }
+
+    const stored = await OauthClient.findByOrFail('client_id', clientId)
+    const pending = await db
+      .from('oauth_authorization_requests')
+      .where('oauth_client_id', stored.id)
+      .count('* as total')
+      .first()
+    assert.equal(Number(pending.total), MAX_PENDING_REQUESTS_PER_CLIENT)
+    await expectStatus(client.get(`/api/v1/oauth/requests/${ids[0]}`).actingAs(owner), 404)
+    await expectStatus(client.get(`/api/v1/oauth/requests/${ids.at(-1)}`).actingAs(owner), 200)
+  })
+
+  test('test_authorize_prunes_expired_requests', async ({ client, assert }) => {
+    const { client_id: clientId } = await registerClient(client)
+    const expired = await parkRequest(client, { clientId })
+    await db
+      .from('oauth_authorization_requests')
+      .where('request_hash', hashSecret(expired))
+      .update({ expires_at: DateTime.now().minus({ minutes: 1 }).toJSDate() })
+
+    await parkRequest(client, { clientId })
+
+    assert.isNull(await OauthAuthorizationRequest.findBy('request_hash', hashSecret(expired)))
+  })
+
   test('test_authorize_parks_the_request_and_sends_the_browser_to_the_consent_screen', async ({
     client,
     assert,
