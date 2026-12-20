@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import OauthClient from '#models/oauth_client'
 import { OAuthProtocolError } from '#services/oauth/oauth_error'
 import { DateTime } from 'luxon'
+import db from '@adonisjs/lucid/services/db'
 import {
   GRANTED_SCOPES,
   MAX_REDIRECT_URIS_BYTES,
@@ -145,12 +146,13 @@ export default class ClientRegistry {
    */
   protected async assertRoomForAnotherClient() {
     const since = DateTime.now().minus({ hours: UNGRANTED_CLIENT_HOURS }).toJSDate()
-    const row = await OauthClient.query()
+    const row: { total: string | number } | null = await db
+      .from('oauth_clients')
       .whereNull('last_granted_at')
       .where('created_at', '>=', since)
       .count('* as total')
       .first()
-    if (Number(row?.$extras.total ?? 0) >= MAX_UNGRANTED_CLIENTS) {
+    if (Number(row?.total ?? 0) >= MAX_UNGRANTED_CLIENTS) {
       throw new OAuthProtocolError(
         'temporarily_unavailable',
         'Too many clients are waiting for approval; try again later',
