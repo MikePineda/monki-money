@@ -4,7 +4,7 @@ import { OauthApi } from './oauth.api'
 
 describe('OauthApi', () => {
   function setup(answer: unknown) {
-    const request = vi.fn(async (..._args: unknown[]) => answer)
+    const request = vi.fn<(name: string, options: unknown) => Promise<unknown>>(async () => answer)
     TestBed.configureTestingModule({
       providers: [{ provide: API, useValue: async () => ({ request }) as unknown as ApiClient }],
     })
