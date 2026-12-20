@@ -814,13 +814,19 @@ database stores only their SHA-256; the prefixes let log redaction and
 secret scanners recognise them.
 
 **Retries and replays (strict OAuth 2.1, no grace window).** A code works
-once and a refresh token works once (rotation). Spending is one conditional
-`UPDATE … WHERE used_at IS NULL RETURNING`, so two racing requests get
-exactly one success. Presenting a code or a refresh token that was already
-spent answers `invalid_grant` and revokes the whole grant (every token of
-it), as RFC 6749 §4.1.2 and the OAuth 2.1 / Security BCP rotation rules ask:
-the server cannot tell a thief from a retry. A failed check (wrong verifier,
-another client) still burns the code. Consequence: a client that loses the
+once and a refresh token works once (rotation). A code is first read by its
+hash and checked: `client_id`, `redirect_uri` (when sent), `resource` and
+PKCE (constant time). A failed check answers `invalid_grant` and spends
+nothing, so whoever sees a code cannot burn it (or revoke the grant) without
+the verifier. Spending is then one conditional `UPDATE … WHERE used_at IS
+NULL RETURNING` in the same transaction as the new tokens, after the grant
+is re-read unrevoked (`FOR SHARE`), so two racing requests get exactly one
+success and a grant revoked meanwhile gets no tokens. Presenting a code
+(that passes the checks) or a refresh token that was already spent answers
+`invalid_grant` and revokes the whole grant (every token of it), as RFC 6749
+§4.1.2 and the OAuth 2.1 / Security BCP rotation rules ask: the server
+cannot tell a thief from a retry; the loser of two racing exchanges is such
+a replay. Consequence: a client that loses the
 response of a refresh (or refreshes twice in parallel) loses the connection
 and the person reconnects in Claude, one click. Why not a grace window: only
 hashes are stored, so a retry could only be answered with a new pair, which

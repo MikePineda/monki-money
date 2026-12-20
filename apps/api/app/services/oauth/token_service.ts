@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import OauthGrant from '#models/oauth_grant'
 import OauthToken from '#models/oauth_token'
 import OauthClient from '#models/oauth_client'
@@ -57,11 +58,15 @@ const invalidGrant = (description: string) => new OAuthProtocolError('invalid_gr
  * The token endpoint and the access-token check of the door.
  *
  * Replays (docs/CONTRACTS.md "Retries and replays"): strict OAuth 2.1. A
- * code works once; a refresh token works once and is rotated. Spending is
- * one conditional UPDATE (`... WHERE used_at IS NULL RETURNING`), so two
- * racing requests get exactly one success. Presenting a code or a refresh
- * token that was already spent is treated as theft: `invalid_grant` and the
- * whole grant is revoked. No grace window: only hashes are stored, so a
+ * code works once; a refresh token works once and is rotated. A code is
+ * read by its hash and checked first (client, redirect URI, resource, PKCE
+ * in constant time): a failed check answers `invalid_grant` and spends
+ * nothing. Spending is then one conditional UPDATE (`... WHERE used_at IS
+ * NULL RETURNING`) in the same transaction as the new tokens, after the
+ * grant is re-read unrevoked, so two racing requests get exactly one
+ * success and a grant revoked meanwhile gets no tokens. Presenting a code
+ * (that passes the checks) or a refresh token that was already spent is
+ * treated as theft: `invalid_grant` and the whole grant is revoked. No grace window: only hashes are stored, so a
  * retry could only be answered with new tokens, which is what rotation is
  * there to prevent; a client that lost a response reconnects.
  */
@@ -91,50 +96,61 @@ export default class TokenService {
     const client = await OauthClient.findBy('client_id', clientId)
     if (!client) throw new OAuthProtocolError('invalid_client', 'Unknown client')
 
-    const now = DateTime.now()
+    this.assertResource(params.resource)
+    const redirectUri = text(params.redirect_uri)
+
+    // Read first, spend last: a presenter that fails a check (another
+    // client, another redirect URI, a wrong verifier) changes nothing, so
+    // seeing a code is not enough to burn it or to revoke its grant.
     const codeHash = hashSecret(code)
-    // Committed on its own: a failed check below still burns the code.
-    const [spent] = await db
+    const row = await db
       .from('oauth_authorization_requests')
       .where('code_hash', codeHash)
-      .whereNull('code_used_at')
-      .update({ code_used_at: now.toJSDate(), updated_at: now.toJSDate() }, [
+      .select(
+        'id',
         'oauth_client_id',
         'oauth_grant_id',
         'redirect_uri',
         'code_challenge',
         'code_expires_at',
-        'resource',
-      ])
-
-    if (!spent) {
-      const replayed = await db
-        .from('oauth_authorization_requests')
-        .where('code_hash', codeHash)
-        .whereNotNull('code_used_at')
-        .select('oauth_grant_id')
-        .first()
-      if (replayed?.oauth_grant_id) await GrantService.revoke(replayed.oauth_grant_id)
-      throw invalidGrant('The code is invalid, expired or was already used')
-    }
-
-    if (spent.oauth_client_id !== client.id)
-      throw invalidGrant('The code belongs to another client')
-    if (new Date(spent.code_expires_at) <= now.toJSDate()) throw invalidGrant('The code expired')
-    const redirectUri = text(params.redirect_uri)
-    if (redirectUri !== undefined && redirectUri !== spent.redirect_uri) {
+        'code_used_at'
+      )
+      .first()
+    if (!row) throw invalidGrant('The code is invalid, expired or was already used')
+    if (row.oauth_client_id !== client.id) throw invalidGrant('The code belongs to another client')
+    if (redirectUri !== undefined && redirectUri !== row.redirect_uri) {
       throw invalidGrant('redirect_uri does not match the authorization request')
     }
-    if (!isCodeVerifier(verifier) || !pkceS256Matches(verifier, spent.code_challenge)) {
+    if (!isCodeVerifier(verifier) || !pkceS256Matches(verifier, row.code_challenge)) {
       throw invalidGrant('code_verifier does not match the code_challenge')
     }
-    this.assertResource(params.resource)
 
-    const grant = spent.oauth_grant_id ? await OauthGrant.find(spent.oauth_grant_id) : null
+    const replay = async () => {
+      if (row.oauth_grant_id) await GrantService.revoke(row.oauth_grant_id)
+      return invalidGrant('The code is invalid, expired or was already used')
+    }
+    if (row.code_used_at) throw await replay()
+    const now = DateTime.now()
+    if (new Date(row.code_expires_at) <= now.toJSDate()) throw invalidGrant('The code expired')
+
+    const grant = row.oauth_grant_id ? await OauthGrant.find(row.oauth_grant_id) : null
     if (!grant) throw invalidGrant('The authorization was revoked')
     await this.principalOrInvalidGrant(grant)
 
-    return this.issue(grant)
+    const issued = await db.transaction(async (trx) => {
+      const [spent] = await trx
+        .from('oauth_authorization_requests')
+        .where('id', row.id)
+        .whereNull('code_used_at')
+        .where('code_expires_at', '>', now.toJSDate())
+        .update({ code_used_at: now.toJSDate(), updated_at: now.toJSDate() }, ['id'])
+      // Lost the race to a concurrent exchange of the same code: a replay.
+      if (!spent) return null
+      await this.assertGrantLive(grant.id, trx)
+      return this.issue(grant, trx)
+    })
+    if (!issued) throw await replay()
+    return issued
   }
 
   protected async refresh(params: TokenRequest): Promise<TokenResponse> {
@@ -154,23 +170,32 @@ export default class TokenService {
     }
     this.assertResource(params.resource)
 
+    // The grant as it is now, not as it was preloaded (a concurrent replay
+    // may have revoked it).
+    const grant = await OauthGrant.find(known.oauthGrantId)
+    if (!grant) throw invalidGrant('The authorization was revoked')
+    await this.principalOrInvalidGrant(grant)
+
     const now = DateTime.now()
-    const [spent] = await db
-      .from('oauth_tokens')
-      .where('id', known.id)
-      .whereNull('used_at')
-      .where('expires_at', '>', now.toJSDate())
-      .update({ used_at: now.toJSDate() }, ['id'])
-    if (!spent) {
+    const issued = await db.transaction(async (trx) => {
+      const [spent] = await trx
+        .from('oauth_tokens')
+        .where('id', known.id)
+        .whereNull('used_at')
+        .where('expires_at', '>', now.toJSDate())
+        .update({ used_at: now.toJSDate() }, ['id'])
+      if (!spent) return null
+      await this.assertGrantLive(grant.id, trx)
+      return this.issue(grant, trx)
+    })
+    if (!issued) {
       if (known.usedAt || (await this.wasSpent(known.id))) {
         await GrantService.revoke(known.oauthGrantId)
         throw invalidGrant('The refresh token was already used')
       }
       throw invalidGrant('The refresh token expired')
     }
-
-    await this.principalOrInvalidGrant(known.oauthGrant)
-    return this.issue(known.oauthGrant)
+    return issued
   }
 
   /** RFC 7009: revokes the grant behind an access or refresh token; silent on anything else. */
@@ -256,28 +281,48 @@ export default class TokenService {
     }
   }
 
-  /** A new access + refresh token pair for the grant. */
-  protected async issue(grant: OauthGrant): Promise<TokenResponse> {
+  /**
+   * Inside the spend's transaction: the grant is still unrevoked, and stays
+   * so until the tokens are committed (FOR SHARE blocks a concurrent
+   * revoke, which then ends the new tokens too). Throwing rolls the spend
+   * back: a code or refresh token of a revoked grant opens nothing anyway.
+   */
+  protected async assertGrantLive(grantId: number, trx: TransactionClientContract) {
+    const live = await trx
+      .from('oauth_grants')
+      .where('id', grantId)
+      .whereNull('revoked_at')
+      .forShare()
+      .select('id')
+      .first()
+    if (!live) throw invalidGrant('The authorization was revoked')
+  }
+
+  /** A new access + refresh token pair for the grant, in the spend's transaction. */
+  protected async issue(grant: OauthGrant, trx: TransactionClientContract): Promise<TokenResponse> {
     const accessToken = newSecret('access')
     const refreshToken = newSecret('refresh')
     const now = DateTime.now()
 
-    await OauthToken.createMany([
-      {
-        oauthGrantId: grant.id,
-        kind: 'access',
-        tokenHash: hashSecret(accessToken),
-        expiresAt: now.plus({ seconds: OAUTH_LIFETIMES.access }),
-        usedAt: null,
-      },
-      {
-        oauthGrantId: grant.id,
-        kind: 'refresh',
-        tokenHash: hashSecret(refreshToken),
-        expiresAt: now.plus({ seconds: OAUTH_LIFETIMES.refresh }),
-        usedAt: null,
-      },
-    ])
+    await OauthToken.createMany(
+      [
+        {
+          oauthGrantId: grant.id,
+          kind: 'access',
+          tokenHash: hashSecret(accessToken),
+          expiresAt: now.plus({ seconds: OAUTH_LIFETIMES.access }),
+          usedAt: null,
+        },
+        {
+          oauthGrantId: grant.id,
+          kind: 'refresh',
+          tokenHash: hashSecret(refreshToken),
+          expiresAt: now.plus({ seconds: OAUTH_LIFETIMES.refresh }),
+          usedAt: null,
+        },
+      ],
+      { client: trx }
+    )
 
     return {
       access_token: accessToken,

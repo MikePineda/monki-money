@@ -75,16 +75,68 @@ test.group('OAuth token: authorization code', () => {
     await expectStatus(mcpPost(client, rpc.toolsList(), first.body().access_token), 401)
   })
 
-  test('test_a_wrong_verifier_burns_the_code', async ({ client }) => {
+  test('test_a_wrong_verifier_does_not_burn_the_code', async ({ client, assert }) => {
     const { owner } = await createHousehold()
-    const { exchange } = await approvedCode(client, owner)
+    const { code, exchange, grant } = await approvedCode(client, owner)
 
     const wrong = await exchange({ code_verifier: pkcePair().verifier })
     wrong.assertStatus(400)
     wrong.assertBodyContains({ error: 'invalid_grant' })
+    const row = await db
+      .from('oauth_authorization_requests')
+      .where('code_hash', hashSecret(code))
+      .first()
+    assert.isNull(row.code_used_at)
 
-    // The right verifier afterwards is a replay.
-    await expectStatus(exchange(), 400)
+    // The legitimate exchange still works and the grant survives.
+    await expectStatus(exchange(), 200)
+    await grant.refresh()
+    assert.isNull(grant.revokedAt)
+  })
+
+  test('test_another_client_redirect_uri_or_resource_does_not_burn_the_code', async ({
+    client,
+    assert,
+  }) => {
+    const { owner } = await createHousehold()
+    const other = await registerClient(client)
+    const { exchange, grant } = await approvedCode(client, owner)
+
+    await expectStatus(exchange({ client_id: other.client_id }), 400)
+    await expectStatus(exchange({ redirect_uri: 'https://claude.ai/elsewhere' }), 400)
+    await expectStatus(exchange({ resource: 'https://other.example/mcp' }), 400)
+
+    await expectStatus(exchange(), 200)
+    await grant.refresh()
+    assert.isNull(grant.revokedAt)
+  })
+
+  test('test_a_replay_with_a_wrong_verifier_does_not_revoke_the_grant', async ({
+    client,
+    assert,
+  }) => {
+    const { owner } = await createHousehold()
+    const { exchange, grant } = await approvedCode(client, owner)
+    await expectStatus(exchange(), 200)
+
+    // Seeing a spent code is not enough to end someone's connection.
+    await expectStatus(exchange({ code_verifier: pkcePair().verifier }), 400)
+
+    await grant.refresh()
+    assert.isNull(grant.revokedAt)
+  })
+
+  test('test_a_code_of_a_revoked_grant_mints_no_tokens', async ({ client, assert }) => {
+    const { owner } = await createHousehold()
+    const { exchange, grant } = await approvedCode(client, owner)
+    await db.from('oauth_grants').where('id', grant.id).update({ revoked_at: new Date() })
+
+    const response = await exchange()
+
+    response.assertStatus(400)
+    response.assertBodyContains({ error: 'invalid_grant' })
+    const tokens = await db.from('oauth_tokens').where('oauth_grant_id', grant.id)
+    assert.lengthOf(tokens, 0)
   })
 
   test('test_an_expired_code_fails', async ({ client }) => {
