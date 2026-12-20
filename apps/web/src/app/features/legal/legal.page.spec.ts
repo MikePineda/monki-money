@@ -35,7 +35,7 @@ describe('LegalPage', () => {
     const paragraph = root.querySelector('[data-testid="legal.extra"]')?.textContent ?? ''
     expect(paragraph).not.toContain('It cannot change anything.')
     expect(paragraph).toContain(
-      "By default it can only read. If you switch on adding and categorising, it can also add expenses and income, save a receipt's breakdown and change categories and tags; it can never delete anything or move money."
+      "By default it can only read. If you switch on adding and categorising, it can also add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones; it can never delete movements, move money or change amounts."
     )
   })
 
@@ -50,7 +50,7 @@ describe('LegalPage', () => {
     )
     expect(paragraph).not.toContain('No puede cambiar nada.')
     expect(paragraph).toContain(
-      'De entrada solo puede leer. Si activas registrar y clasificar, también puede agregar gastos e ingresos, guardar el desglose de un ticket y cambiar categorías y etiquetas; nunca puede borrar nada ni mover dinero.'
+      'De entrada solo puede leer. Si activas registrar y clasificar, también puede agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar; nunca puede borrar movimientos, mover dinero ni cambiar montos.'
     )
   })
 

@@ -52,7 +52,8 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
  * (anyone can send someone its link), so it always says to continue only if
  * the person started it. Approve and Cancel both end with a
  * full navigation to the client's redirect URI; nothing is ever approved
- * without the tap.
+ * without the tap. The two stay together at the bottom of the screen, so
+ * saying no never takes more scrolling than saying yes.
  *
  * A person who cannot approve yet (email not verified, no household) gets
  * the way forward; those screens come back here (pending-connect.ts). An
@@ -180,7 +181,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
         <h1 class="text-title text-ink-1">{{ 'connect.title' | transloco }}</h1>
 
         @if (who(); as asking) {
-          <app-card class="mt-6 gap-3!" data-testid="connect.request">
+          <app-card class="mt-4 gap-2!" data-testid="connect.request">
             <p
               class="flex items-start gap-2 text-body-strong text-ink-1"
               data-testid="connect.who"
@@ -196,7 +197,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
                 {{ 'connect.started' | transloco }}
               </p>
             }
-            <div class="flex flex-col gap-0.5 border-t border-line pt-3">
+            <div class="flex flex-wrap items-baseline gap-x-2 border-t border-line pt-2">
               <span class="text-caption text-ink-3">{{ 'connect.host' | transloco }}</span>
               <span class="text-body break-all text-ink-1" data-testid="connect.host">{{
                 request()?.redirectHost
@@ -205,10 +206,10 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
           </app-card>
         }
 
-        <h2 class="mt-6 text-body-strong text-ink-1" data-testid="connect.canSee">
+        <h2 class="mt-4 text-body-strong text-ink-1" data-testid="connect.canSee">
           {{ access().heading | transloco }}
         </h2>
-        <ul class="mt-3 flex flex-col gap-3" data-testid="connect.scopes">
+        <ul class="mt-2 flex flex-col gap-2" data-testid="connect.scopes">
           @for (line of scopeLines; track line.key) {
             <li class="flex items-start gap-3 text-body text-ink-1">
               <app-icon [name]="line.icon" class="mt-0.5 shrink-0 text-ink-2" />
@@ -221,7 +222,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
           </li>
         </ul>
         <app-checkbox
-          class="mt-4 border-t border-line pt-2"
+          class="mt-2 border-t border-line"
           data-testid="connect.write"
           [disabled]="busy() !== null || leaving()"
           [(checked)]="write"
@@ -233,25 +234,30 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
             }}</span>
           </span>
         </app-checkbox>
-        <p class="mt-4 text-caption text-ink-2" data-testid="connect.provider">
+        <p class="mt-1 text-caption text-ink-2" data-testid="connect.provider">
           {{ access().provider | transloco }}
         </p>
         @if (email(); as address) {
-          <p class="mt-2 text-caption text-ink-3" data-testid="connect.account">
+          <p class="mt-1 text-caption text-ink-3" data-testid="connect.account">
             {{ 'connect.account' | transloco: { email: address } }}
           </p>
         }
 
-        @if (failure(); as message) {
-          <app-banner
-            class="mt-6"
-            data-testid="connect.error"
-            status="critical"
-            [message]="message.key | transloco: message.params ?? {}"
-          />
-        }
-
-        <div class="mt-auto flex flex-col gap-2 pt-8">
+        <!-- Both answers in one bar: on a screen too short for the facts they scroll
+             above it, and Cancel stays as easy to reach as Allow. -->
+        <div class="min-h-2 flex-1"></div>
+        <div
+          class="sticky bottom-0 mb-[calc(-1*max(24px,var(--safe-bottom)))] flex flex-col gap-1 border-t border-line bg-surface-0 pt-2 pb-[max(16px,var(--safe-bottom))]"
+          data-testid="connect.actions"
+        >
+          @if (failure(); as message) {
+            <app-banner
+              class="mb-1"
+              data-testid="connect.error"
+              status="critical"
+              [message]="message.key | transloco: message.params ?? {}"
+            />
+          }
           @if (leaving()) {
             <p role="status" class="sr-only">{{ 'connect.leaving' | transloco }}</p>
           }

@@ -92,7 +92,7 @@ describe('ConnectPage', () => {
     expect(find('who')?.textContent).toContain('Claude wants to read your monkimoney.')
     expect(find('host')?.textContent?.trim()).toBe('claude.ai')
     const scopes = find('scopes')?.textContent ?? ''
-    expect(scopes).toContain("Your household's movements, balances and goals")
+    expect(scopes).toContain('Household movements, balances and goals')
     expect(scopes).toContain('Your own private movements in full')
     expect(scopes).toContain(
       "of your partner's, only the date, amount, account and who paid, never what it was for"
@@ -229,6 +229,22 @@ describe('ConnectPage', () => {
     await vi.waitFor(() => expect(find('approve')).not.toBeNull())
   })
 
+  it('test_a_failed_answer_is_explained_next_to_the_two_buttons', async () => {
+    const { find, harness } = await setup({
+      approve: async () => {
+        throw networkError()
+      },
+    })
+
+    find('approve')?.click()
+    await harness.fixture.whenStable()
+
+    // In the bar that stays on screen, never scrolled away under it.
+    await vi.waitFor(() => expect(find('error')).not.toBeNull())
+    expect(find('actions')?.contains(find('error'))).toBe(true)
+    expect(find('actions')?.contains(find('cancel'))).toBe(true)
+  })
+
   it('test_an_unverified_email_leads_to_verification_and_remembers_the_request', async () => {
     const { find } = await setup({ kind: 'unverified' })
     expect(find('approve')).toBeNull()
@@ -279,8 +295,8 @@ describe('ConnectPage', () => {
     )
     expect(find('approve')?.textContent).toContain('Permitir lectura')
     expect(find('write')?.textContent).toContain('También puede registrar y clasificar')
-    expect(find('writeHint')?.textContent).toContain(
-      'Nunca puede borrar, mover dinero ni cambiar montos.'
+    expect(find('writeHint')?.textContent?.trim()).toBe(
+      'Puede agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar. Nunca puede borrar, mover dinero ni cambiar montos.'
     )
   })
 
@@ -305,7 +321,7 @@ describe('ConnectPage', () => {
     expect(toggle?.checked).toBe(false)
     expect(find('write')?.textContent).toContain('It can also add and categorise')
     expect(find('writeHint')?.textContent?.trim()).toBe(
-      "It can add expenses and income, save a receipt's breakdown, and change categories and tags. It can never delete, move money or change amounts."
+      "It can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts."
     )
     expect(find('scopes')?.textContent).toContain(
       'Read only: it cannot add, change or delete anything'
@@ -334,7 +350,7 @@ describe('ConnectPage', () => {
     expect(toggle?.checked).toBe(true)
     const scopes = find('scopes')?.textContent ?? ''
     expect(scopes).not.toContain('Read only')
-    expect(scopes).toContain('Read and add: it can never delete anything or move money')
+    expect(scopes).toContain('Read and add: it can never delete movements or move money')
     expect(find('approve')?.textContent?.trim()).toBe('Allow read and add')
     expect(find('who')?.textContent?.trim()).toBe(
       'Claude wants to read and add to your monkimoney.'

@@ -207,9 +207,13 @@ describe('ConnectionsSectionComponent', () => {
 
     all('connections.disconnect')[0]?.click()
     await vi.waitFor(() =>
-      expect(document.querySelector('.mm-sheet-panel h2')?.textContent).toContain(
-        'Disconnect Claude?'
+      // The title never carries the name: a long host would be cut there.
+      expect(document.querySelector('.mm-sheet-panel h2')?.textContent?.trim()).toBe(
+        'Disconnect this assistant?'
       )
+    )
+    expect(document.querySelector('[data-testid="confirm.body"]')?.textContent).toContain(
+      'Claude loses access to your monkimoney at once.'
     )
     confirmButton('no')?.click()
 
@@ -289,8 +293,9 @@ describe('ConnectionsSectionComponent', () => {
       )
     )
     const body = document.querySelector('[data-testid="confirm.body"]')?.textContent
-    expect(body).toContain('Claude can add expenses and income')
-    expect(body).toContain('It can never delete, move money or change amounts.')
+    expect(body?.trim()).toBe(
+      "Claude can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts."
+    )
     expect(api.setWrite).not.toHaveBeenCalled()
     confirmButton('yes')?.click()
 
@@ -324,8 +329,8 @@ describe('ConnectionsSectionComponent', () => {
         '¿Permitir registrar y clasificar?'
       )
     )
-    expect(document.querySelector('[data-testid="confirm.body"]')?.textContent).toContain(
-      'Claude podrá agregar gastos e ingresos'
+    expect(document.querySelector('[data-testid="confirm.body"]')?.textContent?.trim()).toBe(
+      'Claude podrá agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar. Nunca podrá borrar, mover dinero ni cambiar montos.'
     )
   })
 

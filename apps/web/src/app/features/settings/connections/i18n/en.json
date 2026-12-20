@@ -20,8 +20,8 @@
   "neverUsed": "not used yet",
   "disconnect": "Disconnect",
   "sheet": {
-    "title": "Disconnect {name}?",
-    "body": "It loses access to your monkimoney at once. You can connect it again from the assistant.",
+    "title": "Disconnect this assistant?",
+    "body": "{name} loses access to your monkimoney at once. You can connect it again from the assistant.",
     "confirm": "Disconnect",
     "cancel": "Keep connected"
   },
@@ -33,7 +33,7 @@
   "write": "It can also add and categorise",
   "writeSheet": {
     "title": "Allow adding and categorising?",
-    "body": "{name} can add expenses and income, save a receipt's breakdown, and change categories and tags. It can never delete, move money or change amounts.",
+    "body": "{name} can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts.",
     "confirm": "Let it add and categorise",
     "cancel": "Keep read only"
   }

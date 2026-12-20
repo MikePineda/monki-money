@@ -285,8 +285,9 @@ export class ConnectionsSectionComponent implements OnInit {
     const name = connection.displayName
     const confirmed = await firstValueFrom(
       openConfirmSheet(this.sheets, {
-        title: this.transloco.translate(SHEET_KEYS.title, { name }),
-        body: this.transloco.translate(SHEET_KEYS.body),
+        // The name goes in the body: a long host would be cut in the title.
+        title: this.transloco.translate(SHEET_KEYS.title),
+        body: this.transloco.translate(SHEET_KEYS.body, { name }),
         confirmLabel: this.transloco.translate(SHEET_KEYS.confirm),
         cancelLabel: this.transloco.translate(SHEET_KEYS.cancel),
         destructive: true,

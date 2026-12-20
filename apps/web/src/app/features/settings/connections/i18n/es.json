@@ -20,8 +20,8 @@
   "neverUsed": "sin usar todavía",
   "disconnect": "Desconectar",
   "sheet": {
-    "title": "¿Desconectar {name}?",
-    "body": "Pierde el acceso a tu monkimoney de inmediato. Puedes conectarlo de nuevo desde el asistente.",
+    "title": "¿Desconectar este asistente?",
+    "body": "{name} pierde el acceso a tu monkimoney de inmediato. Puedes conectarlo de nuevo desde el asistente.",
     "confirm": "Desconectar",
     "cancel": "Mantener conectado"
   },
@@ -33,7 +33,7 @@
   "write": "También puede registrar y clasificar",
   "writeSheet": {
     "title": "¿Permitir registrar y clasificar?",
-    "body": "{name} podrá agregar gastos e ingresos, guardar el desglose de un ticket y cambiar categorías y etiquetas. Nunca podrá borrar, mover dinero ni cambiar montos.",
+    "body": "{name} podrá agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar. Nunca podrá borrar, mover dinero ni cambiar montos.",
     "confirm": "Permitir registrar y clasificar",
     "cancel": "Dejar solo lectura"
   }
