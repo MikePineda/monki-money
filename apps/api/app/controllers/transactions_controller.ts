@@ -3,6 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import TagEditor from '#services/ledger/tag_editor'
 import { ledgerViewer, privacyViewer } from '#services/ledger/privacy_viewer'
 import TransactionService from '#services/ledger/transaction_service'
+import TransactionPages from '#services/ledger/transaction_pages'
 import TransactionSuggestions from '#services/ledger/transaction_suggestions'
 import TransactionTransformer from '#transformers/transaction_transformer'
 import {
@@ -22,7 +23,8 @@ export default class TransactionsController {
   constructor(
     protected transactions: TransactionService,
     protected suggestionsFor: TransactionSuggestions,
-    protected tags: TagEditor
+    protected tags: TagEditor,
+    protected pages: TransactionPages
   ) {}
 
   /**
@@ -55,17 +57,7 @@ export default class TransactionsController {
     const filters = await ctx.request.validateUsing(listTransactionsValidator)
     const user = ctx.auth.getUserOrFail()
 
-    const page = await this.transactions.list(
-      ctx.household,
-      await privacyViewer(ctx.household, user),
-      filters
-    )
-    const rows = page.all()
-    const viewer = await ledgerViewer(
-      ctx.household,
-      user,
-      rows.map((row) => row.transferId)
-    )
+    const { page, rows, viewer } = await this.pages.page(ctx.household, user, filters)
 
     return ctx.serialize(TransactionTransformer.paginate(rows, page.getMeta(), viewer))
   }
