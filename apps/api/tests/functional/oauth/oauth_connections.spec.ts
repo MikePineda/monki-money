@@ -35,6 +35,26 @@ test.group('OAuth connections (Settings)', () => {
     assert.notMatch(text, /[0-9a-f]{64}/)
   })
 
+  test('test_an_unknown_host_is_listed_by_its_host_never_by_the_name_it_picked', async ({
+    client,
+    assert,
+  }) => {
+    const { owner } = await createHousehold()
+    await connect(client, owner, {
+      redirectUri: 'https://tools.example.com/callback',
+      clientName: 'Claude',
+    })
+
+    const response = await client.get('/api/v1/oauth/connections').actingAs(owner)
+
+    response.assertStatus(200)
+    assert.deepInclude(response.body().data[0], {
+      displayName: 'tools.example.com',
+      trust: 'unknown',
+      host: 'tools.example.com',
+    })
+  })
+
   test('test_revoking_a_connection_ends_its_tokens', async ({ client, assert }) => {
     const { owner } = await createHousehold()
     const { tokens, grant } = await connect(client, owner)

@@ -79,11 +79,13 @@ test.group('OAuth redirect URIs: trust shown on the consent screen', () => {
     assert.equal(clientTrust('http://localhost/cb', null).displayName, 'localhost')
   })
 
-  test('test_any_other_host_is_unknown_and_shown', ({ assert }) => {
+  test('test_any_other_host_is_unknown_and_named_by_its_host_never_by_its_self_chosen_name', ({
+    assert,
+  }) => {
     assert.deepEqual(clientTrust('https://tools.example.com/cb', 'Claude'), {
       trust: 'unknown',
       host: 'tools.example.com',
-      displayName: 'Claude',
+      displayName: 'tools.example.com',
     })
     assert.equal(clientTrust('https://tools.example.com/cb', null).displayName, 'tools.example.com')
   })

@@ -7,7 +7,8 @@
  * - authorize: the exact registered string, except loopback URIs, which
  *   match on any port (native apps pick a free port at run time);
  * - consent: the evidence of who the client is is the redirect HOST, never
- *   the name it registered with (a client names itself).
+ *   the name it registered with (a client names itself): an unknown host is
+ *   shown as that host; only a loopback client keeps its own name.
  */
 
 export type RedirectUriProblem = 'invalid' | 'scheme' | 'insecure' | 'fragment' | 'userinfo'
@@ -71,11 +72,10 @@ export function clientTrust(
   const host = new URL(redirectUri).hostname
   const known = KNOWN_HOSTS[host]
   if (known) return { trust: 'known', host, displayName: known }
-  return {
-    trust: isLoopbackHost(host) ? 'local' : 'unknown',
-    host,
-    displayName: clientName?.trim() || host,
-  }
+  // A program on this device may name itself; a remote host may not (a
+  // self-chosen "Claude" on any other host would be a spoof).
+  if (isLoopbackHost(host)) return { trust: 'local', host, displayName: clientName?.trim() || host }
+  return { trust: 'unknown', host, displayName: host }
 }
 
 /** `uri` with `params` appended to its query (undefined values skipped). */

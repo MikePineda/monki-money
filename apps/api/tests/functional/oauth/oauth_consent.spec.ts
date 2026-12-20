@@ -50,7 +50,11 @@ test.group('OAuth consent: reading a request', () => {
         name: 'anything else',
         uri: 'https://tools.example.com/callback',
         clientName: 'Claude',
-        expected: { displayName: 'Claude', trust: 'unknown', redirectHost: 'tools.example.com' },
+        expected: {
+          displayName: 'tools.example.com',
+          trust: 'unknown',
+          redirectHost: 'tools.example.com',
+        },
       },
     ])
     .run(async ({ client, assert }, entry) => {
