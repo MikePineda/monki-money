@@ -28,19 +28,27 @@ export default class ReceiptsController {
 
   /**
    * GET /receipts/matches?totalCents=&date=&currencyCode=: the expenses already in the
-   * ledger this receipt probably belongs to (closest date first, at most 5).
+   * ledger this receipt probably belongs to (exact total first, then up to 3% above;
+   * at most 5), and why there may be none: `meta.bankThrough`, the latest bank date the
+   * reader may see (null before any import), and `meta.alreadySplit`, true when a row
+   * the reader may see matches but has its breakdown already.
    */
   async matching(ctx: HttpContext) {
     const payload = await ctx.request.validateUsing(receiptMatchesValidator)
     const user = ctx.auth.getUserOrFail()
+    const reader = await privacyViewer(ctx.household, user)
 
-    const rows = await this.matches.find(
-      ctx.household,
-      await privacyViewer(ctx.household, user),
-      payload
-    )
+    const [rows, bankThrough, alreadySplit] = await Promise.all([
+      this.matches.find(ctx.household, reader, payload),
+      this.matches.bankThrough(ctx.household, reader),
+      this.matches.alreadySplit(ctx.household, reader, payload),
+    ])
     const viewer = await ledgerViewer(ctx.household, user, [])
+    const data = await ctx.serialize.withoutWrapping(
+      TransactionTransformer.transform(rows, viewer),
+      ctx.containerResolver
+    )
 
-    return ctx.serialize(TransactionTransformer.transform(rows, viewer))
+    return { data, meta: { bankThrough, alreadySplit } }
   }
 }

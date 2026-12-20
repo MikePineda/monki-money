@@ -29,6 +29,17 @@ export class TagsPage {
     await expect(this.period).toHaveText(name)
   }
 
+  /** "Custom range" in the period sheet, then its two dates ('YYYY-MM-DD'). */
+  async chooseRange(from: string, to: string): Promise<void> {
+    await this.period.click()
+    await this.page.getByRole('option', { name: 'Custom range' }).click()
+    const sheet = this.page.getByTestId('tags.range')
+    await sheet.getByLabel('From').fill(from)
+    await sheet.getByLabel('To').fill(to)
+    await this.page.getByTestId('tags.range.apply').click()
+    await expect(sheet).toHaveCount(0)
+  }
+
   /** The pencil in the tag's header: a new name for it everywhere. */
   async rename(name: string): Promise<void> {
     await this.page.getByTestId('tag.rename').click()

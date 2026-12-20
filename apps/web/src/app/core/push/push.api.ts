@@ -18,6 +18,11 @@ export interface PushDevice {
   platform: string | null
   /** The last notification it got (ISO timestamp), null before the first. */
   lastUsedAt: string | null
+  /**
+   * Its last registration (ISO timestamp; Settings re-registers this device
+   * on each visit), null when an older release registered it last.
+   */
+  lastSeenAt: string | null
   createdAt: string
 }
 

@@ -88,6 +88,7 @@
       "auth": "push secret",
       "reminderTime": "reminder time",
       "summaryReady": "summary notification",
+      "goalReached": "goal reached notification",
       "dailyReminder": "daily reminder"
     },
     "messages": {

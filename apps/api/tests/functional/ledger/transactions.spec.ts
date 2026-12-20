@@ -4,7 +4,7 @@ import AccountCard from '#models/account_card'
 import TransactionSplit from '#models/transaction_split'
 import { createHousehold } from '#tests/helpers/household'
 import { categoryBySlug, freezeClock } from '#tests/helpers/ledger'
-import { TransactionFactory } from '#database/factories/transaction_factory'
+import { TransactionFactory, TransferFactory } from '#database/factories/transaction_factory'
 
 const CLIENT_ID = '7d444840-9dc0-11d1-b245-5ffdce74fad2'
 
@@ -511,6 +511,210 @@ test.group('Transactions: list', () => {
       review.body().data.map((row: any) => row.id),
       [small.id]
     )
+  })
+})
+
+/** Every row `GET /transactions` lists for these filters, page after page. */
+async function listAll(client: any, user: any, query: Record<string, unknown>) {
+  const rows: any[] = []
+  for (let page = 1; ; page++) {
+    const response = await client
+      .get('/api/v1/transactions')
+      .qs({ ...query, page, perPage: 100 })
+      .actingAs(user)
+    response.assertStatus(200)
+    rows.push(...response.body().data)
+    if (page >= response.body().metadata.lastPage) return rows
+  }
+}
+
+/**
+ * What a person can pick by hand in the list: every row but the partner's
+ * masked ones, a transfer once (its outgoing leg when both legs are listed).
+ */
+function pickable(rows: any[]) {
+  const transfers = new Map<number, any[]>()
+  for (const row of rows) {
+    if (row.transferId !== null) {
+      transfers.set(row.transferId, [...(transfers.get(row.transferId) ?? []), row])
+    }
+  }
+  return rows
+    .filter((row) => !row.isMasked)
+    .filter((row) => {
+      if (row.transferId === null) return true
+      const legs = transfers.get(row.transferId)!
+      const pick = legs.find((leg) => leg.amountCents < 0) ?? legs[0]
+      return pick.id === row.id
+    })
+    .map((row) => row.id)
+}
+
+test.group('Transactions: ids (select all matching)', () => {
+  test('test_ids_lists_every_match_newest_first_with_a_transfer_once', async ({
+    client,
+    assert,
+  }) => {
+    const { owner, household, accounts } = await createHousehold({ accounts: [{}, {}] })
+    const base = { householdId: household.id, accountId: accounts[0].id }
+    const older = await TransactionFactory.merge({ ...base, date: '2026-10-01' }).create()
+    const split = await TransactionFactory.merge({ ...base, date: '2026-10-02' })
+      .apply('split')
+      .create()
+    const transfer = await TransferFactory.merge({
+      householdId: household.id,
+      fromAccountId: accounts[0].id,
+      toAccountId: accounts[1].id,
+      date: '2026-10-03',
+    }).create()
+    const newer = await TransactionFactory.merge({ ...base, date: '2026-10-04' }).create()
+    await TransactionFactory.merge({ ...base, date: '2026-09-30' }).create()
+    const outgoing = await Transaction.query()
+      .where('transfer_id', transfer.id)
+      .where('amount_cents', '<', 0)
+      .firstOrFail()
+
+    const response = await client
+      .get('/api/v1/transactions/ids')
+      .qs({ month: '2026-10', page: 3, perPage: 1, sort: 'amount' })
+      .actingAs(owner)
+
+    response.assertStatus(200)
+    // Page, perPage and sort do not apply: every match, newest first.
+    assert.deepEqual(response.body(), {
+      data: { ids: [newer.id, outgoing.id, split.id, older.id], total: 4 },
+    })
+
+    // Filtering on the incoming account picks the leg listed there.
+    const incoming = await client
+      .get('/api/v1/transactions/ids')
+      .qs({ month: '2026-10', accountId: accounts[1].id })
+      .actingAs(owner)
+    const incomingLeg = await Transaction.query()
+      .where('transfer_id', transfer.id)
+      .where('amount_cents', '>', 0)
+      .firstOrFail()
+    assert.deepEqual(incoming.body().data, { ids: [incomingLeg.id], total: 1 })
+  })
+
+  test('test_ids_stop_at_500_and_the_total_counts_every_match', async ({ client, assert }) => {
+    const { owner, household, accounts } = await createHousehold({ accounts: [{}] })
+    await Transaction.createMany(
+      Array.from({ length: 502 }, (_, index) => ({
+        householdId: household.id,
+        accountId: accounts[0].id,
+        kind: 'expense' as const,
+        date: `2026-10-${String((index % 28) + 1).padStart(2, '0')}`,
+        amountCents: -(100 + index),
+        currencyCode: 'AUD',
+      }))
+    )
+
+    const response = await client.get('/api/v1/transactions/ids?month=2026-10').actingAs(owner)
+
+    response.assertStatus(200)
+    assert.equal(response.body().data.total, 502)
+    assert.lengthOf(response.body().data.ids, 500)
+    const listed = await listAll(client, owner, { month: '2026-10' })
+    assert.deepEqual(
+      response.body().data.ids,
+      listed.slice(0, 500).map((row) => row.id)
+    )
+  })
+
+  test('test_ids_and_list_agree_for_every_filter', async ({ client, assert }) => {
+    const { owner, member, household, accounts } = await createHousehold({
+      users: 2,
+      taxonomy: true,
+      accounts: [{ name: 'Everyday' }, { name: 'Savings' }],
+    })
+    const groceries = await categoryBySlug(household.id, 'groceries')
+    const base = { householdId: household.id, accountId: accounts[0].id, date: '2026-10-05' }
+    await TransactionFactory.merge({
+      ...base,
+      payee: 'Corner Bakery',
+      categoryId: groceries.id,
+      paidByUserId: owner.id,
+      tags: ['trip'],
+    }).create()
+    await TransactionFactory.merge({ ...base, paidByUserId: null, source: 'receipt' }).create()
+    await TransactionFactory.merge({ ...base, date: '2026-10-06', paidByUserId: member.id })
+      .apply('imported')
+      .create()
+    await TransactionFactory.merge({ ...base, date: '2026-10-07' })
+      .apply('pending')
+      .create()
+    await TransactionFactory.merge({ ...base, date: '2026-10-08' })
+      .apply('income')
+      .create()
+    await TransactionFactory.merge({ ...base, date: '2026-10-09', payee: 'Bakery split' })
+      .apply('split')
+      .create()
+    await TransactionFactory.merge({
+      ...base,
+      date: '2026-10-10',
+      payee: 'Bakery gift',
+      categoryId: groceries.id,
+      paidByUserId: member.id,
+      tags: ['trip'],
+    })
+      .apply('private')
+      .create()
+    await TransactionFactory.merge({ ...base, date: '2026-09-15', tags: ['trip'] }).create()
+    await TransferFactory.merge({
+      householdId: household.id,
+      fromAccountId: accounts[0].id,
+      toAccountId: accounts[1].id,
+      date: '2026-10-11',
+      memo: 'Bakery savings',
+    }).create()
+
+    const filters: Record<string, unknown>[] = [
+      {},
+      { month: '2026-10' },
+      { from: '2026-10-06', to: '2026-10-09' },
+      { accountId: accounts[0].id },
+      { accountId: accounts[1].id },
+      { categoryId: groceries.id },
+      { uncategorized: true },
+      { paidByUserId: owner.id },
+      { paidByUserId: member.id },
+      { paidBy: 'joint' },
+      { kind: 'transfer' },
+      { kind: 'income' },
+      { status: 'pending' },
+      { source: 'receipt' },
+      { needsReview: true },
+      { needsReview: false },
+      { q: 'Bakery' },
+      { tag: 'trip' },
+      { tag: 'trip', month: '2026-10' },
+    ]
+    for (const query of filters) {
+      const listed = await listAll(client, owner, query)
+      const response = await client.get('/api/v1/transactions/ids').qs(query).actingAs(owner)
+      response.assertStatus(200)
+      const expected = pickable(listed)
+      assert.deepEqual(
+        response.body().data,
+        { ids: expected, total: expected.length },
+        JSON.stringify(query)
+      )
+    }
+  })
+
+  test('test_ids_refuse_joint_together_with_a_payer', async ({ client }) => {
+    const { owner } = await createHousehold({ accounts: [{}] })
+
+    const both = await client
+      .get(`/api/v1/transactions/ids?paidBy=joint&paidByUserId=${owner.id}`)
+      .actingAs(owner)
+    const invalid = await client.get('/api/v1/transactions/ids?month=2026-13').actingAs(owner)
+
+    both.assertStatus(422)
+    both.assertBodyContains({ errors: [{ field: 'paidBy', rule: 'exclusive' }] })
+    invalid.assertStatus(422)
+    invalid.assertBodyContains({ errors: [{ field: 'month' }] })
   })
 })
 

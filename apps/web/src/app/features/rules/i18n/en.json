@@ -84,5 +84,26 @@
       "targetRequired": "Choose a category or a transfer account.",
       "payeeTooLong": "Use {max} characters or fewer."
     }
+  },
+  "holders": {
+    "title": "Transfers by holder",
+    "intro": "When the bank names a person on a transfer between your accounts, the account you confirmed is remembered for their next transfers.",
+    "loading": "Loading the holders",
+    "error": "The holders could not be loaded.",
+    "empty": "Nothing here yet. They appear when you confirm a transfer between your accounts in an import.",
+    "confirmed": "{count, plural, one {Confirmed once} other {Confirmed # times}}",
+    "unknownAccount": "Unknown account",
+    "forget": "Forget {account} for {holder}",
+    "forgetSheet": {
+      "title": "Forget this account?",
+      "lastAccount": "The next transfer from {holder} will ask where it goes.",
+      "otherAccounts": "Transfers from {holder} stop counting {account}; their other accounts stay.",
+      "rules": "A merchant rule that already names {account} stays; delete it in the rules if it is wrong.",
+      "confirm": "Forget account",
+      "keep": "Keep it"
+    },
+    "toast": {
+      "forgotten": "Account forgotten."
+    }
   }
 }

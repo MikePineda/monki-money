@@ -22,6 +22,7 @@ assert {
 }
 
 docs {
-  `me.notifications.update`: any subset of the settings (booleans strict,
-  `reminderTime` from 00:00 to 23:30 in half hours).
+  `me.notifications.update`: any subset of the settings (booleans strict:
+  `summaryReady`, `goalReached`, `dailyReminder`; `reminderTime` from 00:00
+  to 23:30). A field left out keeps its stored value.
 }

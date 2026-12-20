@@ -13,6 +13,12 @@ export interface BulkTagsData {
   current: readonly string[]
   /** The household's tags, most recently used first (suggestions to add). */
   known: readonly string[]
+  /**
+   * Some selected rows are not loaded, so their tags are unknown: `current`
+   * then holds every household tag and the hint says it is taken off only
+   * where a row has it.
+   */
+  partial?: boolean
 }
 
 /** The change the sheet closes with. */
@@ -70,8 +76,13 @@ export interface BulkTagChanges {
                 </button>
               }
             </div>
-            <p class="text-caption text-ink-3">
-              {{ 'transactions.bulkTags.removeHint' | transloco }}
+            <p class="text-caption text-ink-3" data-testid="transactions.bulkTags.removeHint">
+              {{
+                (data.partial
+                  ? 'transactions.bulkTags.removeHintAll'
+                  : 'transactions.bulkTags.removeHint'
+                ) | transloco
+              }}
             </p>
           </div>
         }

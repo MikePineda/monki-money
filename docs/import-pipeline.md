@@ -194,9 +194,12 @@ Endpoints and shapes: [CONTRACTS.md](CONTRACTS.md#bank-imports-and-merchant-rule
   row of this export claiming it) is flagged `needs_review`: the bank
   dropped or changed the hold. Splitting the hold (a receipt or the split
   editor) keeps that flag: it does not answer whether the hold is still
-  there. A pending hold is never offered to a scanned receipt
-  (`GET /receipts/matches`): its posted copy can carry another amount and
-  become a new row.
+  there. A pending hold is offered to a scanned receipt
+  (`GET /receipts/matches`), flagged ones included: a posted copy with the
+  same amount upgrades it and keeps the lines, one with another amount
+  becomes a new row and the hold, with its lines, stays flagged. A receipt
+  that only sets the hold's category sends `needsReview` as it was, since
+  categorizing alone would clear the flag.
 - **Decisions**: a picked `matchTransactionId` must have the row's amount
   and account (or be a leg this account may claim, see Candidates) and not
   be the copy of a posted bank row nor picked by

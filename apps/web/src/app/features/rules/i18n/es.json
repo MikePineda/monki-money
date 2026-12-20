@@ -84,5 +84,26 @@
       "targetRequired": "Elige una categoría o una cuenta de transferencia.",
       "payeeTooLong": "Usa {max} caracteres o menos."
     }
+  },
+  "holders": {
+    "title": "Transferencias por titular",
+    "intro": "Cuando el banco nombra a una persona en una transferencia entre tus cuentas, la cuenta que confirmaste se recuerda para sus próximas transferencias.",
+    "loading": "Cargando los titulares",
+    "error": "No se pudieron cargar los titulares.",
+    "empty": "Nada por aquí todavía. Aparecen cuando confirmas una transferencia entre tus cuentas en una importación.",
+    "confirmed": "{count, plural, one {Confirmada una vez} other {Confirmada # veces}}",
+    "unknownAccount": "Cuenta desconocida",
+    "forget": "Olvidar {account} para {holder}",
+    "forgetSheet": {
+      "title": "¿Olvidar esta cuenta?",
+      "lastAccount": "La próxima transferencia de {holder} va a preguntar a dónde va.",
+      "otherAccounts": "Las transferencias de {holder} dejan de contar {account}; sus otras cuentas se quedan.",
+      "rules": "Una regla de comercio que ya nombra {account} se queda; bórrala en las reglas si está mal.",
+      "confirm": "Olvidar cuenta",
+      "keep": "Conservarla"
+    },
+    "toast": {
+      "forgotten": "Cuenta olvidada."
+    }
   }
 }

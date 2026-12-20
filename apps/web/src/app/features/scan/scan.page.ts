@@ -3,6 +3,7 @@ import { Component, computed, effect, inject, input, untracked } from '@angular/
 import { Router } from '@angular/router'
 import { TranslocoPipe } from '@jsverse/transloco'
 import { formatWeekdayDate } from '../../domain/dates'
+import { receiptAmount } from '../../domain/receipt-draft'
 import { APP_LOCALE } from '../../shared/ui/app-locale.token'
 import { BannerComponent } from '../../shared/ui/banner/banner.component'
 import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton.component'
@@ -28,12 +29,14 @@ import { ScanCaptureComponent } from './ui/scan-capture.component'
  * receipt says why and offers nothing to scan), named above the capture,
  * and the review adds the breakdown to it. Without it, the rows already in
  * the ledger the receipt probably belongs to are offered before the review
- * (pick one or "Save as new").
+ * (pick one or "Save as new"); when none is, the review says why
+ * (nothing matched up to the bank data's latest date, the match has its
+ * breakdown already, or the month could not be checked) and saving stays possible.
  *
  * Keys read dynamically:
  * t(scan.onto.problem.private, scan.onto.problem.transfer, scan.onto.problem.payslip)
  * t(scan.onto.problem.notExpense, scan.onto.problem.split, scan.onto.problem.notFound)
- * t(scan.onto.problem.failed, scan.onto.problem.pending)
+ * t(scan.onto.problem.failed)
  */
 @Component({
   selector: 'app-scan-page',
@@ -69,6 +72,7 @@ import { ScanCaptureComponent } from './ui/scan-capture.component'
           </header>
           <app-receipt-match-offer
             [candidates]="store.candidates()"
+            [totalCents]="totalCents()"
             (chosen)="store.choose($event)"
             (dismissed)="store.saveAsNew()"
           />
@@ -77,6 +81,7 @@ import { ScanCaptureComponent } from './ui/scan-capture.component'
             [receipt]="draft"
             [target]="store.applyTo()"
             [photo]="store.reviewPhoto()"
+            [lookup]="store.lookup()"
             (saved)="leave()"
             (discarded)="store.reset()"
           />
@@ -155,6 +160,12 @@ export default class ScanPage {
   protected readonly targetDate = computed(() => {
     const row = this.store.target()
     return row ? formatWeekdayDate(row.date, this.locale()) : ''
+  })
+
+  /** The receipt's total as the lookup used it, for the offer's surcharge note. */
+  protected readonly totalCents = computed(() => {
+    const draft = this.receipt()
+    return draft ? receiptAmount(draft) : 0
   })
 
   protected readonly receipt = computed(() => {

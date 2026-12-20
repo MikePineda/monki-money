@@ -34,6 +34,7 @@ import type {
   QuickTransactionInput,
   SplitLineInput,
   TransactionFilters,
+  TransactionMatch,
   UpdateSplitsInput,
   UpdateTransactionInput,
 } from '#services/ledger/dto'
@@ -64,12 +65,15 @@ export default class TransactionService {
     protected learner: RuleLearner = new RuleLearner()
   ) {}
 
-  /** `paidBy=joint` (no payer) and a `paidByUserId` exclude each other (422). */
   list(household: Household, viewer: PrivacyViewer, filters: TransactionFilters) {
-    if (filters.paidBy === 'joint' && filters.paidByUserId !== undefined) {
-      throw new FieldError('paidBy', 'exclusive')
-    }
+    this.assertOnePayerFilter(filters)
     return this.listing.paginate(household, viewer, filters)
+  }
+
+  /** "Select all matching": the first 500 rows the reader can pick, and how many match. */
+  selectableIds(household: Household, viewer: PrivacyViewer, filters: TransactionMatch) {
+    this.assertOnePayerFilter(filters)
+    return this.listing.ids(household, viewer, filters)
   }
 
   async find(household: HouseholdRef, transactionId: number) {
@@ -351,6 +355,13 @@ export default class TransactionService {
     }
 
     return { updated, skipped: ids.length - updated }
+  }
+
+  /** `paidBy=joint` (no payer) and a `paidByUserId` exclude each other (422). */
+  protected assertOnePayerFilter(filters: TransactionMatch) {
+    if (filters.paidBy === 'joint' && filters.paidByUserId !== undefined) {
+      throw new FieldError('paidBy', 'exclusive')
+    }
   }
 
   protected async findByClientId(household: HouseholdRef, clientId: string) {

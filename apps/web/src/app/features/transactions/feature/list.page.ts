@@ -78,6 +78,7 @@ type RowAction = 'edit' | 'duplicate' | 'delete' | 'select'
  * t(transactions.actions.edit, transactions.actions.duplicate, transactions.actions.delete)
  * t(transactions.filters.tagTitle, transactions.filters.tagCount, transactions.filters.noTags)
  * t(transactions.actions.select, transactions.select.count, transactions.select.categoryTitle)
+ * t(transactions.select.firstOf)
  */
 const WORD_KEYS = [
   'row.private',
@@ -114,6 +115,7 @@ const KEYS = {
   noTags: 'transactions.filters.noTags',
   select: 'transactions.actions.select',
   selectedCount: 'transactions.select.count',
+  selectedFirst: 'transactions.select.firstOf',
   bulkCategoryTitle: 'transactions.select.categoryTitle',
 }
 
@@ -142,7 +144,8 @@ function capitalize(text: string): string {
  * `?tag=` from the tags screen) spans every month until one is picked.
  * "Select" (the header, or a row's long-press) turns taps into picks and
  * shows the bulk bar: a category or tags for every picked row at once
- * (the partner's private rows cannot be picked).
+ * (the partner's private rows cannot be picked). "Select all" in the bar
+ * picks every match, loaded or not (the first 500 when more match).
  */
 @Component({
   selector: 'app-transactions-page',
@@ -171,7 +174,7 @@ function capitalize(text: string): string {
         <h1 class="min-w-0 flex-1 truncate text-title text-ink-1">
           {{ 'transactions.title' | transloco }}
         </h1>
-        @if (!selecting()) {
+        @if (!store.selecting()) {
           <button
             appIconButton
             type="button"
@@ -271,7 +274,7 @@ function capitalize(text: string): string {
       <div
         class="transition-opacity"
         data-testid="transactions.list"
-        [class]="selecting() ? 'pb-40' : 'pb-6'"
+        [class]="store.selecting() ? 'pb-40' : 'pb-6'"
         [class.opacity-60]="store.refreshing()"
         [attr.aria-busy]="store.refreshing() || null"
       >
@@ -311,22 +314,36 @@ function capitalize(text: string): string {
       </div>
     }
 
-    @if (selecting()) {
+    @if (store.selecting()) {
       <app-bulk-bar
         class="z-30!"
         data-testid="transactions.bulk"
         [countLabel]="selectedLabel()"
         [clearLabel]="'transactions.select.clear' | transloco"
         [label]="'transactions.select.label' | transloco"
-        (cleared)="stopSelecting()"
+        (cleared)="store.stopSelecting()"
       >
+        @if (store.selectAllOffer(); as total) {
+          <button
+            bulkAside
+            appButton
+            variant="ghost"
+            type="button"
+            class="-mr-3"
+            data-testid="transactions.bulk.all"
+            [disabled]="bulkBusy()"
+            (click)="store.selectAll()"
+          >
+            {{ 'transactions.select.all' | transloco: { count: total } }}
+          </button>
+        }
         <button
           appButton
           type="button"
           variant="secondary"
           icon="circle-dashed"
           data-testid="transactions.bulk.category"
-          [disabled]="selectedRows().length === 0 || bulkBusy()"
+          [disabled]="store.selectedCount() === 0 || bulkBusy()"
           (click)="bulkCategory()"
         >
           {{ 'transactions.select.category' | transloco }}
@@ -336,7 +353,7 @@ function capitalize(text: string): string {
           type="button"
           icon="tag"
           data-testid="transactions.bulk.tag"
-          [disabled]="selectedRows().length === 0"
+          [disabled]="store.selectedCount() === 0"
           [loading]="bulkBusy()"
           (click)="bulkTag()"
         >
@@ -370,17 +387,13 @@ export default class TransactionsPage {
   /** Day headers stick right under the (sticky) top bar, whatever its height. */
   protected readonly stickyTop = signal('0px')
 
-  /** Multi-select: a tap picks a row instead of opening it; the bulk bar acts on the picks. */
-  protected readonly selecting = signal(false)
-  private readonly selectedIds = signal<ReadonlySet<number>>(new Set())
-  /** The picked rows still in the list (a filter change may drop some). */
-  protected readonly selectedRows = computed(() => {
-    const ids = this.selectedIds()
-    return this.store.rows().filter((row) => ids.has(row.id))
+  /** "3 selected", or "First 500 of 734 selected" when more match than one change takes. */
+  protected readonly selectedLabel = computed(() => {
+    const cap = this.store.selectionCap()
+    return cap
+      ? this.t(KEYS.selectedFirst, { count: cap.count, total: cap.total })
+      : this.t(KEYS.selectedCount, { count: this.store.selectedCount() })
   })
-  protected readonly selectedLabel = computed(() =>
-    this.t(KEYS.selectedCount, { count: this.selectedRows().length })
-  )
   protected readonly bulkBusy = signal(false)
 
   private readonly words = translateSignal(WORD_KEYS)
@@ -538,59 +551,40 @@ export default class TransactionsPage {
   }
 
   protected selectionOf(row: Transaction): RowSelection {
-    if (!this.selecting()) {
+    if (!this.store.selecting()) {
       return 'none'
     }
     if (row.isMasked) {
       return 'unavailable'
     }
-    return this.selectedIds().has(row.id) ? 'selected' : 'unselected'
+    return this.store.isPicked(row.id) ? 'selected' : 'unselected'
   }
 
   /** A tap opens the row, or picks it while selecting. */
   protected tap(row: Transaction): void {
-    if (this.selecting()) {
-      this.toggle(row)
+    if (this.store.selecting()) {
+      this.store.toggle(row)
     } else {
       this.open(row.id)
     }
   }
 
   protected hold(row: Transaction): void {
-    if (this.selecting()) {
-      this.toggle(row)
+    if (this.store.selecting()) {
+      this.store.toggle(row)
     } else {
       this.actions(row)
     }
   }
 
   protected startSelecting(row?: Transaction): void {
-    this.selectedIds.set(new Set(row && !row.isMasked ? [row.id] : []))
-    this.selecting.set(true)
-  }
-
-  protected stopSelecting(): void {
-    this.selecting.set(false)
-    this.selectedIds.set(new Set())
-  }
-
-  private toggle(row: Transaction): void {
-    if (row.isMasked) {
-      return
-    }
-    this.selectedIds.update((ids) => {
-      const next = new Set(ids)
-      if (!next.delete(row.id)) {
-        next.add(row.id)
-      }
-      return next
-    })
+    this.store.startSelecting(row)
   }
 
   /** One category (or none) for every picked row; transfers and splits keep theirs. */
   protected bulkCategory(): void {
-    const rows = this.selectedRows()
-    if (rows.length === 0) {
+    const count = this.store.selectedCount()
+    if (count === 0) {
       return
     }
     const options: SelectOption<number | null>[] = [
@@ -603,41 +597,47 @@ export default class TransactionsPage {
       })),
     ]
     openSelectSheet(this.sheets, {
-      title: this.t(KEYS.bulkCategoryTitle, { count: rows.length }),
+      title: this.t(KEYS.bulkCategoryTitle, { count }),
       options,
     }).subscribe((categoryId) => {
       if (categoryId !== undefined) {
-        void this.runBulk(() => this.store.bulkCategorize(rows, categoryId))
+        void this.runBulk(() => this.store.bulkCategorize(categoryId))
       }
     })
   }
 
-  /** Tags to add to, or take off, every picked row. */
+  /**
+   * Tags to add to, or take off, every picked row. When some picks are not
+   * loaded their tags are unknown, so every household tag is offered to
+   * take off instead of only the ones on screen.
+   */
   protected async bulkTag(): Promise<void> {
-    const rows = this.selectedRows()
-    if (rows.length === 0) {
+    const count = this.store.selectedCount()
+    if (count === 0) {
       return
     }
     await this.tags.load()
-    const current = [...new Set(rows.flatMap((row) => row.tags))]
+    const known = this.tags.names()
+    const partial = !this.store.selectionLoaded()
+    const onScreen = this.store.selectedRows().flatMap((row) => row.tags)
+    const current = [...new Set(partial ? [...onScreen, ...known] : onScreen)]
     this.sheets
       .open<BulkTagChanges, BulkTagsData>(BulkTagsSheetComponent, {
-        data: { count: rows.length, current, known: this.tags.names() },
+        data: { count, current, known, partial },
         injector: this.injector,
       })
       .closed.subscribe((changes) => {
         if (changes) {
-          void this.runBulk(() => this.store.bulkTags(rows, changes))
+          void this.runBulk(() => this.store.bulkTags(changes))
         }
       })
   }
 
+  /** The store ends the selection once the change is saved. */
   private async runBulk(change: () => Promise<unknown>): Promise<void> {
     this.bulkBusy.set(true)
     try {
-      if (await change()) {
-        this.stopSelecting()
-      }
+      await change()
     } finally {
       this.bulkBusy.set(false)
     }

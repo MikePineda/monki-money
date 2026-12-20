@@ -88,6 +88,7 @@
       "auth": "secreto de notificaciones",
       "reminderTime": "hora del recordatorio",
       "summaryReady": "aviso del resumen",
+      "goalReached": "aviso de meta alcanzada",
       "dailyReminder": "recordatorio diario"
     },
     "messages": {

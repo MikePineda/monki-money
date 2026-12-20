@@ -18,3 +18,5 @@ b684efdc829f2831da03f282e891ca81c75b9ba9:apps/api/tests/unit/llm/anthropic_compa
 3f0fec2c2524fbcfa286967dfa58c424a22d96de:apps/api/tests/unit/push/web_push_sender.spec.ts:generic-api-key:14
 a433b0f75f5f4abb26591e6a2633d75509f1c984:apps/api/bruno/full/15-devices/03-push-store.bru:generic-api-key:19
 a433b0f75f5f4abb26591e6a2633d75509f1c984:apps/api/bruno/full/15-devices/04-push-store-again.bru:generic-api-key:19
+# Placeholder VAPID public key in the settings screenshot script (now generated at run time)
+ef4f25adc3b87cd10119c7f3ec8d2c9a260ae7ea:e2e/screenshots/settings.shots.ts:generic-api-key:19

@@ -157,6 +157,44 @@ describe('TagDetailPage', () => {
     expect(back.getAttribute('href')).toBe('/tags?period=lastYear')
   })
 
+  it('test_a_custom_range_in_the_url_narrows_the_tag_and_the_way_back_keeps_it', async () => {
+    const { root } = await open({
+      url: '/tags/Bali%202027?period=custom&from=2025-03-03&to=2025-03-20',
+    })
+
+    expect(api.show).toHaveBeenLastCalledWith('Bali 2027', {
+      from: '2025-03-03',
+      to: '2025-03-20',
+    })
+    expect(text(root, '[data-testid="tags.period"]')).toBe('3–20 Mar 2025')
+    const back = root.querySelector('a[icon="arrow-left"]') as HTMLAnchorElement
+    expect(back.getAttribute('href')).toBe('/tags?period=custom&from=2025-03-03&to=2025-03-20')
+  })
+
+  it('test_choosing_a_preset_on_the_tag_clears_the_custom_dates_from_the_url', async () => {
+    const { harness, root } = await open({
+      url: '/tags/Bali%202027?period=custom&from=2025-03-03&to=2025-03-20',
+    })
+
+    ;(root.querySelector('[data-testid="tags.period"]') as HTMLElement).click()
+    await harness.fixture.whenStable()
+    const option = await vi.waitFor(() => {
+      const found = [...document.querySelectorAll('[role="option"]')].find(
+        (element) => element.textContent?.trim() === 'Last 12 months'
+      )
+      expect(found).toBeDefined()
+      return found as HTMLElement
+    })
+    option.click()
+
+    await vi.waitFor(() =>
+      expect(TestBed.inject(Router).url).toBe('/tags/Bali%202027?period=last12')
+    )
+    await vi.waitFor(() =>
+      expect(api.show).toHaveBeenLastCalledWith('Bali 2027', { from: '2025-11-01' })
+    )
+  })
+
   async function typeNewName(harness: RouterTestingHarness, name: string) {
     const root = harness.fixture.nativeElement as HTMLElement
     ;(root.querySelector('[data-testid="tag.rename"]') as HTMLElement).click()

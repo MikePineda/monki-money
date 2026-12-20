@@ -123,6 +123,15 @@ export interface TransactionFilters {
   sort?: TransactionSort
 }
 
+/** What a row must match, without the page, its size or the order (`GET /transactions/ids`). */
+export type TransactionMatch = Omit<TransactionFilters, 'page' | 'perPage' | 'sort'>
+
+/** `GET /transactions/ids`: the first selectable matches and how many there are. */
+export interface SelectableIds {
+  ids: number[]
+  total: number
+}
+
 export interface CreateTransferInput {
   clientId?: string
   fromAccountId: number

@@ -52,7 +52,7 @@ describe('TagsListStore', () => {
     store.load()
     await settle()
 
-    expect(store.period()).toBe('all')
+    expect(store.period()).toEqual({ period: 'all' })
     expect(store.tags().map((tag) => tag.tag)).toEqual(['Bali 2027'])
     expect(store.status()).toBe('ready')
     expect(shared.load).toHaveBeenCalled()
@@ -62,7 +62,7 @@ describe('TagsListStore', () => {
   it('test_a_period_reads_the_tags_of_its_dates', async () => {
     const store = setup()
 
-    store.setPeriod('thisYear')
+    store.setPeriod({ period: 'thisYear' })
     expect(store.status()).toBe('loading')
     await settle()
 
@@ -73,7 +73,7 @@ describe('TagsListStore', () => {
 
   it('test_a_change_in_the_ledger_reads_the_period_again', async () => {
     const store = setup()
-    store.setPeriod('last12')
+    store.setPeriod({ period: 'last12' })
     await settle()
 
     ledgerRevision.set(1)
@@ -86,11 +86,11 @@ describe('TagsListStore', () => {
   it('test_a_server_error_is_told_apart_from_no_connection', async () => {
     const store = setup()
     api.list.mockRejectedValueOnce(httpError(500))
-    store.setPeriod('lastYear')
+    store.setPeriod({ period: 'lastYear' })
     await settle()
     expect(store.failure()).toBe('server')
 
-    store.setPeriod('all')
+    store.setPeriod({ period: 'all' })
     shared.status.set('error')
     shared.error.set(networkError())
     expect(store.failure()).toBe('offline')
@@ -99,7 +99,7 @@ describe('TagsListStore', () => {
   it('test_a_failed_period_is_an_error_that_retry_fixes', async () => {
     const store = setup()
     api.list.mockRejectedValueOnce(networkError())
-    store.setPeriod('lastYear')
+    store.setPeriod({ period: 'lastYear' })
     await settle()
     expect(store.status()).toBe('error')
     expect(store.failure()).toBe('offline')
@@ -108,5 +108,46 @@ describe('TagsListStore', () => {
     await settle()
 
     expect(store.status()).toBe('ready')
+  })
+
+  it('test_a_custom_range_reads_the_tags_of_its_dates', async () => {
+    const store = setup()
+
+    store.setPeriod({ period: 'custom', from: '2026-03-01', to: '2026-03-31' })
+    await settle()
+
+    expect(api.list).toHaveBeenCalledWith({ from: '2026-03-01', to: '2026-03-31' })
+    expect(store.status()).toBe('ready')
+  })
+
+  it('test_another_custom_range_never_shows_the_list_of_the_first_one', async () => {
+    const store = setup()
+    api.list.mockResolvedValueOnce([aTagSummary({ tag: 'March' })])
+    store.setPeriod({ period: 'custom', from: '2026-03-01', to: '2026-03-31' })
+    await settle()
+    expect(store.tags().map((tag) => tag.tag)).toEqual(['March'])
+
+    let release: (tags: TagSummary[]) => void = () => undefined
+    api.list.mockReturnValueOnce(new Promise<TagSummary[]>((resolve) => (release = resolve)))
+    store.setPeriod({ period: 'custom', from: '2026-04-01', to: '2026-04-30' })
+    TestBed.tick()
+
+    expect(store.status()).toBe('loading')
+    expect(store.tags()).toEqual([])
+    release([aTagSummary({ tag: 'April' })])
+    await settle()
+    expect(api.list).toHaveBeenLastCalledWith({ from: '2026-04-01', to: '2026-04-30' })
+    expect(store.tags().map((tag) => tag.tag)).toEqual(['April'])
+  })
+
+  it('test_the_same_custom_range_again_does_not_read_it_twice', async () => {
+    const store = setup()
+    store.setPeriod({ period: 'custom', from: '2026-03-01', to: '2026-03-31' })
+    await settle()
+
+    store.setPeriod({ period: 'custom', from: '2026-03-01', to: '2026-03-31' })
+    await settle()
+
+    expect(api.list).toHaveBeenCalledTimes(1)
   })
 })

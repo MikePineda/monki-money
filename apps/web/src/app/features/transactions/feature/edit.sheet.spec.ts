@@ -75,11 +75,21 @@ describe('EditSheetComponent: scan receipt', () => {
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/scan?transaction=42'))
   })
 
-  it('test_a_split_row_a_payslip_line_income_or_a_pending_hold_never_offer_it', async () => {
+  it('test_a_pending_hold_offers_scan_receipt_too', async () => {
+    const { fixture, button } = await open(
+      aTransaction({ id: 43, source: 'import', status: 'pending' })
+    )
+
+    expect(button()).not.toBeNull()
+    button()?.click()
+    await fixture.whenStable()
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/scan?transaction=43'))
+  })
+
+  it('test_a_split_row_a_payslip_line_or_income_never_offer_it', async () => {
     for (const row of [
       aTransaction({ isSplit: true, categoryId: null }),
-      // A hold can be replaced by a posted row with another amount: scan once it is posted.
-      aTransaction({ source: 'import', status: 'pending' }),
       aTransaction({ payslipId: 3 }),
       aTransaction({ kind: 'income', amountCents: 5000 }),
     ]) {
