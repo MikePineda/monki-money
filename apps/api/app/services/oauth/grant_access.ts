@@ -1,6 +1,6 @@
 import User from '#models/user'
 import type OauthGrant from '#models/oauth_grant'
-import type { McpPrincipal } from '#mcp/principal'
+import { MCP_SCOPES, type McpPrincipal } from '#mcp/principal'
 import GrantService from '#services/oauth/grant_service'
 import { resolveHouseholdContext } from '#services/households/household_context'
 
@@ -20,13 +20,20 @@ export class GrantAccessDenied extends Error {
   }
 }
 
+/** The grant's scopes the server knows, in MCP_SCOPES order (never more than the row holds). */
+export function knownScopes(scopes: readonly string[]): string[] {
+  return MCP_SCOPES.filter((scope) => scopes.includes(scope))
+}
+
 /**
  * Resolves who a grant acts for, again on every use (token refresh and
  * every /mcp call): the user still exists, has the `session_version` the
  * grant was approved with, is still in the grant's household as their
  * current one, has a verified email, and that household is active
  * (`resolveHouseholdContext`, the same rules as the cookie API's household
- * middleware). Throws GrantAccessDenied; a session or household change
+ * middleware). The principal's scopes are the grant row's, as passed in:
+ * callers hand over a row they just read, so a switch in Settings applies
+ * to the next call. Throws GrantAccessDenied; a session or household change
  * also revokes the grant.
  */
 export async function resolveGrantPrincipal(grant: OauthGrant): Promise<McpPrincipal> {
@@ -47,7 +54,7 @@ export async function resolveGrantPrincipal(grant: OauthGrant): Promise<McpPrinc
 
   try {
     const { household, membership } = await resolveHouseholdContext(user)
-    return { user, household, membership, scopes: [...grant.scopes], grantId: grant.id }
+    return { user, household, membership, scopes: knownScopes(grant.scopes), grantId: grant.id }
   } catch (error) {
     const code = (error as { code?: unknown }).code
     if (typeof code === 'string' && code.startsWith('E_')) {

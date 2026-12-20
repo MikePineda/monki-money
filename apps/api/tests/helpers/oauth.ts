@@ -78,11 +78,21 @@ export async function parkRequest(client: ApiClient, params: AuthorizeParams): P
   return location.searchParams.get('request')!
 }
 
-/** Approves a parked request as `user` and answers the redirect URL with the code. */
-export async function approve(client: ApiClient, user: User, requestId: string): Promise<URL> {
-  const response = await client
+/**
+ * Approves a parked request as `user` and answers the redirect URL with the
+ * code. `body` is the consent screen's (`{ write }`); none by default.
+ */
+export async function approve(
+  client: ApiClient,
+  user: User,
+  requestId: string,
+  body?: Record<string, unknown>
+): Promise<URL> {
+  const request = client
     .post(`/api/v1/oauth/requests/${encodeURIComponent(requestId)}/approve`)
     .actingAs(user)
+  if (body) request.json(body)
+  const response = await request
   response.assertStatus(200)
   return new URL(response.body().data.redirectUrl)
 }
@@ -111,7 +121,7 @@ export interface Connection {
 export async function connect(
   client: ApiClient,
   user: User,
-  options: { redirectUri?: string; clientName?: string } = {}
+  options: { redirectUri?: string; clientName?: string; write?: boolean; scope?: string } = {}
 ): Promise<Connection> {
   const redirectUri = options.redirectUri ?? CLAUDE_CALLBACK
   const registered = await registerClient(client, {
@@ -123,8 +133,14 @@ export async function connect(
     clientId: registered.client_id,
     redirectUri,
     challenge,
+    scope: options.scope,
   })
-  const redirect = await approve(client, user, requestId)
+  const redirect = await approve(
+    client,
+    user,
+    requestId,
+    options.write === undefined ? undefined : { write: options.write }
+  )
   const response = await tokenRequest(client, {
     grant_type: 'authorization_code',
     code: redirect.searchParams.get('code')!,

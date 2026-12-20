@@ -18,6 +18,8 @@ assert {
 docs {
   `oauth.requests.approve`: needs a verified email and an active household
   (403 `E_EMAIL_NOT_VERIFIED` / `E_NO_HOUSEHOLD` /
-  `E_HOUSEHOLD_PENDING_DELETION` otherwise) → `{ data: { redirectUrl } }`
+  `E_HOUSEHOLD_PENDING_DELETION` otherwise). Optional body `{ write: boolean }`
+  (strict, default false): the grant gets `["read","write"]` only when it is
+  true; the client's `scope` never adds `write`. → `{ data: { redirectUrl } }`
   with `code`, `state` and `iss`.
 }

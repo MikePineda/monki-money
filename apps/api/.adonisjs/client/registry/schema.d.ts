@@ -333,6 +333,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['index']>>>
     }
   }
+  'oauth.connections.update': {
+    methods: ["PATCH"]
+    pattern: '/api/v1/oauth/connections/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/oauth').updateOauthConnectionValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/oauth').updateOauthConnectionValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'oauth.connections.destroy': {
     methods: ["DELETE"]
     pattern: '/api/v1/oauth/connections/:id'
@@ -350,13 +363,13 @@ export interface Registry {
     methods: ["POST"]
     pattern: '/api/v1/oauth/requests/:requestId/approve'
     types: {
-      body: {}
+      body: ExtractBody<InferInput<(typeof import('#validators/oauth').oauthApproveValidator)>>
       paramsTuple: [ParamValue]
       params: { requestId: ParamValue }
-      query: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/oauth').oauthApproveValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['approve']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['approve']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['approve']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['approve']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['approve']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'households.store': {
