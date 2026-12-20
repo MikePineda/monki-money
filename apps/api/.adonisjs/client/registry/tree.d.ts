@@ -36,6 +36,17 @@ export interface ApiDefinition {
       update: typeof routes['me.notifications.update']
     }
   }
+  oauth: {
+    requests: {
+      show: typeof routes['oauth.requests.show']
+      deny: typeof routes['oauth.requests.deny']
+      approve: typeof routes['oauth.requests.approve']
+    }
+    connections: {
+      index: typeof routes['oauth.connections.index']
+      destroy: typeof routes['oauth.connections.destroy']
+    }
+  }
   households: {
     store: typeof routes['households.store']
   }

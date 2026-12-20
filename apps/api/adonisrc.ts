@@ -141,7 +141,8 @@ export default defineConfig({
       }),
       indexPolicies(),
       generateRegistry({
-        routes: { except: ['spa.fallback', 'e2e.reset', 'e2e.outbox'] },
+        // MCP and the OAuth endpoints machines call are not for the web app.
+        routes: { except: ['spa.fallback', 'e2e.reset', 'e2e.outbox', 'mcp.', 'oauth_server.'] },
       }),
     ],
   },

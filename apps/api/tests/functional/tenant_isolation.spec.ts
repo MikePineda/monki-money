@@ -15,6 +15,10 @@ import ImportBatch from '#models/import_batch'
 import MerchantRule from '#models/merchant_rule'
 import PushSubscription from '#models/push_subscription'
 import LinkedHolderAccount from '#models/linked_holder_account'
+import OauthGrant from '#models/oauth_grant'
+import OauthClient from '#models/oauth_client'
+import OauthAuthorizationRequest from '#models/oauth_authorization_request'
+import { hashSecret, newSecret } from '#domain/oauth/secrets'
 import Transaction from '#models/transaction'
 import AccountCard from '#models/account_card'
 import HouseholdMember from '#models/household_member'
@@ -65,6 +69,10 @@ interface Victim {
   pushDevice: PushSubscription
   /** Where the victim's linked holder's transfers go. */
   linkedHolder: LinkedHolderAccount
+  /** The owner's MCP connection (an OAuth grant). */
+  oauthGrant: OauthGrant
+  /** The id of the authorize request the owner approved for it. */
+  oauthRequestId: string
 }
 
 interface Attacker {
@@ -334,6 +342,27 @@ const cases: IsolationCase[] = [
     url: (v) => `/api/v1/push/subscriptions/${v.pushDevice.id}`,
   },
   {
+    route: 'oauth.connections.destroy',
+    method: 'delete',
+    url: (v) => `/api/v1/oauth/connections/${v.oauthGrant.id}`,
+  },
+  // A request someone else approved is decided: every miss is the same 404.
+  {
+    route: 'oauth.requests.show',
+    method: 'get',
+    url: (v) => `/api/v1/oauth/requests/${v.oauthRequestId}`,
+  },
+  {
+    route: 'oauth.requests.approve',
+    method: 'post',
+    url: (v) => `/api/v1/oauth/requests/${v.oauthRequestId}/approve`,
+  },
+  {
+    route: 'oauth.requests.deny',
+    method: 'post',
+    url: (v) => `/api/v1/oauth/requests/${v.oauthRequestId}/deny`,
+  },
+  {
     // Another household's owner as the new owner: not a member here.
     route: 'household.transferOwnership',
     method: 'post',
@@ -500,6 +529,37 @@ async function victimHousehold(): Promise<Victim> {
     .where('origin', 'system')
     .orderBy('id')
     .firstOrFail()
+  const oauthClient = await OauthClient.create({
+    clientId: `mm_client_victim_${randomUUID()}`,
+    clientName: 'Victim connector',
+    redirectUris: ['https://claude.ai/api/mcp/auth_callback'],
+    lastGrantedAt: DateTime.now(),
+  })
+  const oauthGrant = await OauthGrant.create({
+    userId: household.owner.id,
+    householdId: household.household.id,
+    oauthClientId: oauthClient.id,
+    redirectUri: 'https://claude.ai/api/mcp/auth_callback',
+    scopes: ['read'],
+    sessionVersion: household.owner.sessionVersion,
+    lastUsedAt: null,
+    revokedAt: null,
+  })
+  const oauthRequestId = newSecret('request')
+  await OauthAuthorizationRequest.create({
+    requestHash: hashSecret(oauthRequestId),
+    oauthClientId: oauthClient.id,
+    redirectUri: 'https://claude.ai/api/mcp/auth_callback',
+    state: 'victim',
+    codeChallenge: 'c'.repeat(43),
+    scopes: ['read'],
+    resource: null,
+    expiresAt: DateTime.now().plus({ minutes: 15 }),
+    decision: 'approved',
+    decidedAt: DateTime.now(),
+    userId: household.owner.id,
+    oauthGrantId: oauthGrant.id,
+  })
   return {
     household,
     account,
@@ -527,6 +587,8 @@ async function victimHousehold(): Promise<Victim> {
       confirmedCount: 3,
       lastConfirmedAt: DateTime.now(),
     }),
+    oauthGrant,
+    oauthRequestId,
   }
 }
 
@@ -624,6 +686,9 @@ test.group('Tenant isolation', () => {
       assert.deepEqual(storage.deleted, [])
       await victim.linkedHolder.refresh()
       assert.equal(victim.linkedHolder.confirmedCount, 3)
+      await victim.oauthGrant.refresh()
+      assert.isNull(victim.oauthGrant.revokedAt)
+      assert.lengthOf(await OauthGrant.query().where('user_id', attackerHousehold.owner.id), 0)
     })
 
   test('test_isolation_dataset_covers_every_route_with_an_id', ({ assert }) => {

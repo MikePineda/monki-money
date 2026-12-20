@@ -1,0 +1,56 @@
+import env from '#start/env'
+import { MCP_SCOPES } from '#mcp/principal'
+
+/**
+ * Lifetimes of what the authorization server hands out, in seconds
+ * (docs/CONTRACTS.md "MCP connector").
+ */
+export const OAUTH_LIFETIMES = {
+  /** A parked authorize request waiting on the consent screen. */
+  request: 15 * 60,
+  /** An authorization code. */
+  code: 5 * 60,
+  /** An access token (opens /mcp). */
+  access: 60 * 60,
+  /** A refresh token (rotated on every use). */
+  refresh: 60 * 24 * 60 * 60,
+} as const
+
+/** Active grants a person may have; approving one more revokes the least recently used. */
+export const MAX_GRANTS_PER_USER = 10
+
+/** A registered client nobody approved is deleted after this many hours. */
+export const UNGRANTED_CLIENT_HOURS = 24
+
+/** Revoked grants are kept this many days (Settings history, audit), then deleted. */
+export const REVOKED_GRANT_DAYS = 30
+
+/** Scopes granted to every approved request today, whatever the client asked for. */
+export const GRANTED_SCOPES: readonly string[] = ['read']
+
+/** Scopes advertised in the discovery documents. */
+export const SUPPORTED_SCOPES: string[] = [...MCP_SCOPES]
+
+/** The kill switch (`MCP_ENABLED`, default on). */
+export function mcpEnabled(): boolean {
+  return env.get('MCP_ENABLED') ?? true
+}
+
+/**
+ * Every public URL of the authorization server and the MCP resource, from
+ * `APP_URL` (domains never live in code). The issuer is the bare origin.
+ */
+export function oauthUrls() {
+  const origin = new URL(env.get('APP_URL')).origin
+  return {
+    origin,
+    issuer: origin,
+    resource: `${origin}/mcp`,
+    resourceMetadata: `${origin}/.well-known/oauth-protected-resource/mcp`,
+    authorize: `${origin}/api/oauth/authorize`,
+    token: `${origin}/api/oauth/token`,
+    register: `${origin}/api/oauth/register`,
+    revoke: `${origin}/api/oauth/revoke`,
+    consent: `${origin}/connect`,
+  }
+}

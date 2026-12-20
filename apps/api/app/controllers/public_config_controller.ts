@@ -4,6 +4,7 @@ import type { PublicConfig } from '@monkimoney/shared'
 import VapidKeys from '#services/push/vapid_keys'
 import i18nManager from '@adonisjs/i18n/services/main'
 import { currentBuildInfo } from '#services/build_info'
+import { mcpEnabled } from '#services/oauth/oauth_config'
 
 /**
  * Runtime configuration the SPA needs before anyone logs in. Everything here
@@ -24,6 +25,7 @@ export default class PublicConfigController {
         sentryDsnWeb: env.get('SENTRY_DSN_WEB') ?? null,
         defaultLocale: i18nManager.defaultLocale,
         vapidPublicKey: await this.vapid.publicKey(),
+        mcpEnabled: mcpEnabled(),
       },
     }
   }

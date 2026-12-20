@@ -116,6 +116,36 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"me"],[0,"notifications"]],
     types: placeholder as Registry['me.notifications.update']['types'],
   },
+  'oauth.requests.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/oauth/requests/:requestId',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"requests"],[1,"requestId"]],
+    types: placeholder as Registry['oauth.requests.show']['types'],
+  },
+  'oauth.requests.deny': {
+    methods: ["POST"],
+    pattern: '/api/v1/oauth/requests/:requestId/deny',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"requests"],[1,"requestId"],[0,"deny"]],
+    types: placeholder as Registry['oauth.requests.deny']['types'],
+  },
+  'oauth.connections.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/oauth/connections',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"connections"]],
+    types: placeholder as Registry['oauth.connections.index']['types'],
+  },
+  'oauth.connections.destroy': {
+    methods: ["DELETE"],
+    pattern: '/api/v1/oauth/connections/:id',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"connections"],[1,"id"]],
+    types: placeholder as Registry['oauth.connections.destroy']['types'],
+  },
+  'oauth.requests.approve': {
+    methods: ["POST"],
+    pattern: '/api/v1/oauth/requests/:requestId/approve',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"requests"],[1,"requestId"],[0,"approve"]],
+    types: placeholder as Registry['oauth.requests.approve']['types'],
+  },
   'households.store': {
     methods: ["POST"],
     pattern: '/api/v1/households',

@@ -242,6 +242,71 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/notification_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'oauth.requests.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/oauth/requests/:requestId'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { requestId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['show']>>>
+    }
+  }
+  'oauth.requests.deny': {
+    methods: ["POST"]
+    pattern: '/api/v1/oauth/requests/:requestId/deny'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { requestId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['deny']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['deny']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['deny']>>>
+    }
+  }
+  'oauth.connections.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/oauth/connections'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['index']>>>
+    }
+  }
+  'oauth.connections.destroy': {
+    methods: ["DELETE"]
+    pattern: '/api/v1/oauth/connections/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/oauth').oauthConnectionParamsValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/oauth').oauthConnectionParamsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/oauth_connections_controller').default['destroy']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'oauth.requests.approve': {
+    methods: ["POST"]
+    pattern: '/api/v1/oauth/requests/:requestId/approve'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { requestId: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['approve']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['approve']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/oauth_requests_controller').default['approve']>>>
+    }
+  }
   'households.store': {
     methods: ["POST"]
     pattern: '/api/v1/households'

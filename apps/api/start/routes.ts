@@ -16,10 +16,25 @@
 | households); tests/functional/tenant_isolation.spec.ts fails when a new
 | `:id` route is not covered.
 |
+| MCP connector: `/mcp` (Bearer access tokens only), the OAuth discovery
+| documents and `/api/oauth/*` run WITHOUT a session (no cookie read or
+| set, no CSRF: app/services/http/sessionless_routes.ts) and are left out
+| of the Tuyau registry (`mcp.` / `oauth_server.` names, adonisrc.ts). The
+| consent and connections API (`oauth.*`) is ordinary cookie API. All of
+| them answer 404 while MCP_ENABLED=false (`mcpEnabled` middleware).
+|
 */
 
 import router from '@adonisjs/core/services/router'
-import { apiThrottle, receiptScansThrottle, uploadsThrottle } from '#start/limiter'
+import {
+  apiThrottle,
+  mcpThrottle,
+  oauthAuthorizeThrottle,
+  oauthRegisterThrottle,
+  oauthTokenThrottle,
+  receiptScansThrottle,
+  uploadsThrottle,
+} from '#start/limiter'
 import { middleware } from '#start/kernel'
 import { controllers } from '#generated/controllers'
 import { registerE2eRoutes } from '#start/routes/e2e'
@@ -37,6 +52,32 @@ router
     // Probes live outside /v1 on purpose: infrastructure depends on them.
     router.get('health', [controllers.HealthChecks, 'ready']).as('health.ready')
     router.get('health/live', [controllers.HealthChecks, 'live']).as('health.live')
+
+    /*
+     * OAuth authorization server of the MCP connector (session-less, CSRF
+     * exempt: clients are machines; authorize is a browser navigation that
+     * only parks the request). Under /api so the PWA's service worker never
+     * answers them with index.html.
+     */
+    router
+      .group(() => {
+        router
+          .get('authorize', [controllers.OauthServer, 'authorize'])
+          .as('authorize')
+          .use(oauthAuthorizeThrottle)
+        router.post('token', [controllers.OauthServer, 'token']).as('token').use(oauthTokenThrottle)
+        router
+          .post('register', [controllers.OauthServer, 'register'])
+          .as('register')
+          .use(oauthRegisterThrottle)
+        router
+          .post('revoke', [controllers.OauthServer, 'revoke'])
+          .as('revoke')
+          .use(oauthTokenThrottle)
+      })
+      .prefix('oauth')
+      .as('oauth_server')
+      .use(middleware.mcpEnabled())
 
     router
       .group(() => {
@@ -93,8 +134,42 @@ router
             router
               .patch('me/notifications', [controllers.NotificationSettings, 'update'])
               .as('me.notifications.update')
+
+            /*
+             * MCP connector consent screen (`/connect?request=`) and
+             * Settings > Connections. Reading or declining a request needs
+             * a login only; approving needs the household chain (below).
+             */
+            router
+              .group(() => {
+                router
+                  .get('requests/:requestId', [controllers.OauthRequests, 'show'])
+                  .as('requests.show')
+                router
+                  .post('requests/:requestId/deny', [controllers.OauthRequests, 'deny'])
+                  .as('requests.deny')
+                router
+                  .get('connections', [controllers.OauthConnections, 'index'])
+                  .as('connections.index')
+                router
+                  .delete('connections/:id', [controllers.OauthConnections, 'destroy'])
+                  .where('id', id)
+                  .as('connections.destroy')
+              })
+              .prefix('oauth')
+              .as('oauth')
+              .use(middleware.mcpEnabled())
           })
           .use(authenticated())
+
+        /*
+         * Approving a connection binds it to the person's household: verified
+         * email and an active household, like every household resource.
+         */
+        router
+          .post('oauth/requests/:requestId/approve', [controllers.OauthRequests, 'approve'])
+          .as('oauth.requests.approve')
+          .use([middleware.mcpEnabled(), ...inHousehold()])
 
         /*
          * Verified users without a household (never had one, or left it).
@@ -479,6 +554,42 @@ router
 if (testSupportEnabled()) {
   registerE2eRoutes(router)
 }
+
+/**
+ * The remote MCP endpoint and the OAuth discovery documents, at the root of
+ * the origin (session-less; see app/mcp/http/door.ts). GET and DELETE are
+ * answered by the SDK's stateless serving (405).
+ */
+router
+  .group(() => {
+    router.post('/mcp', [controllers.Mcp, 'handle']).as('mcp.post')
+    router.get('/mcp', [controllers.Mcp, 'handle']).as('mcp.get')
+    router.delete('/mcp', [controllers.Mcp, 'handle']).as('mcp.delete')
+  })
+  .use([middleware.mcpEnabled(), mcpThrottle])
+
+router
+  .group(() => {
+    router
+      .get('/.well-known/oauth-authorization-server', [
+        controllers.OauthDiscovery,
+        'authorizationServer',
+      ])
+      .as('oauth_server.metadata')
+    router
+      .get('/.well-known/oauth-protected-resource', [
+        controllers.OauthDiscovery,
+        'protectedResource',
+      ])
+      .as('oauth_server.resource_metadata')
+    router
+      .get('/.well-known/oauth-protected-resource/mcp', [
+        controllers.OauthDiscovery,
+        'protectedResource',
+      ])
+      .as('oauth_server.resource_metadata_mcp')
+  })
+  .use(middleware.mcpEnabled())
 
 /**
  * SPA fallback. MUST stay the last route: anything that is not an API route
