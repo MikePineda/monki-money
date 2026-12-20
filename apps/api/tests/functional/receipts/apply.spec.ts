@@ -399,4 +399,29 @@ test.group('Receipts: apply to an existing transaction', () => {
     response.assertStatus(200)
     response.assertBodyContains({ data: { isSplit: true, needsReview: true } })
   })
+
+  test('test_one_line_receipt_on_a_flagged_pending_hold_keeps_the_flag_when_asked_to', async ({
+    client,
+    assert,
+  }) => {
+    const { owner, household, accounts } = await createHousehold({
+      taxonomy: true,
+      accounts: [{}],
+    })
+    const groceries = await categoryBySlug(household.id, 'groceries')
+    const { transaction } = await importedRow(household.id, accounts[0].id, null)
+    await transaction.merge({ status: 'pending', needsReview: true }).save()
+
+    const response = await client
+      .patch(`/api/v1/transactions/${transaction.id}`)
+      .json({ categoryId: groceries.id, needsReview: true })
+      .actingAs(owner)
+
+    response.assertStatus(200)
+    response.assertBodyContains({
+      data: { categoryId: groceries.id, isSplit: false, status: 'pending', needsReview: true },
+    })
+    await transaction.refresh()
+    assert.isTrue(transaction.needsReview)
+  })
 })

@@ -300,7 +300,7 @@ test.group('Receipts: matches', () => {
       .actingAs(owner)
 
     response.assertStatus(200)
-    response.assertBody({ data: [], meta: { bankThrough: '2026-10-07' } })
+    response.assertBody({ data: [], meta: { bankThrough: '2026-10-07', alreadySplit: false } })
   })
 
   test('test_matches_report_no_bank_date_before_anything_was_imported', async ({ client }) => {
@@ -319,6 +319,97 @@ test.group('Receipts: matches', () => {
 
     response.assertStatus(200)
     response.assertBodyContains({ meta: { bankThrough: null } })
+  })
+
+  test('test_matches_say_when_the_matching_row_is_already_split', async ({ client, assert }) => {
+    const { owner, member, household, accounts } = await createHousehold({
+      users: 2,
+      taxonomy: true,
+      accounts: [{}],
+    })
+    const base = { householdId: household.id, accountId: accounts[0].id, date: '2026-10-03' }
+    // The partner applied the same receipt already.
+    await TransactionFactory.merge({
+      ...base,
+      amountCents: -5_000,
+      paidByUserId: member.id,
+      createdByUserId: member.id,
+    })
+      .apply('split')
+      .create()
+    const find = (totalCents: number) =>
+      client
+        .get('/api/v1/receipts/matches')
+        .qs({ totalCents, date: '2026-10-05', currencyCode: 'AUD' })
+        .actingAs(owner)
+
+    const exact = await find(5_000)
+    // 50.00 is within 3% above 48.60 and over it for 48.50.
+    const surcharged = await find(4_860)
+    const tooFar = await find(4_850)
+
+    exact.assertStatus(200)
+    assert.deepEqual(exact.body(), { data: [], meta: { bankThrough: null, alreadySplit: true } })
+    assert.deepEqual(surcharged.body().data, [])
+    assert.isTrue(surcharged.body().meta.alreadySplit)
+    assert.isFalse(tooFar.body().meta.alreadySplit)
+  })
+
+  test('test_already_split_keeps_every_other_match_rule_and_the_partners_privacy', async ({
+    client,
+    assert,
+  }) => {
+    const { owner, member, household, accounts } = await createHousehold({
+      users: 2,
+      taxonomy: true,
+      accounts: [{}, {}],
+    })
+    await accounts[1].merge({ currencyCode: 'USD' }).save()
+    const base = {
+      householdId: household.id,
+      accountId: accounts[0].id,
+      amountCents: -5_000,
+      date: '2026-10-03',
+    }
+    const partners = { paidByUserId: member.id, createdByUserId: member.id }
+    // Below the total, outside the window, another currency, the partner's private row.
+    await TransactionFactory.merge({ ...base, amountCents: -4_999 })
+      .apply('split')
+      .create()
+    await TransactionFactory.merge({ ...base, date: '2026-09-29' })
+      .apply('split')
+      .create()
+    await TransactionFactory.merge({ ...base, date: '2026-10-07' })
+      .apply('split')
+      .create()
+    await TransactionFactory.merge({ ...base, accountId: accounts[1].id, currencyCode: 'USD' })
+      .apply('split')
+      .create()
+    await TransactionFactory.merge({ ...base, ...partners })
+      .apply('split')
+      .apply('private')
+      .create()
+    const other = await createHousehold({ taxonomy: true, accounts: [{}] })
+    await TransactionFactory.merge({
+      ...base,
+      householdId: other.household.id,
+      accountId: other.accounts[0].id,
+    })
+      .apply('split')
+      .create()
+    const find = (reader: typeof owner) =>
+      client
+        .get('/api/v1/receipts/matches')
+        .qs({ totalCents: 5_000, date: '2026-10-03', currencyCode: 'AUD' })
+        .actingAs(reader)
+
+    const mine = await find(owner)
+    const theirs = await find(member)
+
+    mine.assertStatus(200)
+    assert.isFalse(mine.body().meta.alreadySplit)
+    // The private row's owner sees it.
+    assert.isTrue(theirs.body().meta.alreadySplit)
   })
 
   test('test_matches_only_offer_rows_in_the_receipts_currency', async ({ client, assert }) => {

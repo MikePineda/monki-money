@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import Transaction from '#models/transaction'
 import { isHiddenFrom, type PrivacyViewer } from '#domain/ledger/privacy'
 import type { HouseholdRef } from '#models/mixins/household_scoped'
@@ -50,22 +51,9 @@ export default class ReceiptMatches {
     viewer: PrivacyViewer,
     input: ReceiptMatchesInput
   ): Promise<Transaction[]> {
-    const day = DateTime.fromISO(input.date, { zone: 'utc' })
-    const from = day.minus({ days: RECEIPT_MATCH_WINDOW_DAYS }).toISODate()!
-    const to = day.plus({ days: RECEIPT_MATCH_WINDOW_DAYS }).toISODate()!
-    const exact = -input.totalCents
-    const farthest = -(input.totalCents + maxSurchargeCents(input.totalCents))
-
-    const rows = await Transaction.query()
-      .withScopes((scopes) => scopes.forHousehold(household))
-      .where('kind', 'expense')
-      .whereBetween('amount_cents', [farthest, exact])
-      .whereBetween('date', [from, to])
-      .whereNull('transfer_id')
-      .whereNull('payslip_id')
+    const rows = await this.matching(household, input)
       .where('is_split', false)
-      .if(input.currencyCode, (query) => query.where('currency_code', input.currencyCode!))
-      .orderByRaw('(amount_cents <> ?)', [exact])
+      .orderByRaw('(amount_cents <> ?)', [-input.totalCents])
       .orderByRaw('ABS(date - ?::date)', [input.date])
       .orderByRaw("(status = 'pending')")
       .orderBy('amount_cents', 'desc')
@@ -78,29 +66,73 @@ export default class ReceiptMatches {
   }
 
   /**
+   * Whether a row `viewer` may see meets every rule of {@link find} except
+   * that it is split already: probably this same receipt, applied before
+   * (by the partner, for example), so "nothing matched" would be false.
+   */
+  async alreadySplit(
+    household: HouseholdRef,
+    viewer: PrivacyViewer,
+    input: ReceiptMatchesInput
+  ): Promise<boolean> {
+    const row = await this.visibleTo(viewer, this.matching(household, input))
+      .where('is_split', true)
+      .select('id')
+      .first()
+
+    return row !== null
+  }
+
+  /**
    * How far the bank data reaches: the latest date among the household's
    * imported rows (pending holds included) that `viewer` may see, or null
    * when nothing was imported yet. A purchase after it cannot be in the
    * ledger as a bank row yet.
    */
   async bankThrough(household: HouseholdRef, viewer: PrivacyViewer): Promise<string | null> {
-    const members = [...viewer.memberIds].filter((id) => id !== viewer.userId)
-    const owner = 'COALESCE(paid_by_user_id, created_by_user_id)'
-    const [row] = await Transaction.query()
+    const imported = Transaction.query()
       .withScopes((scopes) => scopes.forHousehold(household))
       .where('source', 'import')
-      // Not the partner's private rows: isHiddenFrom (app/domain/ledger/privacy.ts) in SQL.
-      .if(members.length > 0, (query) =>
-        query.where((visible) =>
-          visible
-            .where('is_private', false)
-            .orWhereRaw(`${owner} IS NULL`)
-            .orWhereRaw(`${owner} NOT IN (${members.map(() => '?').join(', ')})`, members)
-        )
-      )
+    const [row] = await this.visibleTo(viewer, imported)
       .max('date as through')
       .pojo<{ through: string | null }>()
 
     return row?.through ?? null
+  }
+
+  /** Every match rule but the split one: kind, amount, window, currency, household. */
+  private matching(household: HouseholdRef, input: ReceiptMatchesInput) {
+    const day = DateTime.fromISO(input.date, { zone: 'utc' })
+    const from = day.minus({ days: RECEIPT_MATCH_WINDOW_DAYS }).toISODate()!
+    const to = day.plus({ days: RECEIPT_MATCH_WINDOW_DAYS }).toISODate()!
+    const exact = -input.totalCents
+    const farthest = -(input.totalCents + maxSurchargeCents(input.totalCents))
+
+    return Transaction.query()
+      .withScopes((scopes) => scopes.forHousehold(household))
+      .where('kind', 'expense')
+      .whereBetween('amount_cents', [farthest, exact])
+      .whereBetween('date', [from, to])
+      .whereNull('transfer_id')
+      .whereNull('payslip_id')
+      .if(input.currencyCode, (query) => query.where('currency_code', input.currencyCode!))
+  }
+
+  /** Leaves out the partner's private rows: isHiddenFrom (app/domain/ledger/privacy.ts) in SQL. */
+  private visibleTo(
+    viewer: PrivacyViewer,
+    rows: ModelQueryBuilderContract<typeof Transaction, Transaction>
+  ) {
+    const members = [...viewer.memberIds].filter((id) => id !== viewer.userId)
+    const owner = 'COALESCE(paid_by_user_id, created_by_user_id)'
+
+    return rows.if(members.length > 0, (query) =>
+      query.where((visible) =>
+        visible
+          .where('is_private', false)
+          .orWhereRaw(`${owner} IS NULL`)
+          .orWhereRaw(`${owner} NOT IN (${members.map(() => '?').join(', ')})`, members)
+      )
+    )
   }
 }
