@@ -30,7 +30,7 @@ interface RuleView {
 
 interface HolderView {
   key: string
-  /** As the bank writes it on the transfer ('morrow aj'). */
+  /** In capitals, the way the bank writes it on the transfer ('MORROW AJ'). */
   name: string
   accounts: { pair: LinkedHolderAccount; name: string; meta: string }[]
 }
@@ -226,7 +226,7 @@ const CATALOGUE_PROBE = 'title'
         <ul class="flex flex-col" [attr.aria-label]="'rules.holders.title' | transloco">
           @for (holder of holderViews(); track holder.key) {
             <li class="border-b border-line py-2" data-testid="rules.holder">
-              <span class="text-body text-ink-1 capitalize">{{ holder.name }}</span>
+              <span class="text-body text-ink-1">{{ holder.name }}</span>
               <ul class="flex flex-col">
                 @for (account of holder.accounts; track account.pair.id) {
                   <li class="flex min-h-12 items-center gap-3" data-testid="rules.holders.account">
@@ -300,7 +300,7 @@ export default class RulesPage {
     const directory = this.store.directory
     return this.store.holders().map((holder) => ({
       key: holder.holderKey,
-      name: holder.holderName,
+      name: holder.holderName.toLocaleUpperCase(),
       accounts: holder.accounts.map((pair) => ({
         pair,
         name: directory.account(pair.accountId)?.name ?? this.t('rules.holders.unknownAccount'),

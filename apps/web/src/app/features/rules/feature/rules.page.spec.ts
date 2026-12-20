@@ -402,7 +402,7 @@ describe('RulesPage', () => {
 
       await vi.waitFor(() => expect(holderRows(root)).toHaveLength(2))
       expect(text(root, '[data-testid="rules.holders"] h2')).toBe('Transfers by holder')
-      expect(text(root, '[data-testid="rules.holder"]')).toContain('morrow aj')
+      expect(text(root, '[data-testid="rules.holder"]')).toContain('MORROW AJ')
       expect(holderRows(root)[0]).toContain('NAB Savings')
       expect(holderRows(root)[0]).toContain('Confirmed 4 times')
       expect(holderRows(root)[1]).toContain('NAB Everyday')
@@ -461,7 +461,7 @@ describe('RulesPage', () => {
       const forget = root.querySelectorAll<HTMLButtonElement>(
         '[data-testid="rules.holders.forget"]'
       )[1]
-      expect(forget.getAttribute('aria-label')).toBe('Forget NAB Everyday for morrow aj')
+      expect(forget.getAttribute('aria-label')).toBe('Forget NAB Everyday for MORROW AJ')
       forget.click()
       await settle()
       await vi.waitFor(() =>
@@ -469,7 +469,7 @@ describe('RulesPage', () => {
       )
       const sheet = document.querySelector('app-confirm-sheet')?.textContent ?? ''
       // NAB Savings is still there: the next transfer does not ask, it just skips this one.
-      expect(sheet).toContain('Transfers from morrow aj stop counting NAB Everyday')
+      expect(sheet).toContain('Transfers from MORROW AJ stop counting NAB Everyday')
       expect(sheet).not.toContain('will ask')
       expect(sheet).toContain('A merchant rule that already names NAB Everyday stays')
       expect(api.forgetLinkedHolder).not.toHaveBeenCalled()
@@ -494,7 +494,7 @@ describe('RulesPage', () => {
         expect(document.querySelector('[data-testid="confirm.yes"]')).not.toBeNull()
       )
       const sheet = document.querySelector('app-confirm-sheet')?.textContent ?? ''
-      expect(sheet).toContain('The next transfer from morrow aj will ask where it goes.')
+      expect(sheet).toContain('The next transfer from MORROW AJ will ask where it goes.')
       expect(sheet).toContain('A merchant rule that already names NAB Savings stays')
 
       document.querySelector<HTMLButtonElement>('[data-testid="confirm.yes"]')?.click()
