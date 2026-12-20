@@ -6,12 +6,13 @@
     "local": "A program on this device wants to read your monkimoney.",
     "unknown": "monkimoney cannot confirm who is asking. Only continue if you started this yourself."
   },
+  "started": "Only continue if you started this yourself.",
   "host": "Answers go to",
   "account": "Signed in as {email}",
   "canSee": {
     "title": "It will be able to see",
     "ledger": "Your household's movements, balances and goals",
-    "shared": "The movements you both share, not your partner's private ones",
+    "shared": "Your own private movements in full; of your partner's, only the date, amount, account and who paid, never what it was for",
     "readOnly": "Read only: it cannot add, change or delete anything"
   },
   "provider": "What it reads goes to that assistant's provider, under its terms. You can disconnect it any time in Settings.",

@@ -6,12 +6,13 @@
     "local": "Un programa en este dispositivo quiere leer tu monkimoney.",
     "unknown": "monkimoney no puede confirmar quién lo pide. Continúa solo si tú lo iniciaste."
   },
+  "started": "Continúa solo si tú lo iniciaste.",
   "host": "La respuesta va a",
   "account": "Sesión de {email}",
   "canSee": {
     "title": "Podrá ver",
     "ledger": "Los movimientos, saldos y metas de tu hogar",
-    "shared": "Los movimientos que comparten, no los privados de tu pareja",
+    "shared": "Tus movimientos privados completos; de los de tu pareja, solo fecha, monto, cuenta y quién pagó, nunca en qué fue",
     "readOnly": "Solo lectura: no puede agregar, cambiar ni borrar nada"
   },
   "provider": "Lo que lea llega al proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",

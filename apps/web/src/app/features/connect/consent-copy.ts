@@ -8,7 +8,7 @@ export interface CopyLine {
 
 /**
  * Who is asking, in words the consent screen can show. Trust comes from
- * the redirect host (never the name a client gives itself):
+ * the redirect URI (never the name a client gives itself):
  * - known: the assistant by name ("Claude wants to read…");
  * - local: a program on this device;
  * - unknown: the app cannot confirm who it is, and says where the answer

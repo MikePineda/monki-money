@@ -93,10 +93,34 @@ describe('ConnectPage', () => {
     expect(find('host')?.textContent?.trim()).toBe('claude.ai')
     const scopes = find('scopes')?.textContent ?? ''
     expect(scopes).toContain("Your household's movements, balances and goals")
-    expect(scopes).toContain("not your partner's private ones")
+    expect(scopes).toContain('Your own private movements in full')
+    expect(scopes).toContain(
+      "of your partner's, only the date, amount, account and who paid, never what it was for"
+    )
     expect(scopes).toContain('Read only')
     expect(find('provider')?.textContent).toContain("that assistant's provider")
     expect(find('account')?.textContent).toContain('sam@example.test')
+  })
+
+  it('test_a_client_it_recognises_still_asks_whether_the_person_started_this', async () => {
+    const started = 'Only continue if you started this yourself.'
+    const { find } = await setup()
+    expect(find('started')?.textContent?.trim()).toBe(started)
+
+    TestBed.resetTestingModule()
+    const local = await setup({
+      request: async () =>
+        aRequest({ trust: 'local', displayName: 'Inspector', redirectHost: '127.0.0.1' }),
+    })
+    expect(local.find('started')?.textContent?.trim()).toBe(started)
+
+    // An unknown host's warning already says it: once, not twice.
+    TestBed.resetTestingModule()
+    const unknown = await setup({
+      request: async () => aRequest({ trust: 'unknown', redirectHost: 'evil.example.com' }),
+    })
+    expect(unknown.find('who')?.textContent).toContain(started)
+    expect(unknown.find('started')).toBeNull()
   })
 
   it('test_a_loopback_client_is_a_program_on_this_device', async () => {
@@ -249,6 +273,10 @@ describe('ConnectPage', () => {
     const { find } = await setup({ lang: 'es' })
 
     expect(find('who')?.textContent).toContain('Claude quiere leer tu monkimoney.')
+    expect(find('started')?.textContent).toContain('Continúa solo si tú lo iniciaste.')
+    expect(find('scopes')?.textContent).toContain(
+      'Tus movimientos privados completos; de los de tu pareja, solo fecha, monto, cuenta y quién pagó, nunca en qué fue'
+    )
     expect(find('approve')?.textContent).toContain('Permitir lectura')
   })
 })

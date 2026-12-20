@@ -21,7 +21,10 @@ describe('LegalPage', () => {
 
     const paragraph = root.querySelector('[data-testid="legal.extra"]')?.textContent ?? ''
     expect(paragraph).toContain('Connected assistants')
-    expect(paragraph).toContain("never your partner's private ones")
+    expect(paragraph).toContain('including your own private movements in full')
+    expect(paragraph).toContain(
+      "Of your partner's private ones it receives only the date, amount, account, who paid and technical details such as status, never the merchant, notes, category or tags."
+    )
     expect(paragraph).toContain("that provider's terms")
     expect(paragraph).toContain('disconnect it at any time in Settings')
   })
@@ -29,8 +32,11 @@ describe('LegalPage', () => {
   it('test_the_paragraph_is_in_spanish_too', async () => {
     const root = await render('privacy', 'es')
 
-    expect(root.querySelector('[data-testid="legal.extra"]')?.textContent).toContain(
-      'Asistentes conectados'
+    const paragraph = root.querySelector('[data-testid="legal.extra"]')?.textContent ?? ''
+    expect(paragraph).toContain('Asistentes conectados')
+    expect(paragraph).toContain('incluidos tus movimientos privados completos.')
+    expect(paragraph).toContain(
+      'De los privados de tu pareja solo recibe fecha, monto, cuenta, quién pagó y datos técnicos como el estado, nunca el comercio, las notas, la categoría ni las etiquetas.'
     )
   })
 

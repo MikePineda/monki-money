@@ -44,9 +44,11 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
 /**
  * The MCP connector's consent screen (`/connect?request=<opaque id>`), where
  * the authorize endpoint sends the browser. It says who asks (judged by the
- * redirect host: Claude, a program on this device, or a host the app cannot
+ * redirect URI: Claude, a program on this device, or a host the app cannot
  * vouch for, shown plainly), where the answer goes, and what the assistant
- * will be able to read, in plain words. Approve and Cancel both end with a
+ * will be able to read, in plain words. A request is bound to no browser
+ * (anyone can send someone its link), so it always says to continue only if
+ * the person started it. Approve and Cancel both end with a
  * full navigation to the client's redirect URI; nothing is ever approved
  * without the tap.
  *
@@ -186,6 +188,11 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
               }
               <span>{{ asking.key | transloco: asking.params }}</span>
             </p>
+            @if (!asking.caution) {
+              <p class="text-body text-ink-2" data-testid="connect.started">
+                {{ 'connect.started' | transloco }}
+              </p>
+            }
             <div class="flex flex-col gap-0.5 border-t border-line pt-3">
               <span class="text-caption text-ink-3">{{ 'connect.host' | transloco }}</span>
               <span class="text-body break-all text-ink-1" data-testid="connect.host">{{
