@@ -105,11 +105,15 @@ export class ZeroAmountStep implements ResolverStep {
  * possible one) is flagged for review and never auto-confirmed. Whether a
  * row that creates a transfer may do so without a person is decided once,
  * after every step: `TransferProofStep`.
- * Each opposite leg is claimed by one row only.
+ * Each opposite leg is claimed by one row only: the one whose reference the
+ * leg's bank row carries, when the file has it.
  */
 export class TransferStep implements ResolverStep {
   run(rows: readonly ResolvedRow[], context: ResolverContext): ResolvedRow[] {
     const claimed = new Set<TransferLeg>()
+    const references = new Set(
+      rows.flatMap(({ settled, row }) => (settled ? [] : (row.transferReference ?? [])))
+    )
     const linkedHolders = context.linkedHolders ?? []
     const holderKeys = knownLinkedHolderKeys(
       context.rules,
@@ -118,7 +122,13 @@ export class TransferStep implements ResolverStep {
     )
     return rows.map((resolved) => {
       if (resolved.settled) return resolved
-      const legs = context.transferLegs.filter((leg) => !claimed.has(leg))
+      const own = resolved.row.transferReference ?? null
+      // A leg the reference proves belongs to another row of the file is kept for it.
+      const legs = context.transferLegs.filter((leg) => {
+        const reference = leg.bankRow?.reference ?? null
+        const anothers = reference !== null && reference !== own && references.has(reference)
+        return !claimed.has(leg) && !anothers
+      })
       const transfer = detectTransfer(resolved.row, {
         rules: context.rules,
         legs,

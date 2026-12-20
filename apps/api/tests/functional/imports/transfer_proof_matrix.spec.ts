@@ -543,6 +543,65 @@ test.group('Imports: a row with no proof never files a new transfer by itself', 
     assert.deepEqual(after.serialize(), expense.serialize(), 'the wallet expense stays an expense')
   })
 
+  test('test_a_proven_leg_in_another_savings_wins_over_a_late_income_in_the_rules_account', async ({
+    client,
+    assert,
+  }) => {
+    // `Bills` names the old savings account, which holds an unrelated income
+    // of the same amount five days later; the bank's own credit sits in Saver X.
+    const home = await everydayImported(client, assert)
+    const created = await client
+      .post('/api/v1/accounts')
+      .json({ name: 'Saver X', kind: 'savings', institution: 'NAB' })
+      .actingAs(home.owner)
+    created.assertStatus(201)
+    const accountId: number = created.body().data.id
+    const bills = (amountCents: number): Movement => ({
+      date: '2026-04-10',
+      amountCents,
+      type: amountCents < 0 ? 'TRANSFER DEBIT' : 'TRANSFER CREDIT',
+      details: 'ONLINE J0000000001 Bills',
+      category: 'Internal transfers',
+    })
+    const saver = new BankHistory(X_NUMBER, 30_000, [bills(6_400)])
+    const credits = await uploadCsv(client, home.owner, saver.export('2026-04-01', '2026-04-30'), {
+      accountId,
+    })
+    credits.assertStatus(201)
+    const [creditRow] = await showRows(client, home.owner, credits.body().data[0].id)
+    const filed = await confirm(client, home.owner, credits.body().data[0].id, [
+      { rowId: creditRow.id, resolution: 'new' },
+    ])
+    filed.assertStatus(200)
+    const entered = await client
+      .post('/api/v1/transactions')
+      .json({
+        kind: 'income',
+        accountId: home.savings.id,
+        date: '2026-04-15',
+        amountCents: 6_400,
+        payee: 'Garage sale',
+      })
+      .actingAs(home.owner)
+    entered.assertStatus(201)
+    const later = new BankHistory(EVERYDAY_NUMBER, 100_000, [...EVERYDAY.movements, bills(-6_400)])
+
+    const upload = await uploadCsv(client, home.owner, later.export('2026-04-01', '2026-04-30'))
+
+    upload.assertStatus(201)
+    const batch = upload.body().data[0]
+    const [row] = await showRows(client, home.owner, batch.id)
+    assert.include(row, { resolution: 'transfer_leg', needsReview: false })
+    assert.equal(row.transfer.accountId, accountId)
+    const done = await confirm(client, home.owner, batch.id)
+    done.assertStatus(200)
+    const income = await Transaction.findOrFail(entered.body().data.id)
+    assert.include(income.serialize(), { kind: 'income', transferId: null })
+    const saverRows = await Transaction.query().where('account_id', accountId)
+    assert.lengthOf(saverRows, 1)
+    assert.equal(saverRows[0].kind, 'transfer')
+  })
+
   test('test_a_reference_on_one_side_only_never_turns_a_persons_split_expense_into_a_leg', async ({
     client,
     assert,

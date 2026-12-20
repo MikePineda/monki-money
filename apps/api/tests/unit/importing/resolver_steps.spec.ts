@@ -758,6 +758,57 @@ test.group('Importing / resolver', () => {
     assert.equal(oneSided.transfer?.oppositeLeg?.externalHash, 'h1', 'still proposed')
   })
 
+  test('test_a_leg_the_reference_proves_is_never_claimed_by_another_row_of_the_file', async ({
+    assert,
+  }) => {
+    // The first debit of the file has no reference; the second one carries
+    // the reference of the credit already in savings.
+    const debit = (overrides: Partial<StagedRow>) =>
+      stagedRow({
+        accountId: EVERYDAY,
+        amountCents: -2500,
+        date: '2026-04-10',
+        bankDate: '2026-04-10',
+        descriptionNormalized: 'Monthly saving',
+        merchantKey: 'monthly saving',
+        merchantFullKey: 'monthly saving',
+        nabCategory: 'Internal transfers',
+        nabMerchant: null,
+        cardSuffix: null,
+        ...overrides,
+      })
+    const unproven = debit({ externalHash: 'a', details: 'Monthly saving' })
+    const proven = debit({
+      externalHash: 'b',
+      details: 'ONLINE C1000000011 Monthly saving',
+      transferReference: 'C1000000011',
+    })
+    const credit = transferLeg({
+      accountId: SAVINGS,
+      amountCents: 2500,
+      date: '2026-04-11',
+      transactionId: 77,
+      bankRow: { reference: 'C1000000011', internalTransfer: true },
+    })
+    const ctx = context({
+      accounts: [
+        householdAccount({ id: EVERYDAY, kind: 'transaction' }),
+        householdAccount({ id: SAVINGS }),
+      ],
+      rules: [
+        merchantRule({ pattern: 'monthly saving', categoryId: null, transferAccountId: SAVINGS }),
+      ],
+      importedAccountIds: new Set([EVERYDAY, SAVINGS]),
+      transferLegs: [credit],
+    })
+
+    const [other, pair] = await resolve([unproven, proven], ctx)
+
+    assert.equal(pair.transfer?.oppositeLeg, credit, 'the same reference')
+    assert.equal(pair.resolution, 'transfer_leg')
+    assert.isNull(other.transfer?.oppositeLeg ?? null)
+  })
+
   test('test_two_staged_rows_file_only_as_each_others_leg', ({ assert }) => {
     const leg = (
       accountId: number,

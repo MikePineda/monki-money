@@ -51,6 +51,17 @@ export interface TransferContext {
 }
 
 /**
+ * How much says `leg` is the row's other side, strongest first: 0 the same
+ * bank reference proves it, 1 within two days, 2 later (the bank may date
+ * one side late, so it is only offered).
+ */
+function legStrength(row: TransferSubject, leg: TransferLeg): 0 | 1 | 2 {
+  const own = row.transferReference ?? null
+  if (own !== null && (leg.bankRow?.reference ?? null) === own) return 0
+  return Math.abs(daysBetween(row.date, leg.date)) <= TRANSFER_LEG_WINDOW_DAYS ? 1 : 2
+}
+
+/**
  * Opposite amount, another account, within two days; closest first. A leg
  * whose bank row carries the row's own reference wins over every other
  * one, up to `PROVEN_LEG_SLACK_DAYS` away (the bank may date one side
@@ -77,13 +88,9 @@ function findOppositeLeg(
       distance(leg) <= PROVEN_LEG_SLACK_DAYS &&
       (own === null || theirs(leg) === null || theirs(leg) === own)
   )
-  const proven = (leg: TransferLeg) => (own !== null && theirs(leg) === own ? 0 : 1)
-  const late = (leg: TransferLeg) => (distance(leg) > TRANSFER_LEG_WINDOW_DAYS ? 1 : 0)
+  const strength = (leg: TransferLeg) => legStrength(row, leg)
   const rank = (leg: TransferLeg) => (preferred.includes(leg.accountId) ? 0 : 1)
-  fits.sort(
-    (a, b) =>
-      proven(a) - proven(b) || late(a) - late(b) || rank(a) - rank(b) || distance(a) - distance(b)
-  )
+  fits.sort((a, b) => strength(a) - strength(b) || rank(a) - rank(b) || distance(a) - distance(b))
   return fits[0] ?? null
 }
 
@@ -102,7 +109,9 @@ function transferTarget(rule: MerchantRule | null | undefined, row: TransferSubj
  *    makes it spending or income. On a row carrying the bank's transfer
  *    signal, a rule nobody typed (learned, or the bank defaults such as
  *    `Linked Acc Trns` -> savings) yields to the opposite leg when that
- *    sits in another account at the same bank and none sits in the rule's.
+ *    sits in another account at the same bank and the rule's holds none, or
+ *    a weaker one (`legStrength`: the bank reference proves the other, or
+ *    only the other is within two days).
  *    When NAB's own memo names a holder the household knows, the holder
  *    decides instead of the bank's generic rules (step 2): its key is the
  *    row's merchant key, the most specific rule level.
@@ -168,10 +177,10 @@ export function detectTransfer(
   const ruleAccountId = transferTarget(rule, row)
   if (rule && ruleAccountId !== null) {
     const ruleLeg = findOppositeLeg(row, context.legs, [ruleAccountId])
+    const found =
+      signal && rule.createdBy !== 'user' ? findOppositeLeg(row, context.legs, null) : null
     const elsewhere =
-      signal && !ruleLeg && rule.createdBy !== 'user'
-        ? findOppositeLeg(row, context.legs, null)
-        : null
+      found && (!ruleLeg || legStrength(row, found) < legStrength(row, ruleLeg)) ? found : null
     if (elsewhere && sameInstitution(context.accounts, row.accountId, elsewhere.accountId)) {
       return byBank(signal!, { counterpartAccountId: elsewhere.accountId, oppositeLeg: elsewhere })
     }
