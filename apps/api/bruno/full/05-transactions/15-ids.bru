@@ -1,0 +1,37 @@
+meta {
+  name: Select all matching (ids)
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/api/v1/transactions/ids?month={{month}}&accountId={{accountAId}}
+  body: none
+  auth: none
+}
+
+params:query {
+  month: {{month}}
+  accountId: {{accountAId}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.ids: isArray
+  res.body.data.total: isNumber
+}
+
+tests {
+  test('selects the expense among the matches', () => {
+    expect(res.body.data.ids).to.include(bru.getVar('expenseId'))
+    expect(res.body.data.ids.length).to.be.at.most(500)
+    expect(res.body.data.total).to.be.at.least(res.body.data.ids.length)
+  })
+}
+
+docs {
+  `transactions.ids`: "select all matching". The filters of
+  `transactions.index` (no `page`, `perPage` or `sort`) → `{ ids, total }`:
+  at most 500 ids of the rows the reader can pick (never the partner's
+  private rows; a transfer once), newest first, and how many there are.
+}

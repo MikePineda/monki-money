@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core'
 import type { EntryKind, TransactionStatus } from '@monkimoney/shared'
 import { API } from '../../../core/api/api'
 import type { Transaction } from '../../../core/api/api-types'
-import type { TransactionListQuery } from '../../../domain/transaction-filters'
+import type { TransactionIdsQuery, TransactionListQuery } from '../../../domain/transaction-filters'
 
 /** One page of `GET /transactions`. */
 export interface TransactionPage {
@@ -53,6 +53,15 @@ export interface BulkResult {
   skipped: number
 }
 
+/**
+ * `GET /transactions/ids`: the first 500 rows a person can pick with the
+ * list's filters (newest first) and how many there are.
+ */
+export interface SelectableIds {
+  ids: number[]
+  total: number
+}
+
 interface PageMeta {
   total: number
   currentPage: number
@@ -76,6 +85,12 @@ export class TransactionsApi {
       lastPage: meta.lastPage,
       total: meta.total,
     }
+  }
+
+  /** "Select all matching": never the partner's private rows, a transfer once. */
+  async ids(query: TransactionIdsQuery, signal?: AbortSignal): Promise<SelectableIds> {
+    const { data } = await (await this.api()).request('transactions.ids', { query, signal })
+    return data
   }
 
   async show(id: number): Promise<Transaction> {

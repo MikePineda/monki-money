@@ -67,7 +67,17 @@
     "all": "All time",
     "last12": "Last 12 months",
     "thisYear": "This year",
-    "lastYear": "Last year"
+    "lastYear": "Last year",
+    "custom": "Custom range"
+  },
+  "range": {
+    "title": "Custom range",
+    "from": "From",
+    "to": "To",
+    "apply": "Show these dates",
+    "cancel": "Cancel",
+    "missing": "Pick a date.",
+    "order": "The end date is before the start date."
   },
   "toast": {
     "renamed": "Renamed to \"{name}\" on {count, plural, one {# transaction} other {# transactions}}",

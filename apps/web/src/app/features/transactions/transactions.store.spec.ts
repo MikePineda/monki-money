@@ -32,7 +32,8 @@ describe('TransactionsStore', () => {
     | 'remove'
     | 'updateSplits'
     | 'bulkTags'
-    | 'bulkCategorize',
+    | 'bulkCategorize'
+    | 'ids',
     ReturnType<typeof vi.fn>
   >
   let transfers: Record<'show' | 'create' | 'update' | 'remove', ReturnType<typeof vi.fn>>
@@ -47,6 +48,7 @@ describe('TransactionsStore', () => {
       updateSplits: vi.fn(),
       bulkTags: vi.fn(async () => ({ updated: 2, skipped: 0 })),
       bulkCategorize: vi.fn(async () => ({ updated: 1, skipped: 1 })),
+      ids: vi.fn(async () => ({ ids: [], total: 0 })),
     }
     transfers = {
       show: vi.fn(async (id: number) => {
@@ -392,7 +394,10 @@ describe('TransactionsStore', () => {
     const months = TestBed.inject(MonthStore)
     const september = months.revision('2026-09' as YearMonth)
 
-    const result = await store.bulkTags(rows, { add: ['Bali 2027'], remove: ['camping'] })
+    store.startSelecting(rows[0])
+    store.toggle(rows[1])
+
+    const result = await store.bulkTags({ add: ['Bali 2027'], remove: ['camping'] })
 
     expect(api.bulkTags).toHaveBeenCalledWith([1, 2], { add: ['Bali 2027'], remove: ['camping'] })
     expect(result).toEqual({ updated: 2, skipped: 0 })
@@ -407,7 +412,10 @@ describe('TransactionsStore', () => {
     const store = setup([page(rows)])
     await settle()
 
-    await store.bulkCategorize(rows, 20)
+    store.startSelecting()
+    rows.forEach((row) => store.toggle(row))
+
+    await store.bulkCategorize(20)
 
     expect(api.bulkCategorize).toHaveBeenCalledWith([1, 2], 20)
     expect(TestBed.inject(ToastStore).current()?.params).toEqual({ updated: 1, skipped: 1 })
@@ -418,11 +426,121 @@ describe('TransactionsStore', () => {
     const store = setup([page(rows)])
     await settle()
     api.bulkTags.mockRejectedValue(httpError(500))
+    store.startSelecting(rows[0])
 
-    const result = await store.bulkTags(rows, { add: ['Bali 2027'], remove: [] })
+    const result = await store.bulkTags({ add: ['Bali 2027'], remove: [] })
 
     expect(result).toBeNull()
     expect(TestBed.inject(ToastStore).current()?.status).toBe('critical')
+  })
+
+  it('test_the_partners_private_rows_cannot_be_picked', async () => {
+    const masked = aTransaction({ id: 2, isMasked: true })
+    const store = setup([page([aTransaction({ id: 1 }), masked])])
+    await settle()
+
+    store.startSelecting(masked)
+    store.toggle(masked)
+
+    expect(store.selecting()).toBe(true)
+    expect(store.selectedCount()).toBe(0)
+  })
+
+  it('test_select_all_offers_every_match_and_picks_the_rows_not_loaded_yet', async () => {
+    const store = setup([page([aTransaction({ id: 1 })], 1, 3)])
+    api.ids.mockResolvedValue({ ids: [1, 2, 3], total: 3 })
+    await settle()
+
+    store.startSelecting()
+    await settle()
+
+    expect(api.ids).toHaveBeenCalledWith({ month: '2026-10' }, expect.anything())
+    expect(store.selectAllOffer()).toBe(3)
+    store.selectAll()
+    expect(store.selectedIds()).toEqual([1, 2, 3])
+    expect(store.selectedCount()).toBe(3)
+    expect(store.selectionLoaded()).toBe(false)
+    expect(store.selectionCap()).toBeNull()
+    // Everything is picked: nothing more to offer.
+    expect(store.selectAllOffer()).toBeNull()
+
+    // A picked row can still be dropped by hand.
+    store.toggle(aTransaction({ id: 1 }))
+    expect(store.selectedIds()).toEqual([2, 3])
+  })
+
+  it('test_over_500_matches_select_the_first_500_and_say_so', async () => {
+    const ids = Array.from({ length: 500 }, (_, index) => index + 1)
+    const store = setup()
+    api.ids.mockResolvedValue({ ids, total: 734 })
+    await settle()
+
+    store.startSelecting()
+    await settle()
+    store.selectAll()
+
+    expect(store.selectedCount()).toBe(500)
+    expect(store.selectionCap()).toEqual({ count: 500, total: 734 })
+  })
+
+  it('test_a_filter_change_drops_the_selection', async () => {
+    const store = setup()
+    api.ids.mockResolvedValue({ ids: [1, 2], total: 2 })
+    await settle()
+    store.startSelecting(aTransaction({ id: 1 }))
+    await settle()
+    store.selectAll()
+
+    store.setAccount(3)
+    await settle()
+
+    expect(store.selecting()).toBe(true)
+    expect(store.selectedCount()).toBe(0)
+    expect(store.selectionCap()).toBeNull()
+    expect(api.ids).toHaveBeenLastCalledWith(
+      { month: '2026-10', accountId: [3] },
+      expect.anything()
+    )
+  })
+
+  it('test_a_bulk_change_over_rows_not_loaded_reloads_every_month', async () => {
+    const store = setup([page([aTransaction({ id: 1, date: '2026-10-03' })], 1, 2)])
+    api.ids.mockResolvedValue({ ids: [1, 2], total: 2 })
+    await settle()
+    const months = TestBed.inject(MonthStore)
+    const invalidateAll = vi.spyOn(months, 'invalidateAll')
+    store.startSelecting()
+    await settle()
+    store.selectAll()
+
+    await store.bulkCategorize(20)
+
+    expect(api.bulkCategorize).toHaveBeenCalledWith([1, 2], 20)
+    expect(invalidateAll).toHaveBeenCalled()
+  })
+
+  it('test_a_row_gone_meanwhile_refetches_the_ids_and_says_so', async () => {
+    const store = setup([page([aTransaction({ id: 1 })], 1, 2)])
+    api.ids.mockResolvedValue({ ids: [1, 2, 3], total: 3 })
+    await settle()
+    store.startSelecting()
+    await settle()
+    store.selectAll()
+    api.bulkTags.mockRejectedValueOnce(
+      httpError(422, { errors: [{ field: 'ids', rule: 'database.exists', message: 'Gone' }] })
+    )
+    api.ids.mockResolvedValue({ ids: [1, 3], total: 2 })
+
+    const result = await store.bulkTags({ add: ['Bali 2027'], remove: [] })
+
+    expect(result).toBeNull()
+    expect(store.selecting()).toBe(true)
+    expect(store.selectedIds()).toEqual([1, 3])
+    expect(store.selectionCap()).toBeNull()
+    const toast = TestBed.inject(ToastStore).current()
+    expect(toast?.messageKey).toBe('transactions.toast.selectionRefreshed')
+    expect(toast?.status).toBe('warning')
+    expect(toast?.action).toBeUndefined()
   })
 
   it('test_deleting_a_payslip_row_says_the_payslip_owns_it', async () => {

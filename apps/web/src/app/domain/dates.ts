@@ -65,18 +65,27 @@ export function formatDayMonth(isoDate: string, locale: string): string {
 
 /**
  * A span of calendar dates, compact: "1–27 Oct", "22 Aug–5 Oct", and with
- * both years when it crosses one ("22 Dec 2025–5 Oct 2026").
+ * both years when it crosses one ("22 Dec 2025–5 Oct 2026"). Given `today`
+ * ('YYYY-MM-DD'), a span inside another year than today's ends with its
+ * year ("1–27 Oct 2025"), so it never reads as this year.
  */
-export function formatDateRange(from: string, to: string, locale: string): string {
+export function formatDateRange(
+  from: string,
+  to: string,
+  locale: string,
+  options: { today?: string } = {}
+): string {
   const year = (date: string) => date.slice(0, 4)
-  if (from === to) {
-    return formatDayMonth(from, locale)
-  }
   if (year(from) !== year(to)) {
     return `${formatDayMonth(from, locale)} ${year(from)}–${formatDayMonth(to, locale)} ${year(to)}`
   }
-  if (from.slice(0, 7) === to.slice(0, 7)) {
-    return `${Number(from.slice(8, 10))}–${formatDayMonth(to, locale)}`
+  const suffix =
+    options.today !== undefined && year(options.today) !== year(to) ? ` ${year(to)}` : ''
+  if (from === to) {
+    return `${formatDayMonth(from, locale)}${suffix}`
   }
-  return `${formatDayMonth(from, locale)}–${formatDayMonth(to, locale)}`
+  if (from.slice(0, 7) === to.slice(0, 7)) {
+    return `${Number(from.slice(8, 10))}–${formatDayMonth(to, locale)}${suffix}`
+  }
+  return `${formatDayMonth(from, locale)}–${formatDayMonth(to, locale)}${suffix}`
 }

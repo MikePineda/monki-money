@@ -3,10 +3,17 @@ import { loadFailureOf, type LoadFailure } from '../../core/api/load-failure'
 import { TagsApi, type TagSummary } from '../../core/ledger/tags.api'
 import { TagsStore, type TagsStatus } from '../../core/ledger/tags.store'
 import { MonthStore } from '../../core/month/month.store'
-import { tagRangeOf, type TagPeriod } from './tag-period'
+import {
+  ALL_TIME,
+  sameTagPeriod,
+  tagPeriodKey,
+  tagRangeOf,
+  type TagPeriodChoice,
+} from './tag-period'
 
 interface RangedList {
-  period: TagPeriod
+  /** {@link tagPeriodKey} of the period read: two custom ranges never match. */
+  key: string
   tags: TagSummary[]
 }
 
@@ -23,7 +30,7 @@ export class TagsListStore {
   private readonly api = inject(TagsApi)
   private readonly months = inject(MonthStore)
 
-  private readonly _period = signal<TagPeriod>('all')
+  private readonly _period = signal<TagPeriodChoice>(ALL_TIME, { equal: sameTagPeriod })
   private readonly attempt = signal(0)
 
   readonly period = this._period.asReadonly()
@@ -31,17 +38,17 @@ export class TagsListStore {
   private readonly ranged = resource({
     params: () => {
       const period = this._period()
-      return period === 'all'
+      return period.period === 'all'
         ? undefined
         : {
-            period,
+            key: tagPeriodKey(period),
             range: tagRangeOf(period, this.months.current()),
             revision: this.months.ledgerRevision(),
             attempt: this.attempt(),
           }
     },
     loader: async ({ params }): Promise<RangedList> => ({
-      period: params.period,
+      key: params.key,
       tags: await this.api.list(params.range),
     }),
   })
@@ -50,15 +57,15 @@ export class TagsListStore {
   private readonly shown = linkedSignal<RangedList | undefined, RangedList | undefined>({
     source: () => (this.ranged.hasValue() ? this.ranged.value() : undefined),
     computation: (next, previous) =>
-      next ?? (previous?.value?.period === this._period() ? previous.value : undefined),
+      next ?? (previous?.value?.key === tagPeriodKey(this._period()) ? previous.value : undefined),
   })
 
   readonly tags = computed<TagSummary[]>(() =>
-    this._period() === 'all' ? this.shared.tags() : (this.shown()?.tags ?? [])
+    this._period().period === 'all' ? this.shared.tags() : (this.shown()?.tags ?? [])
   )
 
   readonly status = computed<TagsStatus>(() => {
-    if (this._period() === 'all') {
+    if (this._period().period === 'all') {
       return this.shared.status()
     }
     if (this.shown()) {
@@ -69,7 +76,7 @@ export class TagsListStore {
 
   /** Why the list did not load; read it while `status() === 'error'`. */
   readonly failure = computed<LoadFailure>(() =>
-    loadFailureOf(this._period() === 'all' ? this.shared.error() : this.ranged.error())
+    loadFailureOf(this._period().period === 'all' ? this.shared.error() : this.ranged.error())
   )
 
   /** The shared list, read when there is none yet or the ledger changed. */
@@ -77,15 +84,15 @@ export class TagsListStore {
     void this.shared.load()
   }
 
-  setPeriod(period: TagPeriod): void {
+  setPeriod(period: TagPeriodChoice): void {
     this._period.set(period)
-    if (period === 'all') {
+    if (period.period === 'all') {
       this.load()
     }
   }
 
   retry(): void {
-    if (this._period() === 'all') {
+    if (this._period().period === 'all') {
       void this.shared.refresh()
     } else {
       this.attempt.update((value) => value + 1)

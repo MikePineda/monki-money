@@ -113,3 +113,64 @@ test.describe('journey: who paid', () => {
     await expect(transactions.row('Shared Rent')).toHaveCount(0)
   })
 })
+
+test.describe('journey: select every matching transaction', () => {
+  test('select all reaches the rows not loaded yet and recovers when one is gone', async ({
+    page,
+    context,
+  }) => {
+    test.slow()
+    await signUpOwner(context)
+    const headers = { 'X-XSRF-TOKEN': await xsrfToken(context) }
+    // 55 rows: the list loads 50, so five are only reachable through "select all".
+    const created: number[] = []
+    for (let index = 0; index < 55; index++) {
+      const response = await context.request.post('/api/v1/transactions/quick', {
+        headers,
+        data: { amountCents: 1_000 + index, payee: `Market stall ${index + 1}` },
+      })
+      expect(response.status(), await response.text()).toBe(201)
+      created.push(((await response.json()) as { data: { id: number } }).data.id)
+    }
+
+    const transactions = new TransactionsPage(page)
+    await transactions.goto()
+    await expect(transactions.row('Market stall 55')).toBeVisible()
+    await expect(page.getByTestId('transactions.loadMore')).toBeVisible()
+
+    const bulk = page.getByTestId('transactions.bulk')
+    const selectAll = page.getByTestId('transactions.bulk.all')
+    await page.getByTestId('transactions.select.start').click()
+    await expect(bulk).toContainText('0 selected')
+    await expect(selectAll).toHaveText('Select all 55')
+    await selectAll.click()
+    await expect(bulk.locator('[aria-live="polite"]')).toHaveText('55 selected')
+    await expect(selectAll).toHaveCount(0)
+
+    // A filter change drops the selection.
+    await page.getByTestId('transactions.search.toggle').click()
+    await page.getByTestId('transactions.search').locator('input').fill('stall 1')
+    await expect(bulk).toContainText('0 selected')
+    await expect(selectAll).toHaveText('Select all 11')
+    await page.getByTestId('transactions.search.toggle').click()
+    await expect(selectAll).toHaveText('Select all 55')
+    await selectAll.click()
+    await expect(bulk).toContainText('55 selected')
+
+    // One row deleted elsewhere: the API refuses the whole call, the
+    // selection is read again and the person is told.
+    const gone = await context.request.delete(`/api/v1/transactions/${created[0]}`, { headers })
+    expect(gone.status(), await gone.text()).toBe(204)
+    await transactions.bulkTag('market')
+    await expect(transactions.toast).toContainText(
+      'Some selected transactions are gone. Selection updated; try again.'
+    )
+    await expect(bulk).toContainText('54 selected')
+
+    await transactions.bulkTag('market')
+    await expect(transactions.toast).toContainText('Tags changed on 54 transactions.')
+    await expect(bulk).toHaveCount(0)
+    const tagged = await context.request.get('/api/v1/transactions?tag=market&perPage=100')
+    expect(((await tagged.json()) as { metadata: { total: number } }).metadata.total).toBe(54)
+  })
+})

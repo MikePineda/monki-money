@@ -67,7 +67,17 @@
     "all": "Todo el tiempo",
     "last12": "Últimos 12 meses",
     "thisYear": "Este año",
-    "lastYear": "El año pasado"
+    "lastYear": "El año pasado",
+    "custom": "Rango personalizado"
+  },
+  "range": {
+    "title": "Rango personalizado",
+    "from": "Desde",
+    "to": "Hasta",
+    "apply": "Ver estas fechas",
+    "cancel": "Cancelar",
+    "missing": "Elige una fecha.",
+    "order": "La fecha final es anterior a la inicial."
   },
   "toast": {
     "renamed": "Renombrada a \"{name}\" en {count, plural, one {# movimiento} other {# movimientos}}",

@@ -344,6 +344,12 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"transactions"],[0,"suggestions"]],
     types: placeholder as Registry['transactions.suggestions']['types'],
   },
+  'transactions.ids': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/transactions/ids',
+    tokens: [[0,"api"],[0,"v1"],[0,"transactions"],[0,"ids"]],
+    types: placeholder as Registry['transactions.ids']['types'],
+  },
   'transactions.bulkCategorize': {
     methods: ["POST"],
     pattern: '/api/v1/transactions/bulk-categorize',

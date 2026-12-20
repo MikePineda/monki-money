@@ -29,7 +29,13 @@ import type { Person } from '../../../shared/ui/person-dot/person-dot.component'
 import { SkeletonComponent } from '../../../shared/ui/skeleton/skeleton.component'
 import { StatTileComponent } from '../../../shared/ui/stat-tile/stat-tile.component'
 import { TagDetailStore } from '../tag-detail.store'
-import { tagPeriodOf, tagRangeOf, type TagPeriod } from '../tag-period'
+import {
+  periodParamsOf,
+  tagPeriodOf,
+  tagPeriodParams,
+  tagRangeOf,
+  type TagPeriodChoice,
+} from '../tag-period'
 import { provideTagsScope } from '../tags.scope'
 import { TagPeriodComponent } from '../ui/tag-period.component'
 import { RenameTagSheetComponent, type RenameTagData, type RenamedTag } from './rename-tag.sheet'
@@ -257,10 +263,10 @@ export default class TagDetailPage {
   /** `/tags/:tag`, bound (already decoded) by the router. */
   readonly tag = input.required<string>()
 
-  /** `?period=` (every date when absent), shared with the list. */
+  /** `?period=` (and `from`/`to` of a custom range), shared with the list. */
   protected readonly datePeriod = toSignal(
-    this.route.queryParamMap.pipe(map((params) => tagPeriodOf(params.get('period')))),
-    { initialValue: tagPeriodOf(this.route.snapshot.queryParamMap.get('period')) }
+    this.route.queryParamMap.pipe(map((params) => tagPeriodOf(periodParamsOf(params)))),
+    { initialValue: tagPeriodOf(periodParamsOf(this.route.snapshot.queryParamMap)) }
   )
 
   private readonly labels = translateSignal(LABEL_KEYS)
@@ -333,10 +339,11 @@ export default class TagDetailPage {
     })
   }
 
-  protected choosePeriod(period: TagPeriod): void {
+  /** A preset drops `from`/`to` from the URL; all time drops `period` too. */
+  protected choosePeriod(period: TagPeriodChoice): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { period: period === 'all' ? null : period },
+      queryParams: { ...tagPeriodParams(period) },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     })
