@@ -76,8 +76,14 @@ export default class TransactionService {
     return this.listing.ids(household, viewer, filters)
   }
 
-  async find(household: HouseholdRef, transactionId: number) {
-    const transaction = await findInHousehold(Transaction, household, transactionId)
+  /** The row with its lines and trace; read inside `trx` when one is given. */
+  async find(household: HouseholdRef, transactionId: number, trx?: TransactionClientContract) {
+    const transaction = trx
+      ? await Transaction.query({ client: trx })
+          .where('household_id', householdIdOf(household))
+          .where('id', transactionId)
+          .firstOrFail()
+      : await findInHousehold(Transaction, household, transactionId)
     await transaction.load((loader) =>
       loader
         .load('splits', (splits) => splits.orderBy('sort_order').orderBy('id'))
@@ -188,13 +194,16 @@ export default class TransactionService {
   /**
    * Edits an expense or income. Everything is decided on the row locked
    * inside the DB transaction, so two overlapping edits never work from a
-   * stale copy (e.g. flipping the split lines twice).
+   * stale copy (e.g. flipping the split lines twice). With `outerTrx` the
+   * edit runs inside the caller's transaction (an assistant's change and
+   * its trace commit together) and the row is read back inside it.
    */
   async update(
     household: Household,
     actor: User,
     transactionId: number,
-    input: UpdateTransactionInput
+    input: UpdateTransactionInput,
+    outerTrx?: TransactionClientContract
   ) {
     const splits = input.splits
     if (splits !== undefined && input.categoryId !== undefined && input.categoryId !== null) {
@@ -205,7 +214,7 @@ export default class TransactionService {
       throw new FieldError('splits', 'moneyFields')
     }
 
-    await db.transaction(async (trx) => {
+    const edit = async (trx: TransactionClientContract) => {
       const transaction = await this.lockForWrite(household, actor, transactionId, trx)
       if (transaction.payslipId !== null && touchesPayslipTotals(transaction, input)) {
         throw new PayslipLineReadOnly()
@@ -266,8 +275,13 @@ export default class TransactionService {
       if (input.applyToFuture && input.categoryId) {
         await this.learner.learnFromEdit(household, actor, transaction, trx)
       }
-    })
+    }
 
+    if (outerTrx) {
+      await edit(outerTrx)
+      return this.find(household, transactionId, outerTrx)
+    }
+    await db.transaction(edit)
     return this.find(household, transactionId)
   }
 
