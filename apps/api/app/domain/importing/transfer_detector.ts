@@ -1,4 +1,5 @@
 import { daysBetween } from '#domain/importing/iso_days'
+import { PROVEN_LEG_SLACK_DAYS } from '#domain/importing/matcher'
 import { findMatchingRule } from '#domain/importing/rule_matching'
 import {
   type BankTransferSignal,
@@ -52,9 +53,12 @@ export interface TransferContext {
 /**
  * Opposite amount, another account, within two days; closest first. A leg
  * whose bank row carries the row's own reference wins over every other
- * one, and a leg whose bank row carries another reference is never taken
- * (the bank proves it is another transfer). Then legs in `preferred`
- * accounts (when any fits) win over the rest.
+ * one, up to `PROVEN_LEG_SLACK_DAYS` away (the bank may date one side
+ * later), and a leg whose bank row carries another reference is never
+ * taken (the bank proves it is another transfer). A leg nothing proves is
+ * taken that far too, after those inside two days: `TransferProofStep`
+ * then asks a person, so a late other side is never filed a second time.
+ * Then legs in `preferred` accounts (when any fits) win over the rest.
  */
 function findOppositeLeg(
   row: TransferSubject,
@@ -70,12 +74,16 @@ function findOppositeLeg(
       leg.accountId !== row.accountId &&
       (accountIds === null || accountIds.includes(leg.accountId)) &&
       leg.amountCents === -row.amountCents &&
-      distance(leg) <= TRANSFER_LEG_WINDOW_DAYS &&
+      distance(leg) <= PROVEN_LEG_SLACK_DAYS &&
       (own === null || theirs(leg) === null || theirs(leg) === own)
   )
   const proven = (leg: TransferLeg) => (own !== null && theirs(leg) === own ? 0 : 1)
+  const late = (leg: TransferLeg) => (distance(leg) > TRANSFER_LEG_WINDOW_DAYS ? 1 : 0)
   const rank = (leg: TransferLeg) => (preferred.includes(leg.accountId) ? 0 : 1)
-  fits.sort((a, b) => proven(a) - proven(b) || rank(a) - rank(b) || distance(a) - distance(b))
+  fits.sort(
+    (a, b) =>
+      proven(a) - proven(b) || late(a) - late(b) || rank(a) - rank(b) || distance(a) - distance(b)
+  )
   return fits[0] ?? null
 }
 

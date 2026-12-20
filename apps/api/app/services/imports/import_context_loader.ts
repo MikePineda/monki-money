@@ -8,11 +8,14 @@ import MerchantRule from '#models/merchant_rule'
 import { addDays } from '#domain/importing/iso_days'
 import { canonicalInstitution } from '#domain/importing/institutions'
 import type { PayerContext } from '#domain/importing/paid_by'
-import { TRANSFER_LEG_WINDOW_DAYS } from '#domain/importing/transfer_detector'
 import { bankTransferSignal } from '#domain/importing/linked_accounts'
 import { decodeHtmlEntities } from '#importers/html_entities'
 import { internalTransferReference } from '#importers/nab/transfer_reference'
-import { DAYS_AFTER_POSTING, DAYS_BEFORE_PURCHASE } from '#domain/importing/matcher'
+import {
+  DAYS_AFTER_POSTING,
+  DAYS_BEFORE_PURCHASE,
+  PROVEN_LEG_SLACK_DAYS,
+} from '#domain/importing/matcher'
 import CandidatesRepository, { type MatchCandidate } from '#repositories/candidates_repository'
 import LinkedHolders from '#services/imports/linked_holders'
 import ParkedLegs from '#services/imports/parked_legs'
@@ -26,12 +29,6 @@ import type {
   StagedRow,
   TransferLeg,
 } from '#domain/importing/types'
-
-/**
- * Days beyond the match window in which a leg filed under another account
- * is still loaded: the bank reference, not the date, proves it.
- */
-const PROVEN_LEG_SLACK_DAYS = 7
 
 /**
  * Loads, as plain values, what the pure import pipeline needs from the
@@ -183,23 +180,32 @@ export default class ImportContextLoader {
       from: addDays(from, -DAYS_BEFORE_PURCHASE),
       to: addDays(to, DAYS_AFTER_POSTING),
     }
-    const [candidates, parkedLegs, ledgerLegs] = await Promise.all([
-      this.candidates.forImport(household, { accountId, ...candidateWindow }),
+    // Transfer legs (this account's, parked or in the other accounts) load a
+    // week wider: the bank may date one side of its transfer days later, and
+    // the reference, not the date, proves it.
+    const slackWindow = {
+      from: addDays(candidateWindow.from, -PROVEN_LEG_SLACK_DAYS),
+      to: addDays(candidateWindow.to, PROVEN_LEG_SLACK_DAYS),
+    }
+    const [loadedCandidates, parkedLegs, ledgerLegs] = await Promise.all([
+      this.candidates.forImport(household, { accountId, ...slackWindow }),
       // Wider than the match window: a leg the bank reference proves matches on any nearby date.
       this.parked
         .query(household, accountId)
-        .whereBetween('transactions.date', [
-          addDays(candidateWindow.from, -PROVEN_LEG_SLACK_DAYS),
-          addDays(candidateWindow.to, PROVEN_LEG_SLACK_DAYS),
-        ])
+        .whereBetween('transactions.date', [slackWindow.from, slackWindow.to])
         .select('transactions.*')
         .orderBy('transactions.date')
         .orderBy('transactions.id'),
       this.ledgerLegs(household, accountId, options.actorId, {
-        from: addDays(from, -TRANSFER_LEG_WINDOW_DAYS),
-        to: addDays(to, TRANSFER_LEG_WINDOW_DAYS),
+        from: addDays(from, -PROVEN_LEG_SLACK_DAYS),
+        to: addDays(to, PROVEN_LEG_SLACK_DAYS),
       }),
     ])
+    const candidates = loadedCandidates.filter(
+      (candidate) =>
+        candidate.kind === 'transfer' ||
+        (candidate.date >= candidateWindow.from && candidate.date <= candidateWindow.to)
+    )
 
     // Bank rows too: their reference and signal are the proof `TransferProofStep` reads.
     const stagedLegs: TransferLeg[] = options.otherStaged.map((row) => ({

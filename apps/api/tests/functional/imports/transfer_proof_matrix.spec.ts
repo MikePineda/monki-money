@@ -139,15 +139,17 @@ const CELLS: Cell[] = KINDS.flatMap((kind) =>
 /**
  * The second matrix: X is an everyday or a savings account at the bank,
  * the row a debit or a credit, in X's first or second upload, opened by a
- * learned rule, a linked holder, the bank's category or a pairing with a
- * row typed by hand in a third account (the Hnry wallet). Only a debit of
+ * learned rule, a linked holder, the bank's category, a pairing with a
+ * row typed by hand in a third account (the Hnry wallet) or a pairing with
+ * a row typed in the rule's account four days later (no reference proves
+ * that late other side, so a person decides). Only a debit of
  * an everyday account already imported, whose rule or holder names the
  * other account, files alone; every credit from an account at the bank
  * asks (an earlier import may have filed it already).
  */
 const SIGNS = ['debit', 'credit'] as const
 const UPLOADS = ['first', 'second'] as const
-const DOORS = ['learned_rule', 'linked_holder', 'bank_category', 'pairing'] as const
+const DOORS = ['learned_rule', 'linked_holder', 'bank_category', 'pairing', 'late_pairing'] as const
 
 interface LateCell {
   label: string
@@ -178,6 +180,7 @@ function lateRow(cell: LateCell): Movement {
     linked_holder: 'Linked Acc Trns MORROW AJ',
     bank_category: 'Rainy day',
     pairing: 'Rainy day',
+    late_pairing: 'Bills',
   }
   const cents = 3_377 + DOORS.indexOf(cell.door) * 101
   return {
@@ -420,14 +423,15 @@ test.group('Imports: a row with no proof never files a new transfer by itself', 
         done.assertStatus(200)
       }
       let typed: Transaction | null = null
-      if (cell.door === 'pairing') {
-        // Typed by hand in the wallet the next day: the opposite amount, not a transfer.
+      if (cell.door === 'pairing' || cell.door === 'late_pairing') {
+        // Typed by hand the next day in the wallet, or four days later in the
+        // rule's account: the opposite amount, not a transfer.
         const entered = await client
           .post('/api/v1/transactions')
           .json({
             kind: late.amountCents < 0 ? 'income' : 'expense',
-            accountId: home.hnry.id,
-            date: '2026-04-11',
+            accountId: cell.door === 'pairing' ? home.hnry.id : home.savings.id,
+            date: cell.door === 'pairing' ? '2026-04-11' : '2026-04-14',
             amountCents: Math.abs(late.amountCents),
             payee: 'Grocermart',
           })

@@ -380,4 +380,34 @@ test.group('Importing / match assignment', () => {
       [100, 101]
     )
   })
+
+  test('test_a_late_leg_of_this_account_is_proven_by_the_reference_or_offered_to_a_person', ({
+    assert,
+  }) => {
+    // The everyday import filed the leg here five days before the bank's credit.
+    const ownLeg = candidate({
+      id: 400,
+      accountId: 5,
+      amountCents: 9331,
+      date: '2026-09-01',
+      source: 'manual',
+      transferLeg: true,
+      provenReference: 'B1234567890',
+    })
+    const row = transferCredit()
+
+    assert.equal(matchRow(row, [ownLeg]).resolution, 'auto_matched', 'the same reference')
+
+    const unknown = matchRow(transferCredit({ details: 'Linked Acc Trns MORROW AJ' }), [ownLeg])
+    assert.equal(unknown.transactionId, 400, 'no reference on the row: offered')
+    assert.isBelow(unknown.candidates[0].score, AUTO_MATCH_SCORE)
+    assert.notEqual(unknown.resolution, 'auto_matched')
+
+    const other = { ...ownLeg, provenReference: 'B0000000001' }
+    assert.isFalse(isMatchCandidate(row, other), 'another reference, outside the window')
+    const tooLate = { ...ownLeg, date: '2026-08-20', provenReference: null }
+    assert.isFalse(isMatchCandidate(row, tooLate), 'beyond the week of slack')
+    // A hand-typed row (not a transfer leg) keeps the plain window.
+    assert.isFalse(isMatchCandidate(row, { ...ownLeg, transferLeg: false, provenReference: null }))
+  })
 })

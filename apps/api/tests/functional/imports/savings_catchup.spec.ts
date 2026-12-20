@@ -762,3 +762,132 @@ test.group('Imports: catching up the everyday re-export and the first savings ex
     await assertReuploadIsDuplicates(client, assert, home, both)
   })
 })
+
+/**
+ * A savings credit the bank dates a few days after the everyday debit it
+ * belongs to, in a savings export that runs past the everyday account's
+ * last imported day. The same bank reference on both rows proves the pair
+ * whatever the gap (within a week); a credit without it is only offered to
+ * a person. Either way the money is never filed twice.
+ */
+const LATE_CREDIT_CELLS = (['same', 'none'] as const).flatMap((reference) =>
+  (['everyday_first', 'savings_first'] as const).flatMap((order) =>
+    ([3, 5] as const).map((gap) => ({
+      label: `${order} / reference ${reference} / ${gap} days later`,
+      reference,
+      order,
+      gap,
+    }))
+  )
+)
+
+const LATE_DEBIT: Movement = {
+  date: '2026-03-30',
+  amountCents: -8_000,
+  type: 'TRANSFER DEBIT',
+  details: 'ONLINE E0000000301 Linked Acc Trns MORROW AJ',
+  category: 'Internal transfers',
+}
+const EARLY_PAYROLL: Movement = {
+  date: '2026-03-02',
+  amountCents: 450_000,
+  type: 'INTER-BANK CREDIT',
+  details: 'ACME PAYROLL Acme Widgets Pt CARDHOLDER TWO',
+  category: 'Income',
+}
+
+function lateCredit(reference: 'same' | 'none', gap: number): Movement {
+  const day = String(30 + gap - 31).padStart(2, '0')
+  return {
+    date: `2026-04-${day}`,
+    amountCents: 8_000,
+    type: 'TRANSFER CREDIT',
+    details: `${reference === 'same' ? 'ONLINE E0000000301 ' : ''}Linked Acc Trns MORROW AJ`,
+    category: 'Internal transfers',
+  }
+}
+
+test.group('Imports: a late savings credit is never filed twice', (group) => {
+  group.each.setup(() => {
+    drive.fake()
+    const restoreClock = freezeClock(TODAY)
+    return () => {
+      drive.restore()
+      restoreClock()
+    }
+  })
+
+  test('test_a_late_savings_credit_never_duplicates_its_transfer ({label})')
+    .with(LATE_CREDIT_CELLS)
+    .run(async ({ client, assert }, cell) => {
+      const home = await nabHousehold({ savingsNumber: SAVINGS_NUMBER })
+      const credit = lateCredit(cell.reference, cell.gap)
+      const everyday = new BankHistory(EVERYDAY_NUMBER, 100_000, [EARLY_PAYROLL, LATE_DEBIT])
+      const savings = new BankHistory(SAVINGS_NUMBER, 30_000, [credit])
+      const stage = async (csv: Buffer) => {
+        const upload = await uploadCsv(client, home.owner, csv)
+        upload.assertStatus(201)
+        const [batch] = upload.body().data
+        return { batch, rows: (await showRows(client, home.owner, batch.id)).rows as any[] }
+      }
+      const transfers = () => countOf(Transfer.query().where('household_id', home.household.id))
+      const savingsCents = async () => {
+        const rows = await Transaction.query().where('account_id', home.savings.id)
+        return rows.reduce((total, row) => total + row.amountCents, 0)
+      }
+
+      if (cell.order === 'everyday_first') {
+        const first = await stage(everyday.export('2026-03-01', '2026-03-31'))
+        const done = await confirm(client, home.owner, first.batch.id)
+        done.assertStatus(200)
+        assert.equal(await transfers(), 1)
+
+        const { batch, rows } = await stage(savings.export(credit.date, '2026-04-30'))
+        const [row] = rows
+        if (cell.reference === 'same') {
+          assert.equal(row.resolution, 'auto_matched', 'the reference proves the leg')
+          const matched = await confirm(client, home.owner, batch.id)
+          matched.assertStatus(200)
+        } else {
+          assert.equal(row.resolution, 'needs_confirmation', 'offered to a person only')
+          assert.isNotNull(row.match?.transactionId ?? null, 'the leg is proposed')
+          const untouched = await confirm(client, home.owner, batch.id)
+          untouched.assertStatus(422)
+          const accepted = await confirm(client, home.owner, batch.id, [
+            {
+              rowId: row.id,
+              resolution: 'auto_matched',
+              matchTransactionId: row.match.transactionId,
+            },
+          ])
+          accepted.assertStatus(200)
+        }
+      } else {
+        const opening = await stage(everyday.export('2026-03-01', '2026-03-20'))
+        ;(await confirm(client, home.owner, opening.batch.id)).assertStatus(200)
+        const filed = await stage(savings.export('2026-03-15', '2026-04-30'))
+        const [income] = filed.rows
+        const kept = await confirm(client, home.owner, filed.batch.id, [
+          { rowId: income.id, resolution: 'new' },
+        ])
+        kept.assertStatus(200)
+
+        const { batch, rows } = await stage(everyday.export('2026-03-21', '2026-03-31'))
+        const row = rows.find((candidate) => candidate.amountCents === LATE_DEBIT.amountCents)
+        if (cell.reference === 'same') {
+          assert.equal(row.resolution, 'transfer_leg', 'the reference proves the pairing')
+          assert.isNotNull(row.transfer.legTransactionId)
+        } else {
+          assert.equal(row.resolution, 'needs_confirmation', 'nothing proves it: a person decides')
+          assert.include(row.reasons, 'transfer_rule_unproven')
+          const untouched = await confirm(client, home.owner, batch.id)
+          untouched.assertStatus(422)
+          return
+        }
+        const done = await confirm(client, home.owner, batch.id)
+        done.assertStatus(200)
+      }
+      assert.equal(await transfers(), 1, 'one transfer')
+      assert.equal(await savingsCents(), 8_000, 'savings holds the money once')
+    })
+})

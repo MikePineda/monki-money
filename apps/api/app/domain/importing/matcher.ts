@@ -41,6 +41,13 @@ export const CONFIRM_MATCH_SCORE = 50
 export const DAYS_BEFORE_PURCHASE = 3
 export const DAYS_AFTER_POSTING = 1
 
+/**
+ * Days beyond the date window in which a transfer leg is still looked at:
+ * the bank may date one side of its own transfer days after the other. The
+ * same bank reference proves such a leg; without it, a person decides.
+ */
+export const PROVEN_LEG_SLACK_DAYS = 7
+
 export type MatchableRow = Pick<
   StagedRow,
   | 'accountId'
@@ -66,12 +73,23 @@ function referenceCheck(row: MatchableRow, candidate: CandidateTx): ReferenceChe
   return own === proven ? 'equal' : 'different'
 }
 
+/** Inside the date window, widened on both sides by `slack` days. */
+function inWindow(row: MatchableRow, candidate: CandidateTx, slack = 0): boolean {
+  return (
+    candidate.date >= addDays(row.date, -DAYS_BEFORE_PURCHASE - slack) &&
+    candidate.date <= addDays(row.bankDate, DAYS_AFTER_POSTING + slack)
+  )
+}
+
 /**
  * Same account, same amount, inside the date window, and either an entry
  * made outside the importer or an import that was still pending. Cleared
  * imports never match: re-imports are caught by the hash instead. A
  * transfer leg the bank reference proves is the row's needs no date window;
  * a leg filed under another account whose reference differs is not offered.
+ * A transfer leg nothing proves or disproves is still offered (below the
+ * auto tier) up to `PROVEN_LEG_SLACK_DAYS` beyond the window: the other
+ * side of a transfer the bank dated late, which a person confirms.
  */
 export function isMatchCandidate(row: MatchableRow, candidate: CandidateTx): boolean {
   if (
@@ -84,9 +102,11 @@ export function isMatchCandidate(row: MatchableRow, candidate: CandidateTx): boo
   const reference = referenceCheck(row, candidate)
   if (reference === 'equal') return true
   if (reference === 'different' && candidate.parkedInAccountId !== undefined) return false
+  if (inWindow(row, candidate)) return true
   return (
-    candidate.date >= addDays(row.date, -DAYS_BEFORE_PURCHASE) &&
-    candidate.date <= addDays(row.bankDate, DAYS_AFTER_POSTING)
+    candidate.transferLeg === true &&
+    reference === 'unknown' &&
+    inWindow(row, candidate, PROVEN_LEG_SLACK_DAYS)
   )
 }
 
@@ -149,7 +169,8 @@ function scoreCandidate(
     candidate.transferLeg === true &&
     (candidate.parkedInAccountId !== undefined ||
       reference === 'different' ||
-      bankTransferSignal(row) === null)
+      bankTransferSignal(row) === null ||
+      !inWindow(row, candidate))
   return {
     transactionId: candidate.id,
     score: unproven ? Math.min(total, AUTO_MATCH_SCORE - 1) : total,

@@ -4,7 +4,8 @@ import {
   type CategorySuggester,
   suggestionInputFor,
 } from '#domain/importing/suggesters/category_suggester'
-import { detectTransfer } from '#domain/importing/transfer_detector'
+import { daysBetween } from '#domain/importing/iso_days'
+import { TRANSFER_LEG_WINDOW_DAYS, detectTransfer } from '#domain/importing/transfer_detector'
 import {
   holderCounterparts,
   knownLinkedHolderKeys,
@@ -329,7 +330,8 @@ function isTransferProposal(resolved: ResolvedRow): boolean {
  * disproves it, and so does a reference on one side only (the bank writes
  * it on both sides of its own transfers: the other row is something else).
  * With no reference on either side, only the bank's own internal transfer
- * row in the account the rule or the linked holder names counts.
+ * row in the account the rule or the linked holder names counts, and only
+ * within two days (a later one is offered to a person).
  */
 function pairingProven(
   row: StagedRow,
@@ -341,6 +343,8 @@ function pairingProven(
   const own = row.transferReference ?? null
   const theirs = leg.bankRow?.reference ?? null
   if (own !== null || theirs !== null) return own === theirs
+  // Further than two days apart, only the reference proves it.
+  if (Math.abs(daysBetween(row.date, leg.date)) > TRANSFER_LEG_WINDOW_DAYS) return false
   if (!leg.bankRow?.internalTransfer) return false
   return namedAccounts(row, rule, context, holderKeys).includes(leg.accountId)
 }
