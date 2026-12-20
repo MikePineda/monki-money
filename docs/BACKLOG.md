@@ -55,4 +55,3 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-20 Voice: the auth bodies still speak in the first person ("We sent a link", "te enviaremos", "Cerramos tu sesión"); the voice pass covered only the auth headings.
 - 2026-12-20 Import: a leg the same bank reference proves still loses to a rule a person typed, or when its account's institution names another bank (`transfer_detector.ts`, `detectTransfer`); the row should ask instead.
 - 2026-12-20 Import: the confirm refusal `E_IMPORT_TRANSFER_CLAIMED` names one blocked row at a time; list them all to save retries.
-- 2026-12-20 Import: among equal transfers with no reference, a row asks about a leg that is not its own while the row that lost it files alone; when the person turns the leg down there is one transfer too many. Make the losing row ask too (as old as the matcher, not from the late legs).

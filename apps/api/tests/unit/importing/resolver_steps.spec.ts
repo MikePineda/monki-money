@@ -971,10 +971,10 @@ test.group('Importing / resolver', () => {
    * truth: a typed debit is one of the typed transfers still free (equal
    * amounts: any of them), any other is a new transfer.
    *
-   * Left out, because docs/import-pipeline.md lists it as ambiguous: a leg
-   * with no reference (a typed one never has it) proposed for a debit nobody
-   * typed. The person turns it down, and an equal debit that lost that leg
-   * has already filed alone, as before the late legs existed.
+   * Left out, because staging alone cannot settle it: a leg with no
+   * reference (a typed one never has it) proposed for a debit nobody typed.
+   * The person turns it down, and an equal debit that lost that leg already
+   * files alone; the confirm gives it the leg (`crossed_pairs.spec.ts`).
    */
   test('test_equal_transfers_typed_and_imported_never_outnumber_the_banks_debits', async ({
     assert,
