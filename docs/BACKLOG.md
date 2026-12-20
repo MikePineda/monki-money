@@ -60,3 +60,4 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-20 Receipts: stop offering a pending hold that is missing from a newer export covering its date (the bank dropped or changed it).
 - 2026-12-20 Receipts: `bankThrough` is the latest date over all accounts, so a purchase on an account imported less recently reads as covered; report the reach per account.
 - 2026-12-20 Receipts: Cancel on the surcharge warning discards the whole scan; go back to the offer instead.
+- 2026-12-20 MCP phase 2: add an expense, categorise and tag through a `write` scope the person switches on in a new consent (never delete, confirm imports or move money between accounts).

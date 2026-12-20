@@ -66,6 +66,16 @@ Cloudflare Turnstile is the only external script the web loads:
 or forgot-password form opens and `GET /config` carries a
 `turnstileSiteKey`; never from `index.html`, and without a site key nothing
 is loaded or sent. E2E serves a stand-in for it (`e2e/support/turnstile.ts`).
+MCP connector (web): `/connect?request=` (`features/connect`, lazy, own
+scope, in the auth layout, no Eme) is the consent screen the OAuth authorize
+endpoint sends the browser to; a guest logs in and returns through
+`returnUrl`, and the request id waits in sessionStorage
+(`core/oauth/pending-connect.ts`) while the person verifies their email or
+creates their household, whose screens come back to it. Approve and Cancel
+end with `location.assign` to the client. Settings > Connections
+(`features/settings/connections`, own scope, hidden while `mcpEnabled` is
+false) shows `<origin>/mcp`, the steps for Claude and the person's own
+connections with Disconnect.
 Shared (`packages/shared`): wire types and pure helpers used by both sides,
 compiled to `dist/` because Node does not load `.ts` from `node_modules`.
 
