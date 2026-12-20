@@ -30,7 +30,7 @@ const CONNECTIONS: OauthConnection[] = [
     displayName: 'Inspector',
     trust: 'local',
     host: '127.0.0.1',
-    scopes: ['read'],
+    scopes: ['read', 'write'],
     createdAt: '2026-11-20T03:00:00.000Z',
     lastUsedAt: null,
   },
@@ -40,18 +40,26 @@ interface Render {
   mcpEnabled?: boolean
   list?: () => Promise<OauthConnection[]>
   disconnect?: () => Promise<void>
+  setWrite?: (id: number, write: boolean) => Promise<OauthConnection>
   clipboard?: Partial<Clipboard>
   lang?: 'en' | 'es'
 }
 
 describe('ConnectionsSectionComponent', () => {
-  let api: { connections: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }
+  let api: Record<'connections' | 'disconnect' | 'setWrite', ReturnType<typeof vi.fn>>
   let toasts: { show: ReturnType<typeof vi.fn> }
 
   async function render(options: Render = {}) {
     api = {
       connections: vi.fn(options.list ?? (async () => CONNECTIONS)),
       disconnect: vi.fn(options.disconnect ?? (async () => undefined)),
+      setWrite: vi.fn(
+        options.setWrite ??
+          (async (id: number, write: boolean) => {
+            const connection = CONNECTIONS.find((listed) => listed.id === id) as OauthConnection
+            return { ...connection, scopes: write ? ['read', 'write'] : ['read'] }
+          })
+      ),
     }
     toasts = { show: vi.fn() }
     const config = signal({ registrationOpen: false, mcpEnabled: options.mcpEnabled ?? true })
@@ -87,6 +95,15 @@ describe('ConnectionsSectionComponent', () => {
     }
     return { fixture, root, find, all, view }
   }
+
+  const toggle = (root: HTMLElement, id: number) =>
+    root.querySelector<HTMLInputElement>(
+      `[data-testid="connections.item.${id}"] [data-testid="connections.write"] input[type="checkbox"]`
+    )
+  const access = (root: HTMLElement, id: number) =>
+    root
+      .querySelector(`[data-testid="connections.item.${id}"] [data-testid="connections.access"]`)
+      ?.textContent?.trim()
 
   const confirmButton = (answer: 'yes' | 'no') =>
     document.querySelector<HTMLButtonElement>(`[data-testid="confirm.${answer}"]`)
@@ -239,9 +256,105 @@ describe('ConnectionsSectionComponent', () => {
   })
 
   it('test_speaks_spanish', async () => {
-    const { find } = await render({ lang: 'es' })
+    const { find, root } = await render({ lang: 'es' })
 
     expect(find('settings.connections')?.querySelector('h2')?.textContent).toContain('Conexiones')
     expect(find('connections.item.7')?.textContent).toContain('Conectado el 1 dic 2026')
+    expect(access(root, 7)).toBe('Solo puede leer')
+    expect(access(root, 8)).toBe('Puede leer y registrar')
+    expect(find('connections.item.7')?.textContent).toContain(
+      'También puede registrar y clasificar'
+    )
+  })
+
+  it('test_each_connection_says_whether_it_can_only_read_or_also_add', async () => {
+    const { root } = await render()
+
+    expect(access(root, 7)).toBe('Can only read')
+    expect(toggle(root, 7)?.checked).toBe(false)
+    expect(access(root, 8)).toBe('Can read and add')
+    expect(toggle(root, 8)?.checked).toBe(true)
+    expect(root.querySelector('[data-testid="connections.item.7"]')?.textContent).toContain(
+      'It can also add and categorise'
+    )
+  })
+
+  it('test_switching_on_asks_first_and_patches_only_after_confirming', async () => {
+    const { root, fixture } = await render()
+
+    toggle(root, 7)?.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('.mm-sheet-panel h2')?.textContent).toContain(
+        'Let Claude add and categorise?'
+      )
+    )
+    expect(document.querySelector('[data-testid="confirm.body"]')?.textContent).toContain(
+      'It can never delete, move money or change amounts.'
+    )
+    expect(api.setWrite).not.toHaveBeenCalled()
+    confirmButton('yes')?.click()
+
+    await vi.waitFor(() => expect(api.setWrite).toHaveBeenCalledWith(7, true))
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(access(root, 7)).toBe('Can read and add'))
+    expect(toggle(root, 7)?.checked).toBe(true)
+  })
+
+  it('test_declining_the_confirmation_keeps_it_read_only', async () => {
+    const { root, fixture } = await render()
+
+    toggle(root, 7)?.click()
+    await vi.waitFor(() => expect(confirmButton('no')).not.toBeNull())
+    confirmButton('no')?.click()
+
+    await vi.waitFor(() => expect(confirmButton('no')).toBeNull())
+    await fixture.whenStable()
+    expect(api.setWrite).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(toggle(root, 7)?.checked).toBe(false))
+    expect(access(root, 7)).toBe('Can only read')
+  })
+
+  it('test_switching_off_applies_at_once_without_asking', async () => {
+    const { root, fixture } = await render()
+
+    toggle(root, 8)?.click()
+
+    await vi.waitFor(() => expect(api.setWrite).toHaveBeenCalledWith(8, false))
+    expect(confirmButton('yes')).toBeNull()
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(access(root, 8)).toBe('Can only read'))
+    expect(toggle(root, 8)?.checked).toBe(false)
+  })
+
+  it('test_a_refused_change_puts_the_switch_back_and_says_why', async () => {
+    const { root, fixture } = await render({
+      setWrite: async () => {
+        throw networkError()
+      },
+    })
+
+    toggle(root, 8)?.click()
+
+    await vi.waitFor(() =>
+      expect(toasts.show).toHaveBeenCalledWith(expect.objectContaining({ status: 'critical' }))
+    )
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(toggle(root, 8)?.checked).toBe(true))
+    expect(access(root, 8)).toBe('Can read and add')
+  })
+
+  it('test_a_connection_gone_meanwhile_leaves_the_list_when_switched', async () => {
+    const { root, fixture, find } = await render({
+      setWrite: async () => {
+        throw httpError(404, { code: 'E_OAUTH_CONNECTION_NOT_FOUND' })
+      },
+    })
+
+    toggle(root, 8)?.click()
+
+    await vi.waitFor(() => expect(api.setWrite).toHaveBeenCalled())
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(find('connections.item.8')).toBeNull())
+    expect(toasts.show).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'critical' }))
   })
 })

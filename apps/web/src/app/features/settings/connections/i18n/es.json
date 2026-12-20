@@ -1,6 +1,6 @@
 {
   "title": "Conexiones",
-  "intro": "Deja que Claude u otro asistente lea tu monkimoney y responda preguntas sobre él. Solo lectura: no puede cambiar nada.",
+  "intro": "Deja que Claude u otro asistente lea tu monkimoney y responda preguntas sobre él. Solo puede leer, salvo que le permitas registrar y clasificar.",
   "url": "URL del servidor",
   "copy": "Copiar URL del servidor",
   "copied": "URL del servidor copiada",
@@ -21,9 +21,20 @@
   "disconnect": "Desconectar",
   "sheet": {
     "title": "¿Desconectar {name}?",
-    "body": "Deja de leer tu monkimoney de inmediato. Puedes conectarlo de nuevo desde el asistente.",
+    "body": "Pierde el acceso a tu monkimoney de inmediato. Puedes conectarlo de nuevo desde el asistente.",
     "confirm": "Desconectar",
     "cancel": "Mantener conectado"
   },
-  "disconnected": "{name} desconectado"
+  "disconnected": "{name} desconectado",
+  "access": {
+    "read": "Solo puede leer",
+    "write": "Puede leer y registrar"
+  },
+  "write": "También puede registrar y clasificar",
+  "writeSheet": {
+    "title": "¿Dejar que {name} registre y clasifique?",
+    "body": "Puede agregar gastos e ingresos, guardar el desglose de un ticket y cambiar categorías y etiquetas. Nunca puede borrar, mover dinero ni cambiar montos.",
+    "confirm": "Permitir registrar y clasificar",
+    "cancel": "Dejar solo lectura"
+  }
 }
