@@ -1,3 +1,4 @@
+import { createECDH } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { BrowserContext, Page } from '@playwright/test'
@@ -15,9 +16,8 @@ const OUT = fileURLToPath(new URL('../../docs/design/qa/settings/', import.meta.
 const THEMES = ['light', 'dark'] as const
 type Theme = (typeof THEMES)[number]
 
-/** A well-formed P-256 public key (base64url, 65 bytes); never used to send anything. */
-const VAPID_KEY =
-  'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U'
+/** A fresh P-256 public key (base64url, 65 bytes) per run; never used to send anything. */
+const VAPID_KEY = createECDH('prime256v1').generateKeys('base64url')
 const HOUR = 60 * 60 * 1000
 
 test.describe.configure({ mode: 'parallel' })
