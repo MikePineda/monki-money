@@ -11,9 +11,15 @@ export interface PushPayload {
   tag: string
 }
 
-/** App icons served from the SPA's `public/icons`. */
-const ICON = '/icons/icon-192.png'
-const BADGE = '/icons/icon-maskable-192.png'
+/**
+ * Served from the SPA's `public/icons` (scripts/build-pwa-icons.mjs). The
+ * icon is Eme saying hello on the brand tile (DESIGN.md, Mascot: Eme); the
+ * badge is the monochrome mark on transparency, because Android paints a
+ * badge from its alpha channel only. iOS ignores both and shows the app
+ * icon. The previous icons stay in place for payloads already delivered.
+ */
+const ICON = '/icons/notification-192.png'
+const BADGE = '/icons/icon-monochrome-512.png'
 
 /** A path of this app ('/x'), never another origin ('//host', 'https://...', '/\host'). */
 export function isAppPath(url: string): boolean {

@@ -28,7 +28,7 @@ export const ANNOUNCE_WITHIN = { hours: 24 }
 const TTL_SECONDS = 24 * 60 * 60
 
 /**
- * "You reached {goal}": every tick, each goal that is active or was
+ * "Goal met: {goal}": every tick, each goal that is active or was
  * announced is read with what it has saved today (GoalService.savedAmounts:
  * the tracked account's cleared balance, else the starting amount plus the
  * contributions), and domain/goals/reached.ts decides:

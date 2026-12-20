@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core'
+import { Component, computed, inject, input, signal } from '@angular/core'
 import { TranslocoPipe } from '@jsverse/transloco'
 import { INSTALL_CARD_DISMISSED_KEY } from '../../../core/pwa/install-card'
 import { InstallService } from '../../../core/pwa/install.service'
@@ -7,6 +7,7 @@ import { WINDOW } from '../../../core/platform/window.token'
 import { ButtonComponent } from '../../../shared/ui/button/button.component'
 import { CardComponent } from '../../../shared/ui/card/card.component'
 import { IconButtonComponent } from '../../../shared/ui/icon-button/icon-button.component'
+import { MascotComponent } from '../../../shared/ui/mascot/mascot.component'
 import { provideMonthScope } from '../month.scope'
 
 /**
@@ -16,15 +17,23 @@ import { provideMonthScope } from '../month.scope'
  * it explains Share, then Add to Home Screen. It never shows inside the
  * installed app or when there is nothing to offer, and once hidden it stays
  * hidden on this device (localStorage, kept across logouts).
+ *
+ * Eme says hello at 48px (DESIGN.md, Mascot: Eme, Install card) only when
+ * the page sets `mascot`: a screen shows Eme at most once, and only the page
+ * knows whether another state on it (an empty month, a summary being
+ * written) already shows one.
  */
 @Component({
   selector: 'app-install-card',
-  imports: [ButtonComponent, CardComponent, IconButtonComponent, TranslocoPipe],
+  imports: [ButtonComponent, CardComponent, IconButtonComponent, MascotComponent, TranslocoPipe],
   providers: [provideMonthScope()],
   template: `
     @if (visible()) {
       <app-card data-testid="month.install">
         <div class="flex items-start gap-2">
+          @if (mascot()) {
+            <app-mascot pose="hello" size="sm" class="mr-1" />
+          }
           <div class="flex min-w-0 flex-1 flex-col gap-1">
             <h2 class="text-heading text-ink-1">{{ 'month.install.title' | transloco }}</h2>
             @if (install.canPrompt()) {
@@ -63,6 +72,9 @@ import { provideMonthScope } from '../month.scope'
   host: { class: 'contents' },
 })
 export class InstallCardComponent {
+  /** No other Eme is on the screen, so this card may show one. */
+  readonly mascot = input(false)
+
   protected readonly install = inject(InstallService)
   private readonly window = inject(WINDOW)
 

@@ -77,7 +77,7 @@ test.group('Goal reached push', (group) => {
 
     assert.deepEqual(push.to(ownerPhone.endpoint), [
       {
-        title: 'You reached Sofa',
+        title: 'Goal met: Sofa',
         body: 'Nothing left to save. Open it to mark it as reached.',
         url: `/goals/${goal.id}`,
         tag: `goal-reached-${goal.id}`,
@@ -85,7 +85,7 @@ test.group('Goal reached push', (group) => {
     ])
     assert.deepEqual(push.to(partnerPhone.endpoint), [
       {
-        title: 'Llegaste a tu meta: Sofa',
+        title: 'Meta cumplida: Sofa',
         body: 'Ya no falta nada por ahorrar. Ábrela para marcarla como alcanzada.',
         url: `/goals/${goal.id}`,
         tag: `goal-reached-${goal.id}`,

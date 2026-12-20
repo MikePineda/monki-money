@@ -1,4 +1,6 @@
 import { test } from '@japa/runner'
+import { existsSync } from 'node:fs'
+import app from '@adonisjs/core/services/app'
 import { vapidSubject } from '#domain/push/vapid_subject'
 import { angularPushMessage, isAppPath } from '#domain/push/push_payload'
 
@@ -16,8 +18,9 @@ test.group('Push payload', () => {
         title: 'Your September summary is ready',
         body: 'See how September went.',
         tag: 'summary-2026-09',
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-maskable-192.png',
+        // Eme saying hello on the brand tile; the badge is alpha only on Android.
+        icon: '/icons/notification-192.png',
+        badge: '/icons/icon-monochrome-512.png',
         data: {
           url: '/month/2026-09',
           // A tap focuses the open app (which routes to `url` itself) or opens it at `url`.
@@ -27,6 +30,18 @@ test.group('Push payload', () => {
         },
       },
     })
+  })
+
+  test('test_the_icon_and_the_badge_are_files_the_web_app_serves', ({ assert }) => {
+    const { notification } = angularPushMessage({ title: 't', body: 'b', url: '/', tag: 'x' })
+
+    for (const path of [notification.icon, notification.badge]) {
+      assert.isTrue(existsSync(app.makePath('..', 'web', 'public', path)), path)
+    }
+    // Installed apps that cached an older payload still find the old icons.
+    for (const path of ['/icons/icon-192.png', '/icons/icon-maskable-192.png']) {
+      assert.isTrue(existsSync(app.makePath('..', 'web', 'public', path)), path)
+    }
   })
 
   test('test_only_paths_inside_the_app_are_links', ({ assert }) => {

@@ -135,6 +135,17 @@ export const ICON_NAMES = [
   'wrench',
   'baby',
   'paw-print',
+  // Food glyphs for the category picker
+  'beef',
+  'drumstick',
+  'fish',
+  'apple',
+  'banana',
+  'cherry',
+  'carrot',
+  'milk',
+  'cup-soda',
+  'glass-water',
 ] as const
 
 export type IconName = (typeof ICON_NAMES)[number]

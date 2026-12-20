@@ -43,7 +43,7 @@ export function summaryReadyPayload(month: Month, locale: string): PushPayload {
   }
 }
 
-/** "You reached Sofa": opens the goal, where it can be marked as reached. One tag per goal. */
+/** "Goal met: Sofa": opens the goal, where it can be marked as reached. One tag per goal. */
 export function goalReachedPayload(
   goal: { id: number; name: string },
   locale: string
@@ -55,7 +55,7 @@ export function goalReachedPayload(
   }
 }
 
-/** "Did you log anything today?": opens quick add. One tag, so today's replaces yesterday's. */
+/** "Logged today?": opens quick add. One tag, so today's replaces yesterday's. */
 export function dailyReminderPayload(locale: string): PushPayload {
   return { ...translate(locale, 'dailyReminder'), url: '/add', tag: 'daily-reminder' }
 }

@@ -139,7 +139,7 @@
       "action": "Set a monthly contribution"
     },
     "atTarget": {
-      "title": "You reached your target",
+      "title": "Goal met",
       "body": "Mark it as reached to move it to Reached. You can reopen it any time."
     },
     "actions": {

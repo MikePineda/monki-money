@@ -707,7 +707,7 @@ per person and month, when the scheduled summary is written on the 1st, or
 when a member taps Generate for the month that just ended: everyone but that
 member is told) and the opt-in daily reminder (once per local day after
 `reminderTime` on the `reminderWeekdays`, only when the person created
-nothing that day) and "goal reached" ("You reached {goal}", to every member
+nothing that day) and "goal reached" ("Goal met: {goal}", to every member
 once per reach, see Goals and insights; its own `goalReached` switch, and
 opens `/goals/:id`). A subscription's endpoint is a capability URL: it goes in
 the body, never in a path or query, and belongs to the person who registered

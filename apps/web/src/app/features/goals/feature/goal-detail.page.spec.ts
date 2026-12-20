@@ -222,7 +222,7 @@ describe('GoalDetailPage', () => {
     const { harness, root } = await open({ projection: aReachedProjection() })
 
     const prompt = root.querySelector('[data-testid="goal.atTarget"]')
-    expect(text(root, '[data-testid="goal.atTarget"] h2')).toBe('You reached your target')
+    expect(text(root, '[data-testid="goal.atTarget"] h2')).toBe('Goal met')
     const mark = prompt?.querySelector<HTMLButtonElement>('[data-testid="goal.markReached"]')
     expect(mark?.getAttribute('data-variant')).toBe('primary')
     // Only one "Mark as reached" on screen: the prominent one.
