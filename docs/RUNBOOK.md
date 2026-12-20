@@ -253,7 +253,8 @@ then update `SMOKE_PASSWORD` wherever the smoke runs.
 
 ## MCP connector
 
-monkimoney is a remote MCP server (read only) that a person adds to Claude:
+monkimoney is a remote MCP server that a person adds to Claude (it reads,
+and writes only for connections whose person switched writing on):
 Settings > Connectors > Add custom connector, URL `https://<app-domain>/mcp`
 (no client id or secret: Claude registers itself). The contract is in
 `docs/CONTRACTS.md` ("MCP connector").
@@ -294,15 +295,39 @@ means Cloudflare is challenging the endpoint (see "Certificate and
 Cloudflare").
 
 **Write tools.** They run only for connections the person switched to
-"It can also add and categorise" (Settings > Connections), at most 60
-calls per hour per connection (`mcp_write_<grantId>` in `rate_limits`).
-What an assistant created or changed is in `assistant_writes` (never the
-contents):
+"It can also add and categorise" (consent screen or Settings >
+Connections), at most 60 write calls per hour per connection
+(`mcp_write_<grantId>` in `rate_limits`; past it the assistant is told to
+try again in N minutes). Every `/mcp` call also shares the tool slots: 3
+running per connection and 16 in the process, the rest waiting in turn
+(more than 10 per connection or 200 in all answer "Too many calls at
+once"). There is no separate switch for writes: `MCP_ENABLED=false` stops
+the whole connector. To take writing away from every connection while
+reading keeps working (each person can switch it on again in Settings):
+
+```sql
+UPDATE oauth_grants SET scopes = '["read"]'::jsonb, updated_at = now()
+WHERE revoked_at IS NULL AND scopes ? 'write';
+```
+
+It applies on each connection's next call (the scopes are read from the
+grant on every call). What an assistant created or changed is in
+`assistant_writes`: which row, tool, action and connection name, never what
+was written. The row ids are enough to look a write up; leave the
+transactions' contents out of queries run for anyone else:
 
 ```sql
 SELECT created_at, client_name, tool, action, transaction_id
 FROM assistant_writes WHERE household_id = <id> ORDER BY id DESC LIMIT 50;
+-- Volume per tool over the last week, all households:
+SELECT tool, action, count(*) FROM assistant_writes
+WHERE created_at > now() - interval '7 days' GROUP BY tool, action ORDER BY 3 DESC;
 ```
+
+After a release that touches the write tools: switch writing on for a test
+connection in Settings, ask Claude to tag one row (the movement detail
+says "Added with Claude" only on rows it created), switch it off and ask
+again: the refusal names Settings > Connections.
 
 **Logs.** Access and refresh tokens, codes and request ids never reach the
 logs: the logger masks every `mm_at_`, `mm_rt_`, `mm_ac_`, `mm_rq_` value and
