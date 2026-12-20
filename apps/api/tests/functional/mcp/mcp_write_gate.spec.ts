@@ -8,6 +8,7 @@ import { createHousehold } from '#tests/helpers/household'
 import { resolveGrantPrincipal } from '#services/oauth/grant_access'
 import { connectServer, createGrant, type McpTestClient } from '#tests/helpers/mcp'
 import { ToolError, WRITE_NOT_ALLOWED_MESSAGE } from '#mcp/tool_errors'
+import { MAX_RUNNING_PER_GRANT, MAX_WAITING_PER_GRANT, toolSlots } from '#mcp/tool_slots'
 import { writeOutput, writeOutputSchema } from '#mcp/write_output'
 import {
   defineTool,
@@ -159,6 +160,31 @@ test.group('MCP: write tools gate', (group) => {
     assert.isFalse(await refused(next.mcp))
     assert.equal(await capLimiter().remaining(capKey(grant.id)), MCP_WRITES_PER_HOUR_PER_GRANT - 1)
     await next.mcp.close()
+  })
+
+  test('test_calls_refused_as_busy_do_not_count_against_the_write_cap', async ({ assert }) => {
+    const { grant, principal } = await grantPrincipal(['read', 'write'])
+    const { logger, lines } = recordingLogger()
+    const { mcp, runs } = await connectFake(principal, logger)
+    // Every slot of the grant taken and its queue full.
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const held = Array.from({ length: MAX_RUNNING_PER_GRANT + MAX_WAITING_PER_GRANT }, () =>
+      toolSlots.run(grant.id, () => gate)
+    )
+
+    const answer = await mcp.call('fake_write')
+
+    assert.isTrue(answer.isError)
+    assert.equal(lines.at(-1)?.context.mcp.errorCode, 'busy')
+    assert.equal(runs.count, 0)
+    assert.equal(await capLimiter().remaining(capKey(grant.id)), MCP_WRITES_PER_HOUR_PER_GRANT)
+
+    release()
+    await Promise.all(held)
+    assert.isFalse(await refused(mcp))
+    assert.equal(await capLimiter().remaining(capKey(grant.id)), MCP_WRITES_PER_HOUR_PER_GRANT - 1)
+    await mcp.close()
   })
 
   test('test_write_tool_annotations_are_not_read_only_and_take_the_tools_hints', async ({

@@ -1035,8 +1035,10 @@ categorise" in monkimoney, Settings > Connections." (logged `errorCode:
 
 **Write cap.** 60 write-tool calls per hour per grant (key
 `mcp_write_<grantId>` in the shared limiter store, so it holds across
-replicas; a one-hour window from the first counted call). Every call that
-passes the scope gate counts, whatever its outcome. Past it: `isError`
+replicas; a one-hour window from the first counted call). A call counts
+once it gets one of the grant's slots, just before it runs, whatever its
+outcome (an invalid input or a "Not found" that ran counts too); a call
+refused as busy (no slot free) does not. Past it: `isError`
 "Too many changes in the last hour. Try again in N minutes." (`errorCode:
 'write_rate_limited'`). Read tools never count.
 
