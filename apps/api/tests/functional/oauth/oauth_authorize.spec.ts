@@ -125,6 +125,8 @@ test.group('OAuth authorize', () => {
     assert.isUndefined(response.header('set-cookie'))
     const location = new URL(response.header('location')!)
     assert.equal(`${location.origin}${location.pathname}`, `${ORIGIN}/connect`)
+    // Only the request id: none of the authorize parameters is forwarded.
+    assert.deepEqual([...location.searchParams.keys()], ['request'])
     const requestId = location.searchParams.get('request')!
     const parked = await OauthAuthorizationRequest.findByOrFail(
       'request_hash',
@@ -202,6 +204,8 @@ test.group('OAuth authorize', () => {
       const response = await authorize(client, { clientId, ...entry.params })
 
       response.assertStatus(302)
+      const keys = [...new URL(response.header('location')!).searchParams.keys()]
+      assert.sameMembers(keys, ['error', 'error_description', 'state', 'iss'])
       assert.deepEqual(errorRedirect(response.header('location')!), {
         base: CLAUDE_CALLBACK,
         error: entry.error,

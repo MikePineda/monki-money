@@ -33,7 +33,10 @@ export default class OauthServerController {
   async authorize(ctx: HttpContext) {
     const target = await this.authorization.park(ctx.request.qs())
     noStore(ctx)
-    return ctx.response.redirect(target)
+    // Set by hand: Adonis' redirect helper would re-encode the target and
+    // may forward this request's query string (config/app.ts `redirect`).
+    ctx.response.status(302).header('Location', target)
+    return ''
   }
 
   /** POST /api/oauth/token: authorization_code (PKCE) or refresh_token. */
