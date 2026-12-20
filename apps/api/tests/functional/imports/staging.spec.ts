@@ -643,14 +643,29 @@ test.group('Imports: staging', (group) => {
       firstConfirm.assertStatus(200)
       assert.equal(firstConfirm.body().data.transfers, 1)
       const secondRow = await ImportRow.findOrFail(second.row.id)
-      assert.isNotNull(secondRow.transactionId, 'the first confirm linked the other bank row')
+      const confirmSecond = (decisions: object[]) =>
+        client
+          .post(`/api/v1/imports/${second.batch.id}/confirm`)
+          .json({ decisions })
+          .actingAs(home.owner)
+      if (scenario.decideBoth) {
+        assert.isNotNull(secondRow.transactionId, 'the first confirm linked the other bank row')
+      } else {
+        // Only the dates tie them: confirming one batch does not answer what the other asks.
+        assert.equal(secondRow.resolution, 'needs_confirmation')
+        assert.isNull(secondRow.transactionId)
+        const untouched = await confirmSecond([])
+        untouched.assertStatus(422)
+        untouched.assertBodyContains({ code: 'E_IMPORT_ROWS_UNDECIDED' })
+      }
 
-      const secondConfirm = await client
-        .post(`/api/v1/imports/${second.batch.id}/confirm`)
-        .json({ decisions: [] })
-        .actingAs(home.owner)
+      const secondConfirm = await confirmSecond(
+        scenario.decideBoth
+          ? []
+          : [{ rowId: second.row.id, resolution: 'transfer_leg', transferAccountId: second.other }]
+      )
       secondConfirm.assertStatus(200)
-      assert.equal(secondConfirm.body().data.transfers, 0)
+      assert.equal(secondConfirm.body().data.transfers, 0, 'it takes the leg already there')
       assert.equal(secondConfirm.body().data.status, 'completed')
 
       const legs = await Transaction.query().where('household_id', home.household.id)

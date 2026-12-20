@@ -201,6 +201,9 @@ export default class ImportConfirmer {
           await this.apply(household, actor, account, entry, tally, viewer, retargets, trx)
         })
       }
+      for (const { row, action } of selected) {
+        if (action === 'create') await this.assertNotCounted(household, row, viewer, trx)
+      }
       const retargeted = await this.retarget(household, retargets, trx)
 
       await this.learn(household, actor, selected, trx)
@@ -666,6 +669,46 @@ export default class ImportConfirmer {
     return leg
   }
 
+  /**
+   * Refuses (422 `E_IMPORT_TRANSFER_CLAIMED`) `row`, filed as an expense or
+   * an income, when the bank row of another account tied to it was filed as
+   * a transfer with this one: that transfer already put a leg here, and
+   * while no bank row holds it the same money may be counted twice. Checked
+   * once the whole batch is applied, since another of its rows may be the
+   * one that takes the leg.
+   */
+  protected async assertNotCounted(
+    household: Household,
+    row: ImportRow,
+    viewer: PrivacyViewer,
+    trx: TransactionClientContract
+  ) {
+    const partners = await ImportRow.query({ client: trx })
+      .where('household_id', household.id)
+      .whereNot('account_id', row.accountId)
+      .where((pair) => {
+        pair.where('transfer_leg_hash', row.externalHash)
+        if (row.transferLegHash !== null) pair.orWhere('external_hash', row.transferLegHash)
+      })
+      .whereNotNull('transaction_id')
+      .whereNotIn('resolution', ['duplicate', 'superseded'])
+      .orderBy('id')
+    for (const partner of partners) {
+      if (!isTied(partner, row)) continue
+      const here = await this.legHereOf(partner, row, trx)
+      if (here === null || here === 'third_account') continue
+      if ((await this.holderOf(here, row, trx)) !== null) continue
+      const other = await Account.query({ client: trx })
+        .where('household_id', household.id)
+        .where('id', partner.accountId)
+        .firstOrFail()
+      const blocking = isHiddenFrom(here, viewer)
+        ? null
+        : await this.unlessHidden(partner, viewer, trx)
+      throw transferClaimed(row, other, blocking)
+    }
+  }
+
   /** The standalone movement in the other account the staging step paired with the row. */
   protected async existingLeg(
     row: ImportRow,
@@ -757,7 +800,8 @@ export default class ImportConfirmer {
    * - one that points back at this row (or the reference proves the pair) is
    *   something else, so this movement is already counted: 422
    *   `E_IMPORT_TRANSFER_CLAIMED`, naming it;
-   * - else: no bank row of the upload is this leg (null).
+   * - else: no bank row of the upload is this leg (null), or one may be but
+   *   only its own batch can say so (`stillAsks`).
    */
   protected async otherSide(
     row: ImportRow,
@@ -793,7 +837,9 @@ export default class ImportConfirmer {
    * a third account) refuses the transfer, when it is tied to its row. Only
    * the dates tie rows with no equal reference: a transfer with a third
    * account then says where that money came from, so it is another movement
-   * and leaves nothing for `row`.
+   * and leaves nothing for `row`. One that still asks (`stillAsks`) leaves
+   * nothing either: it keeps its question, and answered as this transfer
+   * it takes the leg `row` files in its account.
    */
   protected async followMatches(
     partner: ImportRow,
@@ -807,6 +853,7 @@ export default class ImportConfirmer {
     let theirs: ImportRow | undefined = partner
     while (theirs !== undefined && !seen.has(theirs.id)) {
       seen.add(theirs.id)
+      if (stillAsks(theirs, row) && !sameBankReference(theirs, own)) return null
       const here = await this.legHereOf(theirs, row, trx)
       if (here === 'third_account' && !sameBankReference(theirs, own)) return null
       if (here === null || here === 'third_account') {
@@ -1205,9 +1252,9 @@ function isTied(paired: ImportRow, row: ImportRow): boolean {
 
 /**
  * `paired` (tied to `row` at staging) is still open and is a transfer with
- * `row`'s account: filed as such, or undecided with that transfer proposed.
- * One that also has a possible match waits for a person, unless the bank
- * reference proves it is `row`'s other side.
+ * `row`'s account: filed as such, or undecided with that transfer proposed
+ * and the bank reference proving it is `row`'s other side. Without that
+ * proof an undecided one waits for its own answer (`stillAsks`).
  */
 function isOpenLegOf(paired: ImportRow, row: ImportRow): boolean {
   if (paired.confirmedAt !== null) return false
@@ -1217,7 +1264,22 @@ function isOpenLegOf(paired: ImportRow, row: ImportRow): boolean {
     paired.resolution === 'needs_confirmation' &&
     !effective.decided &&
     paired.suggestedTransferAccountId === row.accountId &&
-    (effective.matchTransactionId === null || sameBankReference(paired, row))
+    sameBankReference(paired, row)
+  )
+}
+
+/**
+ * `paired` still asks its own question: undecided, with `row`'s transfer
+ * proposed and no match of its own. Confirming `row` never answers it.
+ */
+function stillAsks(paired: ImportRow, row: ImportRow): boolean {
+  const effective = effectiveRow(paired)
+  return (
+    paired.confirmedAt === null &&
+    paired.resolution === 'needs_confirmation' &&
+    !effective.decided &&
+    effective.matchTransactionId === null &&
+    paired.suggestedTransferAccountId === row.accountId
   )
 }
 
@@ -1230,7 +1292,7 @@ function pairingRank(paired: ImportRow, row: ImportRow): number {
   )
 }
 
-/** `row`'s transfer refused because of `blocking` in `other` (null: private to the partner). */
+/** `row` refused because of `blocking` in `other` (null: private to the partner). */
 function transferClaimed(row: ImportRow, other: Account, blocking: ImportRow | null) {
   return new ImportTransferClaimed({
     rowId: row.id,

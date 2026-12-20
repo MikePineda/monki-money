@@ -56,5 +56,6 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-20 Voice: the auth bodies still speak in the first person ("We sent a link", "te enviaremos", "Cerramos tu sesión"); the voice pass covered only the auth headings.
 - 2026-12-20 Import: a leg the same bank reference proves still loses to a rule a person typed, or when its account's institution names another bank (`transfer_detector.ts`, `detectTransfer`); the row should ask instead.
 - 2026-12-20 Import: the confirm refusal `E_IMPORT_TRANSFER_CLAIMED` names one blocked row at a time; list them all to save retries.
-- 2026-12-20 Import: on the next export, a row whose real partner already matched another typed transfer can file one transfer too many.
+- 2026-12-20 Import: in one upload or on the next export, a row whose real partner already matched another typed transfer can file one transfer too many.
+- 2026-12-20 Import: with two equal debits and one credit of one upload, filing the debit the credit is not tied to as a transfer, after the credit, makes a second transfer instead of taking the leg that waits there.
 - 2026-12-20 Recurring: an item detected before its payments were made private still shows the merchant to the partner, in the app and through the MCP `list_recurring`; hide the payee (or the item) when every payment behind it is the partner's private row.
