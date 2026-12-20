@@ -129,13 +129,20 @@ describe('MonthPage', () => {
       lang?: 'en' | 'es'
       /** The browser offers to install the app (beforeinstallprompt was caught). */
       installable?: boolean
+      /** The month report fails to load (wait for the error banner instead of the content). */
+      failing?: boolean
     } = {}
   ) {
     const lang = options.lang ?? 'en'
     recurring = { detect: vi.fn(async () => ({ created: 1, updated: 0 })) }
     insights = { show: vi.fn(async () => null), generate: vi.fn() }
     reports = {
-      month: vi.fn(async (month: YearMonth) => (options.report ?? busyMonth)(month)),
+      month: vi.fn(async (month: YearMonth) => {
+        if (options.failing) {
+          throw new Error('offline')
+        }
+        return (options.report ?? busyMonth)(month)
+      }),
       trend: vi.fn(async (month: YearMonth) => {
         if (options.trend) {
           return options.trend(month)
@@ -196,9 +203,13 @@ describe('MonthPage', () => {
     const root = harness.fixture.nativeElement as HTMLElement
     // Wait for the scope catalogue: until it loads, keys render as themselves.
     await vi.waitFor(() => {
-      expect(root.querySelector('[data-testid="month.content"]')).not.toBeNull()
+      if (options.failing) {
+        expect(root.querySelector('[data-testid="month.error"]')).not.toBeNull()
+      } else {
+        expect(root.querySelector('[data-testid="month.content"]')).not.toBeNull()
+        expect(text(root, 'app-month-hero p')).not.toMatch(/^month\./)
+      }
       expect(text(root, 'h1')).toMatch(/^(Month|Mes)$/)
-      expect(text(root, 'app-month-hero p')).not.toMatch(/^month\./)
     })
     await harness.fixture.whenStable()
     return { harness, root, loader: TestbedHarnessEnvironment.loader(harness.fixture) }
@@ -448,6 +459,47 @@ describe('MonthPage', () => {
     // The install card stays an icon card: the empty month's Eme is the only one.
     expect(root.querySelectorAll('app-mascot')).toHaveLength(1)
     expect(empty?.querySelector('app-mascot')).not.toBeNull()
+  })
+
+  it('test_on_a_month_with_activity_the_install_card_carries_the_only_eme', async () => {
+    const { root } = await open('/month', { installable: true })
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="month.install"]')).not.toBeNull()
+    )
+
+    const eme = root.querySelectorAll('app-mascot')
+    expect(eme).toHaveLength(1)
+    expect(eme[0].closest('[data-testid="month.install"]')).not.toBeNull()
+    expect(eme[0].querySelector('svg')?.getAttribute('data-pose')).toBe('hello')
+  })
+
+  it('test_while_the_summary_is_being_written_the_install_card_has_no_eme', async () => {
+    const { root, harness } = await open('/month', { installable: true })
+    insights.generate.mockImplementationOnce(() => new Promise(() => undefined))
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="month.summary.generate"]')).not.toBeNull()
+    )
+
+    root.querySelector<HTMLButtonElement>('[data-testid="month.summary.generate"]')?.click()
+    await harness.fixture.whenStable()
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="month.summary.generating"]')).not.toBeNull()
+    )
+    expect(root.querySelector('[data-testid="month.install"]')).not.toBeNull()
+    const eme = root.querySelectorAll('app-mascot')
+    expect(eme).toHaveLength(1)
+    expect(eme[0].closest('[data-testid="month.summary.generating"]')).not.toBeNull()
+  })
+
+  it('test_when_the_month_fails_to_load_the_install_card_has_no_eme', async () => {
+    const { root } = await open('/month', { installable: true, failing: true })
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="month.install"]')).not.toBeNull()
+    )
+
+    expect(root.querySelector('[data-testid="month.error"]')).not.toBeNull()
+    expect(root.querySelector('[data-testid="month.install"] app-mascot')).toBeNull()
   })
 
   it('test_without_an_install_offer_the_month_has_no_install_card', async () => {

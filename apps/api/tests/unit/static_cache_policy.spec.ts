@@ -29,7 +29,13 @@ test.group('Static cache policy', () => {
     })
 
   test('{$self} has no hash and gets a short public cache')
-    .with(['favicon.ico', 'icons/icon-192x192.png', 'theme-boot.js'])
+    .with([
+      'favicon.ico',
+      'icons/icon-192x192.png',
+      'icons/notification-192.png',
+      'icons/icon-monochrome-512.png',
+      'theme-boot.js',
+    ])
     .run(({ assert }, file) => {
       assert.deepEqual(cacheHeadersFor(file), { 'Cache-Control': 'public, max-age=3600' })
     })
