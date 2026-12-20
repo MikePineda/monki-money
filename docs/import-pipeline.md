@@ -422,11 +422,13 @@ the everyday account too: the new account is proposed
 (`transfer.candidateAccountIds`). Both members may type the same memo, and
 the other member's next transfer must not land in the new account without
 a person. Only a person's answer clears the marker: confirming one of its
-rows as a transfer to the new account (the move stays) or to the old one
-(the rule goes back there), or rewriting the rule's pattern or account in
-Settings. Ignoring the row, filing it as spending, a third account, a bulk
-accept (it never sets an account on these rows), a duplicate, or a
-priority, payer or category edit answers nothing: the rule keeps asking.
+rows as a transfer to the new account (the move stays), to the old one
+(the rule goes back there) or to a third account while learning (the rule
+now names that account), or rewriting the rule's pattern or account in
+Settings. A third account picked with "learn" off is a one-off: the rule
+stays as it was and keeps asking. Ignoring the row, filing it as spending,
+a bulk accept (it never sets an account on these rows), a duplicate, or a
+priority, payer or category edit answers nothing either.
 
 ### What may file a transfer without a person
 

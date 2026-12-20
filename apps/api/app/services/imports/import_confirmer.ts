@@ -748,7 +748,7 @@ export default class ImportConfirmer {
     const decisions: Array<LearningDecision & { explicit: boolean }> = []
     const holders: LinkedHolderAccount[] = []
     const hits: number[] = []
-    const answers: Array<{ ruleId: number; accountId: number }> = []
+    const answers: Array<{ ruleId: number; accountId: number; learnRule: boolean }> = []
     const detailsOf = (row: ImportRow) => ({
       details: decodeHtmlEntities(row.descriptionRaw),
       nabCategory: row.nabCategory,
@@ -764,7 +764,11 @@ export default class ImportConfirmer {
       if (ruleId !== null) hits.push(ruleId)
       // A person filed a row the rule proposed under an account: the answer to a claim's move.
       if (row.transferRuleId !== null && effective.decided && action === 'transfer') {
-        answers.push({ ruleId: row.transferRuleId, accountId: effective.transferAccountId! })
+        answers.push({
+          ruleId: row.transferRuleId,
+          accountId: effective.transferAccountId!,
+          learnRule: effective.learnRule,
+        })
       }
       if (action !== 'create' && action !== 'transfer') continue
       if (!effective.decided && row.suggestionNeedsReview && action === 'create') continue
@@ -825,24 +829,28 @@ export default class ImportConfirmer {
 
   /**
    * A rule a claim moved stops asking only when a person files one of its
-   * rows under one of the two accounts it offered: the new one keeps the
-   * move, the old one undoes it. Ignoring the row, filing it as spending,
-   * a third account, a bulk accept (it never sets an account on these rows)
-   * or a duplicate answer nothing, and the rule keeps asking. The last
-   * answer of the batch wins.
+   * rows as a transfer: under one of the two accounts it offered (the new
+   * one keeps the move, the old one undoes it), or under a third account
+   * while learning (the rule now names that account, as `learn` wrote it).
+   * A third account picked with `learnRule: false` is a one-off and leaves
+   * the rule untouched. Ignoring the row, filing it as spending, a bulk
+   * accept (it never sets an account on these rows) or a duplicate answer
+   * nothing, and the rule keeps asking. The last answer of the batch wins.
    */
   protected async settleMovedRules(
     moved: readonly MerchantRule[],
-    answers: ReadonlyArray<{ ruleId: number; accountId: number }>,
+    answers: ReadonlyArray<{ ruleId: number; accountId: number; learnRule: boolean }>,
     trx: TransactionClientContract
   ) {
     for (const rule of moved) {
       const answer = [...answers]
         .reverse()
         .find(
-          ({ ruleId, accountId }) =>
+          ({ ruleId, accountId, learnRule }) =>
             ruleId === rule.id &&
-            (accountId === rule.transferAccountId || accountId === rule.retargetedFromAccountId)
+            (learnRule ||
+              accountId === rule.transferAccountId ||
+              accountId === rule.retargetedFromAccountId)
         )
       if (!answer) continue
       await MerchantRule.query({ client: trx })
