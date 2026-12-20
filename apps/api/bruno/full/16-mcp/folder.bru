@@ -1,0 +1,14 @@
+meta {
+  name: MCP connector
+  seq: 16
+}
+
+docs {
+  The remote MCP endpoint (`/mcp`, a Claude custom connector) and its OAuth
+  authorization server: discovery documents, client registration, the
+  refusals that need no browser (authorize with an unknown client, a made-up
+  refresh token, revoke), the consent and connections API with ids that do
+  not exist, and the 401 challenge of `/mcp`. The consent itself needs a
+  browser and the person's click: the Japa suite covers the whole dance.
+  Every route answers 404 while `MCP_ENABLED=false`.
+}

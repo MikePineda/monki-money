@@ -1,0 +1,22 @@
+meta {
+  name: Read a consent request that does not exist
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/v1/oauth/requests/mm_rq_bruno-missing
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq E_OAUTH_REQUEST_NOT_FOUND
+}
+
+docs {
+  `oauth.requests.show`: the consent screen's read of a parked request →
+  `{ data: { clientName, displayName, trust: 'known' | 'local' | 'unknown',
+  redirectHost, scopes, expiresAt } }`. Unknown, expired or decided: 404.
+}

@@ -250,3 +250,36 @@ export const PushSubscriptionNotFound = domainError('E_ROW_NOT_FOUND', 404, 'Not
  * household's, or nobody's): 404 like any missing row, never 403.
  */
 export const MemberNotFound = domainError('E_ROW_NOT_FOUND', 404, 'Not found')
+
+/**
+ * `GET /api/oauth/authorize` with a missing or unknown `client_id`. Never
+ * redirects (the redirect URI cannot be trusted): the browser gets a 400.
+ */
+export const OAuthInvalidClient = domainError('E_OAUTH_INVALID_CLIENT', 400, 'Unknown OAuth client')
+
+/** `GET /api/oauth/authorize` with a redirect URI the client did not register: 400, no redirect. */
+export const OAuthInvalidRedirectUri = domainError(
+  'E_OAUTH_INVALID_REDIRECT_URI',
+  400,
+  'Redirect URI not registered for this client'
+)
+
+/**
+ * A consent request that does not exist, expired or was already decided.
+ * One 404 for every miss, so the answer never tells them apart.
+ */
+export const OAuthRequestNotFound = domainError(
+  'E_OAUTH_REQUEST_NOT_FOUND',
+  404,
+  'Connection request not found'
+)
+
+/** Someone else's connection (partner included), a revoked one or a missing id. */
+export const OAuthConnectionNotFound = domainError(
+  'E_OAUTH_CONNECTION_NOT_FOUND',
+  404,
+  'Connection not found'
+)
+
+/** `/mcp` called from a web page of another origin (DNS rebinding, cross-site). */
+export const ForbiddenOrigin = domainError('E_FORBIDDEN_ORIGIN', 403, 'Origin not allowed')

@@ -1,0 +1,37 @@
+meta {
+  name: Token endpoint with a made-up refresh token
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/oauth/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: refresh_token
+  refresh_token: mm_rt_bruno-not-a-token
+  client_id: {{oauthClientId}}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: eq invalid_grant
+}
+
+tests {
+  test('never stored, never a cookie', () => {
+    expect(res.getHeader('cache-control')).to.equal('no-store')
+    expect(res.getHeader('set-cookie')).to.be.undefined
+  })
+}
+
+docs {
+  `oauth_server.token`: `authorization_code` (with `code_verifier`, PKCE
+  S256) or `refresh_token` (rotated) → `{ access_token, token_type:
+  'Bearer', expires_in: 3600, refresh_token, scope }`. Errors per RFC 6749:
+  `{ error, error_description }`. A replayed code or refresh token revokes
+  the grant. 600 per minute per IP.
+}

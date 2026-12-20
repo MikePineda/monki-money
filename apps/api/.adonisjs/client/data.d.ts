@@ -23,6 +23,7 @@ import type MemberTransformer from '#transformers/member_transformer'
 import type MembershipTransformer from '#transformers/membership_transformer'
 import type MerchantRuleTransformer from '#transformers/merchant_rule_transformer'
 import type MonthlyInsightTransformer from '#transformers/monthly_insight_transformer'
+import type OauthConnectionTransformer from '#transformers/oauth_connection_transformer'
 import type PayslipTransformer from '#transformers/payslip_transformer'
 import type PushDeviceTransformer from '#transformers/push_device_transformer'
 import type PushSubscriptionTransformer from '#transformers/push_subscription_transformer'
@@ -104,6 +105,10 @@ export namespace Data {
   export type MonthlyInsight = InferData<MonthlyInsightTransformer>
   export namespace MonthlyInsight {
     export type Variants = InferVariants<MonthlyInsightTransformer>
+  }
+  export type OauthConnection = InferData<OauthConnectionTransformer>
+  export namespace OauthConnection {
+    export type Variants = InferVariants<OauthConnectionTransformer>
   }
   export type Payslip = InferData<PayslipTransformer>
   export namespace Payslip {

@@ -1,0 +1,50 @@
+meta {
+  name: MCP without a token (401 challenge)
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/mcp
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json, text/event-stream
+}
+
+body:json {
+  {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+      "protocolVersion": "2025-06-18",
+      "capabilities": {},
+      "clientInfo": { "name": "bruno", "version": "1.0.0" }
+    }
+  }
+}
+
+assert {
+  res.status: eq 401
+}
+
+tests {
+  test('points the client at the protected resource metadata', () => {
+    const challenge = res.getHeader('www-authenticate')
+    expect(challenge).to.match(/^Bearer /)
+    expect(challenge).to.include('resource_metadata="')
+    expect(challenge).to.include('/.well-known/oauth-protected-resource/mcp"')
+    expect(res.getHeader('set-cookie')).to.be.undefined
+  })
+}
+
+docs {
+  `mcp.post`: the MCP endpoint (Streamable HTTP, stateless). Only
+  `Authorization: Bearer <access token>` opens it; the session cookie never
+  does. Without one (or with an expired, revoked or refresh token): 401
+  with `WWW-Authenticate: Bearer resource_metadata="<APP_URL>/.well-known/oauth-protected-resource/mcp"`.
+  A foreign `Origin` answers 403.
+}

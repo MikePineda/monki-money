@@ -1,0 +1,33 @@
+meta {
+  name: Protected resource metadata (/mcp)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/.well-known/oauth-protected-resource/mcp
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.resource: endsWith /mcp
+  res.body.scopes_supported: isArray
+}
+
+tests {
+  test('names this server as the authorization server, sets no cookie', () => {
+    expect(res.body.authorization_servers).to.have.lengthOf(1)
+    expect(res.body.bearer_methods_supported).to.deep.equal(['header'])
+    expect(res.getHeader('set-cookie')).to.be.undefined
+  })
+}
+
+docs {
+  `oauth_server.resource_metadata_mcp`: RFC 9728 protected resource metadata
+  of `/mcp`, the document the 401 challenge points at: `{ resource,
+  authorization_servers: [issuer], scopes_supported: ['read'],
+  bearer_methods_supported: ['header'], resource_name }`. Derived from
+  `APP_URL`. JSON, `no-store`, no session.
+}

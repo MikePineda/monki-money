@@ -20,6 +20,30 @@ const routes = {
     tokens: [[0,"api"],[0,"health"],[0,"live"]],
     types: placeholder as Registry['health.live']['types'],
   },
+  'oauth_server.authorize': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/oauth/authorize',
+    tokens: [[0,"api"],[0,"oauth"],[0,"authorize"]],
+    types: placeholder as Registry['oauth_server.authorize']['types'],
+  },
+  'oauth_server.token': {
+    methods: ["POST"],
+    pattern: '/api/oauth/token',
+    tokens: [[0,"api"],[0,"oauth"],[0,"token"]],
+    types: placeholder as Registry['oauth_server.token']['types'],
+  },
+  'oauth_server.register': {
+    methods: ["POST"],
+    pattern: '/api/oauth/register',
+    tokens: [[0,"api"],[0,"oauth"],[0,"register"]],
+    types: placeholder as Registry['oauth_server.register']['types'],
+  },
+  'oauth_server.revoke': {
+    methods: ["POST"],
+    pattern: '/api/oauth/revoke',
+    tokens: [[0,"api"],[0,"oauth"],[0,"revoke"]],
+    types: placeholder as Registry['oauth_server.revoke']['types'],
+  },
   'config.show': {
     methods: ["GET","HEAD"],
     pattern: '/api/v1/config',
@@ -115,6 +139,36 @@ const routes = {
     pattern: '/api/v1/me/notifications',
     tokens: [[0,"api"],[0,"v1"],[0,"me"],[0,"notifications"]],
     types: placeholder as Registry['me.notifications.update']['types'],
+  },
+  'oauth.requests.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/oauth/requests/:requestId',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"requests"],[1,"requestId"]],
+    types: placeholder as Registry['oauth.requests.show']['types'],
+  },
+  'oauth.requests.deny': {
+    methods: ["POST"],
+    pattern: '/api/v1/oauth/requests/:requestId/deny',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"requests"],[1,"requestId"],[0,"deny"]],
+    types: placeholder as Registry['oauth.requests.deny']['types'],
+  },
+  'oauth.connections.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/oauth/connections',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"connections"]],
+    types: placeholder as Registry['oauth.connections.index']['types'],
+  },
+  'oauth.connections.destroy': {
+    methods: ["DELETE"],
+    pattern: '/api/v1/oauth/connections/:id',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"connections"],[1,"id"]],
+    types: placeholder as Registry['oauth.connections.destroy']['types'],
+  },
+  'oauth.requests.approve': {
+    methods: ["POST"],
+    pattern: '/api/v1/oauth/requests/:requestId/approve',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"requests"],[1,"requestId"],[0,"approve"]],
+    types: placeholder as Registry['oauth.requests.approve']['types'],
   },
   'households.store': {
     methods: ["POST"],
@@ -703,6 +757,42 @@ const routes = {
     pattern: '/api/v1/push/subscriptions/:id',
     tokens: [[0,"api"],[0,"v1"],[0,"push"],[0,"subscriptions"],[1,"id"]],
     types: placeholder as Registry['push.subscriptions.remove']['types'],
+  },
+  'mcp.post': {
+    methods: ["POST"],
+    pattern: '/mcp',
+    tokens: [[0,"mcp"]],
+    types: placeholder as Registry['mcp.post']['types'],
+  },
+  'mcp.get': {
+    methods: ["GET","HEAD"],
+    pattern: '/mcp',
+    tokens: [[0,"mcp"]],
+    types: placeholder as Registry['mcp.get']['types'],
+  },
+  'mcp.delete': {
+    methods: ["DELETE"],
+    pattern: '/mcp',
+    tokens: [[0,"mcp"]],
+    types: placeholder as Registry['mcp.delete']['types'],
+  },
+  'oauth_server.metadata': {
+    methods: ["GET","HEAD"],
+    pattern: '/.well-known/oauth-authorization-server',
+    tokens: [[0,".well-known"],[0,"oauth-authorization-server"]],
+    types: placeholder as Registry['oauth_server.metadata']['types'],
+  },
+  'oauth_server.resource_metadata': {
+    methods: ["GET","HEAD"],
+    pattern: '/.well-known/oauth-protected-resource',
+    tokens: [[0,".well-known"],[0,"oauth-protected-resource"]],
+    types: placeholder as Registry['oauth_server.resource_metadata']['types'],
+  },
+  'oauth_server.resource_metadata_mcp': {
+    methods: ["GET","HEAD"],
+    pattern: '/.well-known/oauth-protected-resource/mcp',
+    tokens: [[0,".well-known"],[0,"oauth-protected-resource"],[0,"mcp"]],
+    types: placeholder as Registry['oauth_server.resource_metadata_mcp']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

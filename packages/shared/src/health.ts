@@ -31,4 +31,9 @@ export interface PublicConfig {
    * with; null while push is unavailable on the server.
    */
   vapidPublicKey: string | null
+  /**
+   * Whether the MCP connector (Claude custom connector, OAuth consent and
+   * Settings > Connections) is on (`MCP_ENABLED`, the kill switch).
+   */
+  mcpEnabled: boolean
 }

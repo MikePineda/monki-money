@@ -1,0 +1,20 @@
+meta {
+  name: MCP DELETE without a token
+  type: http
+  seq: 15
+}
+
+delete {
+  url: {{baseUrl}}/mcp
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 401
+}
+
+docs {
+  `mcp.delete`: authenticated first (401 without a token); with one, 405
+  (there is no session to end).
+}
