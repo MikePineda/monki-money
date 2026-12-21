@@ -35,9 +35,9 @@
     "@adonisjs/prettier-config": "1.5.0",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
-    "lefthook": "2.3.2",
-    "prettier": "3.10.2",
-    "turbo": "2.11.14"
+    "lefthook": "2.3.3",
+    "prettier": "3.10.3",
+    "turbo": "2.11.17"
   },
   "packageManager": "npm@11.19.0",
   "allowScripts": {
