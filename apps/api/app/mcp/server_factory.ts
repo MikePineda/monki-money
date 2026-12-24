@@ -19,6 +19,14 @@ import { saveReceipt } from '#mcp/tools/save_receipt'
 import { addTransaction } from '#mcp/tools/add_transaction'
 import { tagTransactions } from '#mcp/tools/tag_transactions'
 import { categorizeTransactions } from '#mcp/tools/categorize_transactions'
+import {
+  addCategory,
+  addCategoryGroup,
+  reorderCategories,
+  reorderCategoryGroups,
+  updateCategory,
+  updateCategoryGroup,
+} from '#mcp/tools/categories'
 
 export interface McpServerOptions {
   /** Where tool calls are logged; the app logger unless a test passes its own. */
@@ -60,5 +68,12 @@ export function createMcpServer(
   registerTool(server, ctx, logger, addTransaction)
   registerTool(server, ctx, logger, categorizeTransactions)
   registerTool(server, ctx, logger, tagTransactions)
+  // Categories and category groups (the categories screen).
+  registerTool(server, ctx, logger, addCategory)
+  registerTool(server, ctx, logger, updateCategory)
+  registerTool(server, ctx, logger, reorderCategories)
+  registerTool(server, ctx, logger, addCategoryGroup)
+  registerTool(server, ctx, logger, updateCategoryGroup)
+  registerTool(server, ctx, logger, reorderCategoryGroups)
   return server
 }

@@ -5,7 +5,12 @@ import { GroupNotEmpty } from '#exceptions/errors'
 import { findInHousehold } from '#repositories/scoped'
 import { slugify, uniqueSlug } from '#domain/text/slug'
 import { nextSortOrder, reorder } from '#services/sort_order'
-import type { CreateCategoryGroupInput, UpdateCategoryGroupInput } from '#services/categories/dto'
+import db from '@adonisjs/lucid/services/db'
+import type {
+  CategoryWriteOptions,
+  CreateCategoryGroupInput,
+  UpdateCategoryGroupInput,
+} from '#services/categories/dto'
 
 /**
  * Category groups. Renaming a system group turns it into a custom one (its
@@ -27,29 +32,51 @@ export default class CategoryGroupService {
       .orderBy('id')
   }
 
-  async create(household: Household, input: CreateCategoryGroupInput) {
+  async create(
+    household: Household,
+    input: CreateCategoryGroupInput,
+    options: CategoryWriteOptions = {}
+  ) {
     const taken = await CategoryGroup.query()
       .withScopes((scopes) => scopes.forHousehold(household))
       .select('slug')
-    return CategoryGroup.create({
-      householdId: household.id,
-      name: input.name,
-      slug: uniqueSlug(slugify(input.name), new Set(taken.map((group) => group.slug))),
-      kind: input.kind ?? 'expense',
-      sortOrder: await nextSortOrder('category_groups', { household_id: household.id }),
-      isHidden: false,
-      isSystem: false,
+    const sortOrder = await nextSortOrder('category_groups', { household_id: household.id })
+    return db.transaction(async (trx) => {
+      const group = await CategoryGroup.create(
+        {
+          householdId: household.id,
+          name: input.name,
+          slug: uniqueSlug(slugify(input.name), new Set(taken.map((row) => row.slug))),
+          kind: input.kind ?? 'expense',
+          sortOrder,
+          isHidden: false,
+          isSystem: false,
+        },
+        { client: trx }
+      )
+      await options.written?.(trx, [group.id])
+      return group
     })
   }
 
-  async update(household: Household, groupId: number, input: UpdateCategoryGroupInput) {
+  async update(
+    household: Household,
+    groupId: number,
+    input: UpdateCategoryGroupInput,
+    options: CategoryWriteOptions = {}
+  ) {
     const group = await findInHousehold(CategoryGroup, household, groupId)
     if (input.name !== undefined && input.name !== group.name) {
       group.name = input.name
       group.isSystem = false
     }
     if (input.isHidden !== undefined) group.isHidden = input.isHidden
-    await group.save()
+    await db.transaction(async (trx) => {
+      const changed = group.$isDirty
+      group.useTransaction(trx)
+      await group.save()
+      await options.written?.(trx, changed ? [group.id] : [])
+    })
     return group
   }
 
@@ -60,7 +87,7 @@ export default class CategoryGroupService {
     await group.delete()
   }
 
-  async reorder(household: Household, ids: number[]) {
-    await reorder(CategoryGroup, household, ids)
+  async reorder(household: Household, ids: number[], options: CategoryWriteOptions = {}) {
+    await reorder(CategoryGroup, household, ids, options)
   }
 }

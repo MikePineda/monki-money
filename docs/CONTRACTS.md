@@ -1128,10 +1128,37 @@ touching the rows. Rows an assistant creates keep `source: 'manual'` (or
 | `add_transaction`         | false / true                     | `clientId` (uuid), `kind` (`expense` \| `income`), `date`, `accountId`, `amountCents` (positive), `currencyCode`, `payee?`, `note?`, `categoryId?` \| `splits?[] { categoryId, amountCents, memo? }`, `tags?`, `isPrivate?`, `paidByUserId?` (null = joint), `fromReceipt?`, `confirmedNotDuplicate?` | `added`, `transaction` (the row added, or the one a clientId already added), `duplicateOf[]`, `message`                                        | `POST /transactions`; duplicates: `GET /receipts/matches` |
 | `categorize_transactions` | true / true                      | `transactionIds` (1-50, distinct), `categoryId`                                                                                                                                                                                                                                                       | skips: `transfer_leg`, `split`, `unchanged` (same category and already reviewed)                                                               | `POST /transactions/bulk-categorize`                      |
 | `tag_transactions`        | true / true                      | `transactionIds` (1-50, distinct), `add?`, `remove?` (at least one non-empty; the API's tag rules)                                                                                                                                                                                                    | skips: `unchanged`, `too_many_tags` (past 20), `private_transfer_leg` (a transfer whose other leg is private); a transfer changes on both legs | `POST /transactions/bulk-tags`                            |
+| `add_category`            | false / false                    | `categoryGroupId`, `name`, `icon?`, `isHidden?`                                                                                                                                                                                                                                                       | `changed[]` (`before` null), `message`                                                                                                         | `POST /categories`                                        |
+| `update_category`         | true / true                      | `categoryId`, at least one of `categoryGroupId?`, `name?`, `icon?` (null clears), `isHidden?`                                                                                                                                                                                                         | skips: `unchanged`                                                                                                                             | `PATCH /categories/:id`                                   |
+| `reorder_categories`      | true / true                      | `categoryIds` (1-500, distinct; position = index)                                                                                                                                                                                                                                                     | the categories that moved; skips: `unchanged`                                                                                                  | `PUT /categories/reorder`                                 |
+| `add_category_group`      | false / false                    | `name`, `kind?` (`expense` default \| `income`)                                                                                                                                                                                                                                                       | `changed[]` (`before` null), `message`                                                                                                         | `POST /category-groups`                                   |
+| `update_category_group`   | true / true                      | `groupId`, at least one of `name?`, `isHidden?`                                                                                                                                                                                                                                                       | skips: `unchanged`                                                                                                                             | `PATCH /category-groups/:id`                              |
+| `reorder_category_groups` | true / true                      | `groupIds` (1-500, distinct; position = index)                                                                                                                                                                                                                                                        | the groups that moved; skips: `unchanged`                                                                                                      | `PUT /category-groups/reorder`                            |
 
 No write tool ever sends `applyToFuture` or reaches the merchant-rule
 learner. Each one is pinned against its endpoint by a spec that sends both
 the same input and compares the stored rows.
+
+**The category tools** (`add_category`, `update_category`,
+`reorder_categories`, `add_category_group`, `update_category_group`,
+`reorder_category_groups`; `app/mcp/tools/categories.ts`) run the
+endpoints' validators and `CategoryService` / `CategoryGroupService`; any
+member may call them, like the app. `before`/`after` are
+`app/mcp/category_projection.ts`: the `list_categories` fields (`id`,
+`name` in the reader's language for a system row, `isHidden`; `kind` for a
+group) plus `groupId`, `icon` and `position` (`sort_order`) for a category
+and `position` for a group; never the slug or the creator. The service
+rules hold: renaming a system row makes it custom (the typed name in every
+language from then on), a category moved to another group goes last there,
+a group's kind never changes, a repeat of an add adds a second record (the
+web create takes no `clientId`). Another household's id (a category, a
+target group, any id of a reorder) answers "Not found" and changes nothing.
+The services take an optional last argument `{ written(trx, ids) }` that
+the web does not pass: it runs inside the write's database transaction
+with the ids it actually changed (an edit that changes nothing, or a
+reorder's rows already in place, write no trace), and the tool records the
+`category` / `category_group` traces there. `reorder` (`app/services/sort_order.ts`)
+updates only the rows whose position differs.
 
 **`find_receipt_matches`** (a read tool, in the table above) runs
 `ReceiptMatches` (the endpoint's service and validator). The service leaves
