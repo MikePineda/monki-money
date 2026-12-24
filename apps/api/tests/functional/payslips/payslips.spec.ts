@@ -680,6 +680,20 @@ test.group('Payslips: memo privacy in the ledger', () => {
     )
   })
 
+  test('a private payslip’s memo never matches the item report', async ({ client, assert }) => {
+    const fixture = await walletWithPayout()
+    await recordPrivatePayslip(client, fixture)
+
+    const partner = await client
+      .get('/api/v1/reports/items')
+      .qs({ q: 'September invoice', from: '2026-09-01', to: '2026-09-30' })
+      .actingAs(fixture.member)
+
+    partner.assertStatus(200)
+    assert.include(partner.body().data, { totalCents: 0, lineCount: 0, transactionCount: 0 })
+    assert.deepEqual(partner.body().data.lines, [])
+  })
+
   test('test_the_transfer_hides_a_private_payslips_memo_from_the_partner', async ({
     client,
     assert,

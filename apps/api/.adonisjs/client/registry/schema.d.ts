@@ -1113,6 +1113,45 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['balances']>>>
     }
   }
+  'reports.items': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/reports/items'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/reports').itemReportValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['items']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['items']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['items']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'reports.merchants': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/reports/merchants'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/reports').merchantsReportValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['merchants']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['merchants']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['merchants']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'reports.merchants.detail': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/v1/reports/merchants/detail'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/reports').merchantDetailReportValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['merchantDetail']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['merchantDetail']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/reports_controller').default['merchantDetail']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'tags.index': {
     methods: ["GET","HEAD"]
     pattern: '/api/v1/tags'

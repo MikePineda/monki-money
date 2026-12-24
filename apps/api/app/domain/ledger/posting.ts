@@ -65,3 +65,27 @@ export function flowOf(posting: Posting): Flow | null {
 export function flowAmount(posting: Posting, flow: Flow): number {
   return flow === 'expense' ? -posting.amountCents : posting.amountCents
 }
+
+/**
+ * A posting with the words written on its row, for the reports that read
+ * them (item spend, merchants): produced by
+ * `PostingsRepository.describedBetween` only.
+ */
+export type DescribedPosting = Posting & {
+  /** Who was paid, as the row names it (a person, a rule, or the bank's merchant on import). */
+  payee: string | null
+  /**
+   * The note a person wrote on the row (`transactions.description`).
+   * Imports leave it empty, so it is never bank text.
+   */
+  note: string | null
+  /** The bank's text of an imported row. */
+  rawDescription: string | null
+  /** The split line's memo (as printed on the receipt); null for a row that is not split. */
+  memo: string | null
+  /** `import_rows.merchant_key` of the bank row the transaction came from, if any. */
+  bankMerchantKey: string | null
+  isSplit: boolean
+  /** The whole row's signed amount (for a split line: its parent's). */
+  transactionAmountCents: number
+}

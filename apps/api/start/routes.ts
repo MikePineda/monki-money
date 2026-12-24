@@ -369,6 +369,11 @@ router
                   .where('id', id)
                   .as('category')
                 router.get('balances', [controllers.Reports, 'balances']).as('balances')
+                router.get('items', [controllers.Reports, 'items']).as('items')
+                router.get('merchants', [controllers.Reports, 'merchants']).as('merchants')
+                router
+                  .get('merchants/detail', [controllers.Reports, 'merchantDetail'])
+                  .as('merchants.detail')
               })
               .prefix('reports')
               .as('reports')
