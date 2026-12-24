@@ -1,4 +1,6 @@
 import type { RecurringCadence, RecurringStatus } from '@monkimoney/shared'
+import type RecurringItem from '#models/recurring_item'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /** Inputs of RecurringService. Amounts are positive integer cents, dates 'YYYY-MM-DD'. */
 
@@ -47,4 +49,25 @@ export interface MerchantSuggestion {
 export interface DetectionResult {
   created: number
   updated: number
+}
+
+/**
+ * Optional hooks of a recurring write for a caller that records it (the
+ * MCP write tools' trace), run inside the write's DB transaction under the
+ * household's recurring lock. The web never passes them.
+ */
+export interface RecurringWriteOptions {
+  /** After the item is stored: the item as it is now. */
+  written?: (trx: TransactionClientContract, item: RecurringItem) => Promise<void>
+}
+
+/** Hooks of a detection run (the web and the import never pass them). */
+export interface DetectionOptions {
+  /** Under the lock, before any change: the household's items as they are. */
+  locked?: (trx: TransactionClientContract, items: RecurringItem[]) => Promise<void>
+  /** After the changes: the items the run created and the ones it changed. */
+  written?: (
+    trx: TransactionClientContract,
+    items: { created: RecurringItem[]; updated: RecurringItem[] }
+  ) => Promise<void>
 }

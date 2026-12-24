@@ -16,6 +16,7 @@ import { isUniqueViolationOn } from '#services/ledger/unique_violation'
 import { isSafeRulePattern } from '#domain/importing/regex_safety'
 import { findMatchingRule, type RuleSubject } from '#domain/importing/rule_matching'
 import { merchantFullKey, merchantKey, normalizeDescription } from '#domain/importing/normalize'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /** Unique index of migration 16: one rule per (household, match_type, pattern). */
 const PATTERN_CONSTRAINT = 'merchant_rules_household_type_pattern_unique'
@@ -28,6 +29,24 @@ export interface RuleInput {
   paidByUserId?: number | null
   payeeOverride?: string | null
   priority?: number
+}
+
+/**
+ * Optional hooks of a rule write for a caller that records it (the MCP
+ * write tools' trace): run inside the write's own DB transaction, so a
+ * failure in the hook rolls the change back. The web never passes them.
+ */
+export interface RuleWriteOptions {
+  /** After the rule is stored: the rule as it is now. */
+  written?: (trx: TransactionClientContract, rule: MerchantRule) => Promise<void>
+}
+
+/** Hooks of `apply`, inside the transaction that changes the rows (the web never passes them). */
+export interface RuleApplyOptions {
+  /** The rows it is about to change, before any change. */
+  before?: (trx: TransactionClientContract, transactionIds: number[]) => Promise<void>
+  /** After the change: the rows it wrote. */
+  written?: (trx: TransactionClientContract, transactionIds: number[]) => Promise<void>
 }
 
 /**
@@ -54,28 +73,34 @@ export default class RulesService {
   async create(
     household: Household,
     actor: User,
-    input: RuleInput & { matchType: RuleMatchType; pattern: string }
+    input: RuleInput & { matchType: RuleMatchType; pattern: string },
+    options: RuleWriteOptions = {}
   ) {
     const values = await this.validated(household, null, input)
-    let rule: MerchantRule
     try {
-      rule = await MerchantRule.create({
-        ...values,
-        householdId: household.id,
-        origin: 'user',
-        createdByUserId: actor.id,
+      return await db.transaction(async (trx) => {
+        const rule = await MerchantRule.create(
+          { ...values, householdId: household.id, origin: 'user', createdByUserId: actor.id },
+          { client: trx }
+        )
+        // The insert returns only the id: read back the columns the database
+        // defaults (`hit_count`, `last_hit_at`) so the rule serializes like a listed one.
+        await rule.refresh()
+        await options.written?.(trx, rule)
+        return rule
       })
     } catch (error) {
       if (isUniqueViolationOn(error, PATTERN_CONSTRAINT)) throw new FieldError('pattern', 'taken')
       throw error
     }
-    // The insert returns only the id: read back the columns the database
-    // defaults (`hit_count`, `last_hit_at`) so the rule serializes like a listed one.
-    await rule.refresh()
-    return rule
   }
 
-  async update(household: Household, ruleId: number, input: RuleInput) {
+  async update(
+    household: Household,
+    ruleId: number,
+    input: RuleInput,
+    options: RuleWriteOptions = {}
+  ) {
     const rule = await findInHousehold(MerchantRule, household, ruleId)
     if (rule.origin === 'system') assertSystemPatternKept(rule, input)
     const values = await this.validated(household, rule, input)
@@ -92,7 +117,11 @@ export default class RulesService {
         : {}),
     })
     try {
-      await rule.save()
+      await db.transaction(async (trx) => {
+        rule.useTransaction(trx)
+        await rule.save()
+        await options.written?.(trx, rule)
+      })
     } catch (error) {
       if (isUniqueViolationOn(error, PATTERN_CONSTRAINT)) throw new FieldError('pattern', 'taken')
       throw error
@@ -111,7 +140,12 @@ export default class RulesService {
    * text), typed ones by payee. Transfers, split rows and the partner's
    * private rows are left alone; reviewed rows are never touched.
    */
-  async apply(household: Household, actor: User, ruleId: number): Promise<{ updated: number }> {
+  async apply(
+    household: Household,
+    actor: User,
+    ruleId: number,
+    options: RuleApplyOptions = {}
+  ): Promise<{ updated: number }> {
     const rule = await findInHousehold(MerchantRule, household, ruleId)
     if (rule.categoryId === null) return { updated: 0 }
 
@@ -130,13 +164,12 @@ export default class RulesService {
     )
     if (matched.length === 0) return { updated: 0 }
 
+    const matchedIds = matched.map((row) => row.id)
     await db.transaction(async (trx) => {
+      await options.before?.(trx, matchedIds)
       await Transaction.query({ client: trx })
         .withScopes((scopes) => scopes.forHousehold(household))
-        .whereIn(
-          'id',
-          matched.map((row) => row.id)
-        )
+        .whereIn('id', matchedIds)
         .update({
           category_id: rule.categoryId,
           needs_review: false,
@@ -153,6 +186,7 @@ export default class RulesService {
           last_hit_at: new Date(),
           updated_at: new Date(),
         })
+      await options.written?.(trx, matchedIds)
     })
     return { updated: matched.length }
   }

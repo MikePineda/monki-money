@@ -1,6 +1,14 @@
 import type User from '#models/user'
 import { FieldError } from '#exceptions/field_error'
+import db from '@adonisjs/lucid/services/db'
 import type { UpdateProfileInput } from '#services/auth/dto'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+/** Optional hook for a caller that records the change (the MCP trace); the web never passes it. */
+export interface ProfileWriteOptions {
+  /** After the user is saved, inside the same DB transaction. */
+  written?: (trx: TransactionClientContract) => Promise<void>
+}
 
 /**
  * The user's own settings. A password change needs the current password and
@@ -8,7 +16,7 @@ import type { UpdateProfileInput } from '#services/auth/dto'
  * other devices are logged out).
  */
 export default class ProfileService {
-  async update(user: User, input: UpdateProfileInput) {
+  async update(user: User, input: UpdateProfileInput, options: ProfileWriteOptions = {}) {
     let passwordChanged = false
 
     if (input.password !== undefined) {
@@ -24,7 +32,16 @@ export default class ProfileService {
     if (input.locale !== undefined) user.locale = input.locale
     if (input.theme !== undefined) user.theme = input.theme
 
-    await user.save()
+    const { written } = options
+    if (written) {
+      await db.transaction(async (trx) => {
+        user.useTransaction(trx)
+        await user.save()
+        await written(trx)
+      })
+    } else {
+      await user.save()
+    }
     return { user, passwordChanged }
   }
 
