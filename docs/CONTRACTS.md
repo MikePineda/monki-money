@@ -1070,21 +1070,43 @@ refused as busy (no slot free) does not. Past it: `isError`
 each tool's pair is in the table below and pinned by
 `tests/functional/mcp/mcp_catalog.spec.ts`).
 
-**Output.** `{ changed: [{ transactionId, before, after }], skipped:
-[{ transactionId, reason }], ...tool-specific }` (`app/mcp/write_output.ts`).
-`before` is null for a created row; `before`/`after` are the
-`search_transactions` row projection (`app/mcp/transaction_projection.ts`),
-masked for a partner's private row.
+**Output.** Ledger-row tools answer `{ changed: [{ transactionId, before,
+after }], skipped: [{ transactionId, reason }], ...tool-specific }`
+(`app/mcp/write_output.ts`). `before` is null for a created row;
+`before`/`after` are the `search_transactions` row projection
+(`app/mcp/transaction_projection.ts`), masked for a partner's private row.
+Tools that change anything else (goals, categories, accounts, rules...)
+answer `entityWriteOutput(projection, extra?)` (`app/mcp/entity_write.ts`):
+`{ changed: [{ id, before, after }], skipped: [{ id, reason }], message,
+...extra }`, with `before` null for a created record, `before`/`after` the
+allowlisted projection the matching read tool answers (`list_goals`,
+`list_categories`...) and `message` one sentence saying what the call did.
+`changedEntity(before, after)` builds one `changed` entry. The schema
+parses the answer, so a key the projection does not name never leaves.
 
-**Trace.** Each write records one `assistant_writes` row per transaction it
-created or changed, in the same database transaction (`AssistantWriteLog.record`):
-`household_id`, `transaction_id`, `oauth_grant_id` (null once the grant row
+**Trace.** Each write records one `assistant_writes` row per record it
+created or changed, in the same database transaction:
+`AssistantWriteLog.record(trx, { principal, tool, action, transactionIds })`
+for ledger rows, `AssistantWriteLog.recordTargets(trx, { principal, tool,
+action, targetType, targetIds })` for anything else. Both drop repeated ids,
+write nothing for an empty list and read the grant again `FOR SHARE` (a
+grant that can no longer write answers `write_not_allowed` and the change
+rolls back). Columns: `household_id`, `target_type` (`transaction`,
+`transfer`, `payslip`, `goal`, `goal_contribution`, `category`,
+`category_group`, `account`, `account_card`, `merchant_rule`, `recurring`,
+`insight`, `user`, `notification_settings`, `import_batch`, `import_row`;
+varchar + CHECK, default `transaction`), `target_id` (no foreign key: the
+targets live in many tables), `transaction_id` (set, and required by a
+CHECK, for a `transaction` target; null for every other), `oauth_grant_id` (null once the grant row
 is gone), `client_name` (the connection's trusted name at write time, the
 consent screen's rule: the known name for a known callback, a local
 program's own name, otherwise the redirect host; never a remote client's
 self-chosen name; cut to 200 characters), `tool`, `action` (`created` | `updated`), `created_at`.
 Never what was written. It cascades from the household and the
-transaction; deleting an account removes its grants, and the trace stays
+transaction (other targets go with the household); `addedWith` /
+`changedWith` read `transaction` rows only. A row the app version before
+migration 076 inserts (no target columns) is a `transaction` trace with a
+null `target_id`. Deleting an account removes its grants, and the trace stays
 with the household's rows, unlinked. A table rather than a new
 `transactions.source` value: the older app version running side by side
 during a deploy would read an enum value its shared types, validators,
