@@ -3,7 +3,7 @@
   "search": {
     "open": "Buscar movimientos",
     "close": "Cerrar búsqueda",
-    "label": "Busca comercio, nota o texto del banco"
+    "label": "Busca comercio, nota, texto del banco o línea de ticket"
   },
   "filters": {
     "label": "Filtros",
@@ -39,10 +39,15 @@
     "transfer": "Transferencia",
     "noPayee": "Sin comercio",
     "transferFrom": "Transferencia desde {account}",
-    "transferTo": "Transferencia a {account}"
+    "transferTo": "Transferencia a {account}",
+    "matched": "Líneas que coinciden"
   },
   "list": {
     "loadMore": "Cargar más"
+  },
+  "items": {
+    "eyebrow": "Líneas de tickets",
+    "summary": "{query} en {month}: {amount} en {lines, plural, one {# línea} other {# líneas}} de {purchases, plural, one {# compra} other {# compras}}."
   },
   "empty": {
     "title": "Aún no hay movimientos en {month}.",
@@ -107,7 +112,8 @@
       "body": "Parte de un recibo de pago. Su monto, fecha y cuenta pertenecen al recibo; la categoría, el beneficiario, la nota, las etiquetas y la privacidad los puedes cambiar.",
       "link": "Ver recibos",
       "locked": "El recibo de pago define este monto, fecha y cuenta. Borra el recibo y regístralo de nuevo para cambiarlos."
-    }
+    },
+    "merchant": "Ver todo en {merchant}"
   },
   "split": {
     "title": "Dividir {amount}",

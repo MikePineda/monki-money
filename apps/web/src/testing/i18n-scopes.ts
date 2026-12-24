@@ -14,6 +14,8 @@ import importEn from '../app/features/import/i18n/en.json'
 import importEs from '../app/features/import/i18n/es.json'
 import legalEn from '../app/features/legal/i18n/en.json'
 import legalEs from '../app/features/legal/i18n/es.json'
+import merchantsEn from '../app/features/merchants/i18n/en.json'
+import merchantsEs from '../app/features/merchants/i18n/es.json'
 import monthEn from '../app/features/month/i18n/en.json'
 import monthEs from '../app/features/month/i18n/es.json'
 import insightsEn from '../app/features/month/ui/insight-summary/i18n/en.json'
@@ -64,6 +66,7 @@ export const SCOPE_CATALOGUES = {
   insights: { en: insightsEn, es: insightsEs },
   kit: { en: kitEn, es: kitEs },
   legal: { en: legalEn, es: legalEs },
+  merchants: { en: merchantsEn, es: merchantsEs },
   month: { en: monthEn, es: monthEs },
   notifications: { en: notificationsEn, es: notificationsEs },
   onboarding: { en: onboardingEn, es: onboardingEs },

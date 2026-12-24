@@ -1,0 +1,32 @@
+{
+  "title": "Merchant",
+  "back": "Back",
+  "loading": "Loading the merchant",
+  "error": "This merchant did not load.",
+  "retry": "Try again",
+  "hero": {
+    "eyebrow": "Spent in the last 6 months",
+    "purchases": "{count, plural, one {# purchase} other {# purchases}}"
+  },
+  "coverage": {
+    "some": "You itemised {itemised} of {purchases} purchases ({itemisedAmount} of {totalAmount}).",
+    "all": "{purchases, plural, one {Its purchase is itemised ({amount}).} other {All # purchases are itemised ({amount}).}}",
+    "none": "No receipts split here yet. Scan the next one to see what you buy at {merchant}."
+  },
+  "byCategory": {
+    "title": "By category",
+    "subtitle": "Receipt lines count in their own category",
+    "header": "Category",
+    "uncategorized": "Uncategorised",
+    "empty": "Nothing to sort by category yet."
+  },
+  "trend": {
+    "title": "Month by month",
+    "series": "Spent"
+  },
+  "empty": {
+    "title": "Nothing here in the last 6 months",
+    "body": "Purchases at this merchant show up here once they are in your transactions.",
+    "action": "Go to transactions"
+  }
+}

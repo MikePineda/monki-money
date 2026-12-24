@@ -2,6 +2,7 @@ import type { Transaction } from '../../../core/api/api-types'
 import type { TreeCategory } from '../../../domain/category-tree'
 import type { TransactionKind } from '../../../domain/money'
 import type { ListItem } from '../../../domain/transaction-list'
+import { matchedMemos } from '../../../domain/merchant-insights'
 import { categoryIcon } from '../../../shared/icons/category-icons'
 import type { IconName } from '../../../shared/icons/icon-names'
 import type { Person } from '../../../shared/ui/person-dot/person-dot.component'
@@ -22,6 +23,11 @@ export interface TransactionRowView {
   amountCents: number
   kind: TransactionKind
   masked: boolean
+  /**
+   * The receipt lines the text search matched (`splits[].matched`), shown
+   * under the row, with their screen-reader prefix; null when none did.
+   */
+  matched: { label: string; memos: string[] } | null
 }
 
 /** Translated words the rows need. */
@@ -31,6 +37,8 @@ export interface RowLabels {
   split: string
   transfer: string
   noPayee: string
+  /** Screen-reader prefix of the matched receipt lines ("Matching lines"). */
+  matched: string
   /** "Transfer from {account}" for a leg whose other side is not loaded. */
   transferFrom: (account: string) => string
   transferTo: (account: string) => string
@@ -48,6 +56,11 @@ function join(...parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(' · ')
 }
 
+function matchedLines(row: Transaction, label: string): TransactionRowView['matched'] {
+  const memos = matchedMemos(row)
+  return memos.length > 0 ? { label, memos } : null
+}
+
 /** An expense or income row. A partner's private row shows "Private" and no category. */
 export function entryRowView(row: Transaction, context: RowContext): TransactionRowView {
   const { labels } = context
@@ -60,6 +73,7 @@ export function entryRowView(row: Transaction, context: RowContext): Transaction
     amountCents: row.amountCents,
     kind: row.kind,
     masked: row.isMasked,
+    matched: matchedLines(row, labels.matched),
   }
   if (row.isMasked) {
     return { ...base, icon: 'lock', title: labels.private, meta: account }
@@ -103,6 +117,7 @@ export function transferRowView(
     amountCents: Math.abs(leg.amountCents),
     kind: 'transfer',
     masked: false,
+    matched: null,
   }
 }
 

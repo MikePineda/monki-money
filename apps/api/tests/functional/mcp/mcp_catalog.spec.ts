@@ -8,6 +8,8 @@ const TOOLS: Record<string, string> = {
   get_month: 'Month report',
   get_trend: 'Monthly trend',
   get_category_detail: 'Category detail',
+  get_item_spend: 'Item spend',
+  get_merchant_breakdown: 'Merchant breakdown',
   list_categories: 'Categories',
   search_transactions: 'Search transactions',
   list_goals: 'Savings goals',

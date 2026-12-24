@@ -518,6 +518,24 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"reports"],[0,"balances"]],
     types: placeholder as Registry['reports.balances']['types'],
   },
+  'reports.items': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/reports/items',
+    tokens: [[0,"api"],[0,"v1"],[0,"reports"],[0,"items"]],
+    types: placeholder as Registry['reports.items']['types'],
+  },
+  'reports.merchants': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/reports/merchants',
+    tokens: [[0,"api"],[0,"v1"],[0,"reports"],[0,"merchants"]],
+    types: placeholder as Registry['reports.merchants']['types'],
+  },
+  'reports.merchants.detail': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/reports/merchants/detail',
+    tokens: [[0,"api"],[0,"v1"],[0,"reports"],[0,"merchants"],[0,"detail"]],
+    types: placeholder as Registry['reports.merchants.detail']['types'],
+  },
   'tags.index': {
     methods: ["GET","HEAD"],
     pattern: '/api/v1/tags',

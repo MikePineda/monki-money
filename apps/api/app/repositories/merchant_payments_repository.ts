@@ -82,4 +82,30 @@ export default class MerchantPaymentsRepository {
       isPrivate: row.is_private,
     }))
   }
+
+  /**
+   * The merchant key of one ledger row (`transactionMerchantKey`): its bank
+   * row's key when it was imported, else its payee's; '' when it names no
+   * merchant. The caller applies the reader's privacy rule.
+   */
+  async keyOf(
+    household: HouseholdRef,
+    transaction: { id: number; payee: string | null; rawDescription: string | null }
+  ): Promise<string> {
+    const result = await db.rawQuery<{ rows: Array<{ merchant_key: string }> }>(
+      `SELECT r.merchant_key
+         FROM import_rows r
+        WHERE r.transaction_id = ?
+          AND r.household_id = ?
+          AND r.merchant_key <> ''
+        ORDER BY r.id DESC
+        LIMIT 1`,
+      [transaction.id, householdIdOf(household)]
+    )
+    return transactionMerchantKey({
+      bankMerchantKey: result.rows[0]?.merchant_key ?? null,
+      payee: transaction.payee,
+      rawDescription: transaction.rawDescription,
+    })
+  }
 }

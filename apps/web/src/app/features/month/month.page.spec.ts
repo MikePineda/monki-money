@@ -10,6 +10,7 @@ import {
   aTopExpense,
   aTrendReport,
 } from '../../../testing/ledger-fixtures'
+import { aMerchantTotal } from '../../../testing/merchant-fixtures'
 import { anAccount, aSessionStub } from '../../../testing/session-fixtures'
 import type { MonthReport, TrendReport } from '../../core/ledger/reports.api'
 import { SessionStore } from '../../core/auth/session.store'
@@ -117,7 +118,11 @@ const COMMITTED: MonthReport['committed'] = {
 }
 
 describe('MonthPage', () => {
-  let reports: { month: ReturnType<typeof vi.fn>; trend: ReturnType<typeof vi.fn> }
+  let reports: {
+    month: ReturnType<typeof vi.fn>
+    trend: ReturnType<typeof vi.fn>
+    merchants: ReturnType<typeof vi.fn>
+  }
   let recurring: { detect: ReturnType<typeof vi.fn> }
   let insights: { show: ReturnType<typeof vi.fn>; generate: ReturnType<typeof vi.fn> }
 
@@ -167,6 +172,7 @@ describe('MonthPage', () => {
           ],
         }
       }),
+      merchants: vi.fn(async () => [aMerchantTotal()]),
     }
     TestBed.configureTestingModule({
       imports: [i18nTesting({ lang })],
@@ -351,6 +357,17 @@ describe('MonthPage', () => {
       expect.stringContaining('Private'),
     ])
     expect(rows[0]?.textContent).toContain('Rent')
+  })
+
+  it('test_the_months_top_merchants_follow_the_top_transactions', async () => {
+    const { root } = await open()
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-testid="month.merchants"]')?.textContent).toContain(
+        'Corner Grocer'
+      )
+    )
+    expect(reports.merchants).toHaveBeenCalledWith(NOW, expect.anything())
   })
 
   it('test_a_split_top_expense_says_split_instead_of_a_category', async () => {

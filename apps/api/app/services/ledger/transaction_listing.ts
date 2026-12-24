@@ -23,7 +23,7 @@ function containing(term: string) {
  *
  * Privacy: a private transaction of the partner still appears (masked by
  * the transformer, its amount counts) but never matches a filter on what
- * is hidden from the reader (text search, category, "uncategorized",
+ * is hidden from the reader (text search, split line memos included, category, "uncategorized",
  * review state, tag), so a search cannot reveal what the payee, category
  * or tags were. Nor does the memo of a payslip whose gross line is private
  * to the partner, copied onto its transfer's legs.
@@ -127,6 +127,13 @@ export default class TransactionListing {
             this.notAHiddenPayslipMemo(notes, viewer)
           })
           .orWhereILike('raw_description', pattern)
+          .orWhereExists((lines) => {
+            lines
+              .from('transaction_splits')
+              .whereColumn('transaction_splits.transaction_id', 'transactions.id')
+              .whereColumn('transaction_splits.household_id', 'transactions.household_id')
+              .whereILike('transaction_splits.memo', pattern)
+          })
       })
     }
 

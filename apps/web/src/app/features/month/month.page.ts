@@ -57,6 +57,7 @@ import { InstallCardComponent } from './ui/install-card.component'
 import { InsightsStore } from './data-access/insights.store'
 import { InsightSummaryCardComponent } from './ui/insight-summary/insight-summary-card.component'
 import { MonthHeroComponent } from './ui/month-hero.component'
+import { TopMerchantsComponent } from './ui/top-merchants.component'
 
 /**
  * Scoped keys used from TypeScript. translateSignal() adds the "month."
@@ -118,7 +119,8 @@ function markColor(person: Person): ChartColor {
  * strip, money spent as the hero with the change against the previous
  * month (up to the same day while the month runs), three stat tiles with
  * sparklines, spending by category group,
- * the 6-month trend, who paid, the top five expenses, the AI-written
+ * the 6-month trend, who paid, the top five expenses, the top five
+ * merchants (each opens its merchant screen), the AI-written
  * summary (InsightSummaryCardComponent) and two deterministic insights.
  * The current month also shows what the recurring payments commit
  * (CommittedCardComponent, under the stat tiles or the empty state), or
@@ -149,6 +151,7 @@ function markColor(person: Person): ChartColor {
     StackedBar100Component,
     StatTileComponent,
     StatTileSparklineComponent,
+    TopMerchantsComponent,
     TranslocoPipe,
     TrendLineComponent,
   ],
@@ -342,6 +345,8 @@ function markColor(person: Person): ChartColor {
                 </div>
               </section>
             }
+
+            <app-top-merchants [month]="shownMonth()" />
 
             <section data-testid="month.insights" class="flex flex-col gap-4">
               <h2 class="text-heading text-ink-1">{{ 'month.insights.title' | transloco }}</h2>

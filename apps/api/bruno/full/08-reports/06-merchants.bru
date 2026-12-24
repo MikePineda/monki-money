@@ -1,0 +1,40 @@
+meta {
+  name: Top merchants
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/reports/merchants?month={{month}}
+  body: none
+  auth: none
+}
+
+params:query {
+  month: {{month}}
+}
+
+script:post-response {
+  if (res.status === 200) {
+    const prefix = `Bruno Market ${bru.getVar('runId')}`
+    const market = res.body.data.find((entry) => (entry.name ?? '').startsWith(prefix))
+    if (market) bru.setVar('merchantKey', market.key)
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}
+
+tests {
+  test('lists the merchant of the run', () => {
+    expect(bru.getVar('merchantKey')).to.be.a('string')
+  })
+}
+
+docs {
+  `reports.merchants`: `?month=` or `&from=&to=` (default: the last 6 months)
+  → `[{ key, name, totalCents, purchaseCount }]`, biggest spend first, at
+  most 50. `key` is the merchant key the rules and recurring detection use.
+}
