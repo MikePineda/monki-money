@@ -364,7 +364,7 @@ describe('ConnectPage', () => {
   })
 
   const IMPORT_HINT =
-    "It can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. It can never delete, discard or undo an import."
+    "It can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. To do that it sees each row's bank text, including the card's last digits. It can never delete, discard or undo an import."
 
   it('test_the_import_switch_starts_off_with_its_own_hint', async () => {
     const { find } = await setup()
@@ -445,7 +445,7 @@ describe('ConnectPage', () => {
       'También puede importar archivos del banco y confirmarlos'
     )
     expect(find('importHint')?.textContent?.trim()).toBe(
-      'Puede subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Nunca puede borrar, descartar ni deshacer una importación.'
+      'Puede subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Para eso ve el texto del banco de cada fila, incluidos los últimos dígitos de la tarjeta. Nunca puede borrar, descartar ni deshacer una importación.'
     )
 
     find('import')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()

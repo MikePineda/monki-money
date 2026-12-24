@@ -62,6 +62,6 @@
   },
   "import": {
     "label": "It can also import bank files and confirm them",
-    "hint": "It can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. It can never delete, discard or undo an import."
+    "hint": "It can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. To do that it sees each row's bank text, including the card's last digits. It can never delete, discard or undo an import."
   }
 }

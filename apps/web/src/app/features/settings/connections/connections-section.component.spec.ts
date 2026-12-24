@@ -429,7 +429,7 @@ describe('ConnectionsSectionComponent', () => {
   })
 
   const IMPORT_BODY =
-    "Importer can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. It can never delete, discard or undo an import."
+    "Importer can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. To do that it sees each row's bank text, including the card's last digits. It can never delete, discard or undo an import."
 
   it('test_each_connection_says_whether_it_can_also_import_bank_files', async () => {
     const { root } = await render()
@@ -544,7 +544,7 @@ describe('ConnectionsSectionComponent', () => {
       )
     )
     expect(document.querySelector('[data-testid="confirm.body"]')?.textContent?.trim()).toBe(
-      'Claude podrá subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Nunca podrá borrar, descartar ni deshacer una importación.'
+      'Claude podrá subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Para eso verá el texto del banco de cada fila, incluidos los últimos dígitos de la tarjeta. Nunca podrá borrar, descartar ni deshacer una importación.'
     )
   })
 })
