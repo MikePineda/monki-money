@@ -69,6 +69,10 @@
     "uncategorized": "Sin categoría",
     "split": "Dividido"
   },
+  "merchants": {
+    "title": "Dónde más gastaste",
+    "purchases": "{count, plural, one {# compra} other {# compras}}"
+  },
   "insights": {
     "title": "Observaciones",
     "eyebrow": "Observación",

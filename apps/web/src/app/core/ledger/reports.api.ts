@@ -23,7 +23,46 @@ export class ReportsApi {
     ).request('reports.trend', { query: { month, months, groupBy: 'group' } })
     return data
   }
+
+  /** `GET /reports/merchants?month=`: the month's top merchants by spend, biggest first. */
+  async merchants(month: string, signal?: AbortSignal) {
+    const { data } = await (
+      await this.api()
+    ).request('reports.merchants', {
+      query: { month },
+      signal,
+    })
+    return data
+  }
+
+  /**
+   * `GET /reports/merchants/detail?key=`: one merchant over the last six
+   * months (totals, how much was itemised, by category, per month).
+   */
+  async merchantDetail(key: string, signal?: AbortSignal) {
+    const { data } = await (
+      await this.api()
+    ).request('reports.merchants.detail', {
+      query: { key },
+      signal,
+    })
+    return data
+  }
+
+  /** `GET /reports/items?q=&month=`: what the month's receipt lines and notes matching `q` add up to. */
+  async items(q: string, month: string, signal?: AbortSignal) {
+    const { data } = await (
+      await this.api()
+    ).request('reports.items', {
+      query: { q, month },
+      signal,
+    })
+    return data
+  }
 }
 
 export type MonthReport = Awaited<ReturnType<ReportsApi['month']>>
 export type TrendReport = Awaited<ReturnType<ReportsApi['trend']>>
+export type MerchantTotal = Awaited<ReturnType<ReportsApi['merchants']>>[number]
+export type MerchantDetail = Awaited<ReturnType<ReportsApi['merchantDetail']>>
+export type ItemSpend = Awaited<ReturnType<ReportsApi['items']>>

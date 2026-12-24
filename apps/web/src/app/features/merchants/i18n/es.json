@@ -1,0 +1,32 @@
+{
+  "title": "Comercio",
+  "back": "Volver",
+  "loading": "Cargando el comercio",
+  "error": "Este comercio no cargó.",
+  "retry": "Reintentar",
+  "hero": {
+    "eyebrow": "Gastado en los últimos 6 meses",
+    "purchases": "{count, plural, one {# compra} other {# compras}}"
+  },
+  "coverage": {
+    "some": "Desglosaste {itemised} de {purchases} compras ({itemisedAmount} de {totalAmount}).",
+    "all": "{purchases, plural, one {Su compra está desglosada ({amount}).} other {Las # compras están desglosadas ({amount}).}}",
+    "none": "Aún no hay tickets desglosados aquí. Escanea el próximo para ver qué compras en {merchant}."
+  },
+  "byCategory": {
+    "title": "Por categoría",
+    "subtitle": "Cada línea del ticket cuenta en su categoría",
+    "header": "Categoría",
+    "uncategorized": "Sin categoría",
+    "empty": "Aún no hay nada que repartir por categoría."
+  },
+  "trend": {
+    "title": "Mes a mes",
+    "series": "Gastado"
+  },
+  "empty": {
+    "title": "Nada aquí en los últimos 6 meses",
+    "body": "Las compras en este comercio aparecen aquí cuando están en tus movimientos.",
+    "action": "Ver movimientos"
+  }
+}

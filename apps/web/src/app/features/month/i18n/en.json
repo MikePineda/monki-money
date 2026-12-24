@@ -69,6 +69,10 @@
     "uncategorized": "Uncategorised",
     "split": "Split"
   },
+  "merchants": {
+    "title": "Top merchants",
+    "purchases": "{count, plural, one {# purchase} other {# purchases}}"
+  },
   "insights": {
     "title": "Observations",
     "eyebrow": "Observation",
