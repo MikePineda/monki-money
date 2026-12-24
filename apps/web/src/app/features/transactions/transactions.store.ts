@@ -182,16 +182,21 @@ export class TransactionsStore {
   /**
    * What the receipt lines (and notes) matching the text search add up to
    * in the month on screen (`reports.items`), for the card above the list.
-   * Only with a month: a tag over every month has no window to sum.
+   * Only with a month (a tag over every month has no window to sum) and no
+   * account, payer, category or tag filter: the report sums the whole
+   * household's month, so a narrowed list would show a total it does not add up to.
    */
   private readonly items = resource<
     ItemSpend,
     { q: string; month: YearMonth; revision: number } | undefined
   >({
     params: () => {
-      const { q, month } = this.filters()
+      const { q, month, accountId, paidBy, category, tag } = this.filters()
       const text = q.trim()
-      return text && month !== null ? { q: text, month, revision: this.revision() } : undefined
+      const narrowed = accountId !== null || paidBy !== null || category !== null || tag !== null
+      return text && month !== null && !narrowed
+        ? { q: text, month, revision: this.revision() }
+        : undefined
     },
     loader: ({ params, abortSignal }) => this.reports.items(params.q, params.month, abortSignal),
   })

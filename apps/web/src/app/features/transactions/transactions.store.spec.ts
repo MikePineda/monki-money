@@ -148,6 +148,30 @@ describe('TransactionsStore', () => {
     expect(store.itemSpend()).toBeNull()
   })
 
+  it('test_an_account_payer_category_or_tag_filter_hides_the_item_total_it_would_not_honour', async () => {
+    const store = setup()
+    store.setSearch('chips')
+    await settle()
+    expect(store.itemSpend()).not.toBeNull()
+
+    for (const narrow of [
+      () => store.setAccount(3),
+      () => store.setPaidBy('joint'),
+      () => store.setCategory({ type: 'uncategorized' }),
+      () => {
+        store.setTag('trip')
+        store.setMonth(store.currentMonth())
+      },
+    ]) {
+      store.clearFilters()
+      store.setSearch('chips')
+      narrow()
+      await settle()
+      expect(store.itemSpend()).toBeNull()
+    }
+    expect(reports.items).toHaveBeenCalledTimes(1)
+  })
+
   it('test_clearing_the_search_drops_the_item_total', async () => {
     const store = setup()
     store.setSearch('chips')

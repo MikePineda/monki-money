@@ -97,7 +97,6 @@ const WORD_KEYS = [
   'filters.tag',
   'filters.allTags',
   'filters.allMonths',
-  'row.matched',
 ]
 const KEYS = {
   transferFrom: 'transactions.row.transferFrom',
@@ -410,6 +409,8 @@ export default class TransactionsPage {
   protected readonly bulkBusy = signal(false)
 
   private readonly words = translateSignal(WORD_KEYS)
+  /** "Matched": the label of a row found by a split line's memo. */
+  private readonly matchedLabel = translateSignal('row.matched')
 
   private readonly accounts = computed(() =>
     this.store.accounts.hasValue() ? this.store.accounts.value() : []
@@ -427,7 +428,7 @@ export default class TransactionsPage {
         split,
         transfer,
         noPayee,
-        matched: words[15] ?? '',
+        matched: this.matchedLabel(),
         transferFrom: (account) => this.t(KEYS.transferFrom, { account }),
         transferTo: (account) => this.t(KEYS.transferTo, { account }),
       },

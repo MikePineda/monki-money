@@ -144,6 +144,8 @@
       "expenseCategory": "Elige una categoría de gasto para esta deducción",
       "month.future": "Este mes todavía no empieza",
       "month.noActivity": "Todavía no hay ingresos ni gastos en este mes",
+      "to.beforeFrom": "La fecha final debe ser igual o posterior a la inicial",
+      "to.windowTooLong": "Elige un periodo de {max} meses como máximo",
       "date.future": "Elige hoy o un día anterior",
       "amountCents.notZero": "Escribe un monto distinto de 0.00",
       "file.required": "Elige el archivo CSV que exportaste de tu banco",

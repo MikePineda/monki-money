@@ -144,4 +144,29 @@ test.group('Reports: item spend', (group) => {
       response.assertStatus(422)
     }
   })
+
+  test('test_the_item_report_refuses_a_window_ending_before_it_starts_or_longer_than_24_months', async ({
+    client,
+  }) => {
+    const ledger = await itemisedLedger()
+    const get = (qs: Record<string, string>) =>
+      client
+        .get('/api/v1/reports/items')
+        .qs({ q: 'chips', ...qs })
+        .actingAs(ledger.owner)
+
+    const backwards = await get({ from: '2026-10-01', to: '2026-09-30' })
+    const tooLong = await get({ from: '2024-10-01', to: '2026-10-01' })
+    const openEnded = await get({ from: '2020-01-01' })
+    const twoYears = await get({ from: '2024-10-01', to: '2026-09-30' })
+    const sameDay = await get({ from: '2026-10-10', to: '2026-10-10' })
+    const monthWins = await get({ month: '2026-09', from: '2026-10-01', to: '2020-01-01' })
+
+    backwards.assertStatus(422)
+    tooLong.assertStatus(422)
+    openEnded.assertStatus(422)
+    twoYears.assertStatus(200)
+    sameDay.assertStatus(200)
+    monthWins.assertStatus(200)
+  })
 })

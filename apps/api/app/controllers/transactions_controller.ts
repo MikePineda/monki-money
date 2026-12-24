@@ -91,7 +91,10 @@ export default class TransactionsController {
     )
   }
 
-  /** GET /transactions/:id: the row plus `merchantKey` (null when masked or no merchant). */
+  /**
+   * GET /transactions/:id: the row plus `merchantKey` (null when masked, not
+   * an expense, i.e. income or a transfer leg, or naming no merchant).
+   */
   async show(ctx: HttpContext) {
     const { params } = await ctx.request.validateUsing(transactionParamsValidator)
 
@@ -100,10 +103,11 @@ export default class TransactionsController {
     const viewer = await ledgerViewer(ctx.household, ctx.auth.getUserOrFail(), [
       transaction.transferId,
     ])
-    // The merchant screen's key (`reports.merchants.detail`); never for a masked row.
-    const merchantKey = isHiddenFrom(transaction, viewer)
-      ? null
-      : (await this.merchants.keyOf(ctx.household, transaction)) || null
+    // The merchant screen's key (`reports.merchants.detail`): expenses only, never a masked row.
+    const merchantKey =
+      transaction.kind !== 'expense' || isHiddenFrom(transaction, viewer)
+        ? null
+        : (await this.merchants.keyOf(ctx.household, transaction)) || null
     return ctx.serialize({
       ...new TransactionTransformer(transaction, viewer).toObject(),
       merchantKey,

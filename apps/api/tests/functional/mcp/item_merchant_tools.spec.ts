@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { freezeClock } from '#tests/helpers/ledger'
 import { connectMcp, principalFor } from '#tests/helpers/mcp'
 import { ITEM_NOW, itemisedLedger } from '#tests/helpers/item_ledger'
+import { TransactionFactory } from '#database/factories/transaction_factory'
 
 test.group('MCP: items and merchants', (group) => {
   group.each.setup(() => freezeClock(ITEM_NOW))
@@ -81,6 +82,42 @@ test.group('MCP: items and merchants', (group) => {
     await mcp.close()
   })
 
+  test('test_a_row_without_payee_is_named_by_its_merchant_key_never_by_its_bank_text', async ({
+    assert,
+  }) => {
+    const ledger = await itemisedLedger()
+    const bankText = 'V0000 01/01 SAMPLE SHOP 0000000000'
+    await TransactionFactory.merge({
+      householdId: ledger.household.id,
+      accountId: ledger.accounts[0].id,
+      createdByUserId: ledger.owner.id,
+      date: '2026-10-11',
+      amountCents: -700,
+      payee: null,
+      rawDescription: bankText,
+      description: 'Crisps',
+    }).create()
+    const mcp = await connectMcp(principalFor(ledger, ledger.owner))
+
+    const crisps = await mcp.call('get_item_spend', { query: 'crisps' })
+    const top = await mcp.call('get_merchant_breakdown', {})
+    const detail = await mcp.call('get_merchant_breakdown', { key: 'sample shop' })
+
+    assert.deepEqual(crisps.data.byMerchant[0].merchant, 'sample shop')
+    assert.equal(crisps.data.lines[0].merchant, 'sample shop')
+    assert.deepInclude(
+      top.data.merchants.map((line: any) => [line.key, line.name]),
+      ['sample shop', 'sample shop']
+    )
+    assert.equal(detail.data.merchant.name, 'sample shop')
+    for (const answer of [crisps, top, detail]) {
+      for (const leak of [bankText, 'V0000', '0000000000', 'SAMPLE SHOP']) {
+        assert.notInclude(JSON.stringify(answer.result), leak)
+      }
+    }
+    await mcp.close()
+  })
+
   test('get_merchant_breakdown never shows the partner’s private merchant', async ({ assert }) => {
     const ledger = await itemisedLedger()
     const alex = await connectMcp(principalFor(ledger, ledger.owner))
@@ -135,6 +172,26 @@ test.group('MCP: items and merchants', (group) => {
     assert.isTrue(monthsWithoutKey.isError)
     assert.isTrue(rangeWithKey.isError)
     assert.match(rangeWithKey.text, /invalid input/i)
+    await mcp.close()
+  })
+
+  test('test_both_tools_refuse_a_window_ending_before_it_starts_or_longer_than_24_months', async ({
+    assert,
+  }) => {
+    const ledger = await itemisedLedger()
+    const mcp = await connectMcp(principalFor(ledger, ledger.owner))
+
+    const answers = [
+      await mcp.call('get_item_spend', { query: 'chips', from: '2026-10-01', to: '2026-09-30' }),
+      await mcp.call('get_item_spend', { query: 'chips', from: '2024-10-01', to: '2026-10-01' }),
+      await mcp.call('get_merchant_breakdown', { from: '2026-10-01', to: '2026-09-30' }),
+      await mcp.call('get_merchant_breakdown', { from: '2020-01-01' }),
+    ]
+
+    for (const answer of answers) {
+      assert.isTrue(answer.isError)
+      assert.match(answer.text, /invalid input/i)
+    }
     await mcp.close()
   })
 })

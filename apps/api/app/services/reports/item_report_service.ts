@@ -6,6 +6,7 @@ import type Household from '#models/household'
 import { currentMonth } from '#domain/calendar/month'
 import { itemSpend } from '#domain/reports/item_spend'
 import PostingsRepository from '#repositories/postings_repository'
+import { assertReportWindow } from '#validators/reports'
 import { reportWindow, type WindowInput } from '#domain/reports/report_window'
 import { nameCategories, visibleDescribedPostings } from '#services/reports/item_reading'
 
@@ -28,6 +29,7 @@ export default class ItemReportService {
 
   async items(household: Household, viewer: User, input: ItemReportInput, i18n?: I18n) {
     const { from, to } = reportWindow(input, currentMonth(this.clock.now(), household.timezone))
+    assertReportWindow({ from, to })
     const postings = await visibleDescribedPostings(this.postings, household, viewer, from, to)
     const { byCategory, ...spend } = itemSpend(postings, input.q)
 

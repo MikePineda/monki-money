@@ -4,6 +4,7 @@ import { inject } from '@adonisjs/core'
 import type { I18n } from '@adonisjs/i18n'
 import type Household from '#models/household'
 import PostingsRepository from '#repositories/postings_repository'
+import { assertReportWindow } from '#validators/reports'
 import { currentMonth, monthRange, previousMonths, type Month } from '#domain/calendar/month'
 import { reportWindow, type WindowInput } from '#domain/reports/report_window'
 import { merchantDetail, topMerchants } from '#domain/reports/merchant_breakdown'
@@ -34,6 +35,7 @@ export default class MerchantReportService {
   /** The top merchants of the window (default: the six months ending with the current one). */
   async top(household: Household, viewer: User, input: WindowInput = {}) {
     const { from, to } = reportWindow(input, this.currentMonth(household))
+    assertReportWindow({ from, to })
     return topMerchants(await visibleDescribedPostings(this.postings, household, viewer, from, to))
   }
 

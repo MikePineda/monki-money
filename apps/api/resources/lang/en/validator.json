@@ -144,6 +144,8 @@
       "expenseCategory": "Choose an expense category for this deduction",
       "month.future": "This month has not started yet",
       "month.noActivity": "There is no income or spending in this month yet",
+      "to.beforeFrom": "The end date must be on or after the start date",
+      "to.windowTooLong": "Choose a window of at most {max} months",
       "date.future": "Choose today or an earlier day",
       "amountCents.notZero": "Enter an amount other than 0.00",
       "file.required": "Choose the CSV file exported from your bank",

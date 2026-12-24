@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { freezeClock } from '#tests/helpers/ledger'
 import { ITEM_NOW, itemisedLedger } from '#tests/helpers/item_ledger'
+import { TransactionFactory } from '#database/factories/transaction_factory'
 
 test.group('Reports: merchants', (group) => {
   group.each.setup(() => freezeClock(ITEM_NOW))
@@ -217,5 +218,52 @@ test.group('Reports: merchants', (group) => {
     masked.assertStatus(200)
     assert.isTrue(masked.body().data.isMasked)
     assert.isNull(masked.body().data.merchantKey)
+  })
+
+  test('test_the_merchants_report_refuses_a_window_ending_before_it_starts_or_longer_than_24_months', async ({
+    client,
+  }) => {
+    const ledger = await itemisedLedger()
+    const get = (qs: Record<string, string>) =>
+      client
+        .get('/api/v1/reports/merchants')
+        .qs({ ...qs })
+        .actingAs(ledger.owner)
+
+    const backwards = await get({ from: '2026-10-01', to: '2026-09-30' })
+    const tooLong = await get({ from: '2024-10-01', to: '2026-10-01' })
+    const openEnded = await get({ from: '2020-01-01' })
+    const twoYears = await get({ from: '2024-10-01', to: '2026-09-30' })
+    const sameDay = await get({ from: '2026-10-10', to: '2026-10-10' })
+    const monthWins = await get({ month: '2026-09', from: '2026-10-01', to: '2020-01-01' })
+
+    backwards.assertStatus(422)
+    tooLong.assertStatus(422)
+    openEnded.assertStatus(422)
+    twoYears.assertStatus(200)
+    sameDay.assertStatus(200)
+    monthWins.assertStatus(200)
+  })
+
+  test('test_merchant_key_is_null_for_income_rows_and_transfer_legs', async ({
+    client,
+    assert,
+  }) => {
+    const ledger = await itemisedLedger()
+    const base = {
+      householdId: ledger.household.id,
+      accountId: ledger.accounts[0].id,
+      createdByUserId: ledger.owner.id,
+      date: '2026-10-08',
+      payee: 'Corner Grocer',
+    }
+    const income = await TransactionFactory.merge(base).apply('income').create()
+    const leg = await TransactionFactory.merge(base).apply('transfer').create()
+
+    for (const row of [income, leg]) {
+      const response = await client.get(`/api/v1/transactions/${row.id}`).actingAs(ledger.owner)
+      response.assertStatus(200)
+      assert.isNull(response.body().data.merchantKey, `${row.kind} ${row.id}`)
+    }
   })
 })

@@ -22,7 +22,7 @@ export const MAX_MERCHANTS = 50
 
 export type MerchantTotal = {
   key: string
-  /** The most recent payee spelling of the merchant (else its bank text, else the key). */
+  /** The most recent payee spelling of the merchant, else the key (never the bank text). */
   name: string
   totalCents: number
   purchaseCount: number
@@ -106,7 +106,8 @@ function merchantsOf(postings: readonly DescribedPosting[]): Map<string, Merchan
         merchant.itemisedCents += cents
       }
     }
-    const name = posting.payee ?? posting.rawDescription
+    // Never the bank text: these reports reach the assistant (docs/CONTRACTS.md).
+    const name = posting.payee
     if (name && laterThan(posting, merchant.namedAt)) {
       merchant.name = name
       merchant.namedAt = [posting.date, posting.transactionId]

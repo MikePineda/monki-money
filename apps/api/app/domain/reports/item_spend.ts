@@ -1,5 +1,6 @@
 import { flowAmount, flowOf, type DescribedPosting } from '#domain/ledger/posting'
 import { containsText } from '#domain/text/contains_text'
+import { transactionMerchantKey } from '#domain/recurring/merchant_key'
 
 /**
  * What was spent on an item ("chips", "beer"): the evidence below the bank
@@ -23,7 +24,7 @@ export type ItemLine = {
   /** The split line; null when the match is the note of a row that is not split. */
   splitId: number | null
   date: string
-  /** Who was paid: the payee, else the bank's text; null when neither is known. */
+  /** Who was paid: the payee, else the merchant key; null when neither is known. */
   merchant: string | null
   /** The text that matched (the line's memo or the row's note). */
   memo: string
@@ -44,9 +45,14 @@ export type ItemSpend = {
   lines: ItemLine[]
 }
 
-/** The display name of the row a posting belongs to. */
+/**
+ * The display name of the row a posting belongs to: its payee, else its
+ * merchant key (which drops every token with a digit). Never the bank's
+ * text: reports reach the assistant, and rawDescription (card digits
+ * included) never does (docs/CONTRACTS.md).
+ */
 export function merchantOf(posting: DescribedPosting): string | null {
-  return posting.payee ?? posting.rawDescription ?? null
+  return posting.payee ?? (transactionMerchantKey(posting) || null)
 }
 
 /** The item text of a posting that matches `query`, else null. */

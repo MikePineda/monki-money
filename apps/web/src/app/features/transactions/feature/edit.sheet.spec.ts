@@ -17,11 +17,14 @@ class Host {
   private readonly sheets = inject(BottomSheetService)
   private readonly injector = inject(Injector)
 
+  sheet: EditSheetComponent | null = null
+
   open(id: number): void {
-    this.sheets.open<unknown, EditSheetData>(EditSheetComponent, {
+    const ref = this.sheets.open<unknown, EditSheetData, EditSheetComponent>(EditSheetComponent, {
       data: { id },
       injector: this.injector,
     })
+    this.sheet = ref.componentInstance
   }
 }
 
@@ -207,6 +210,22 @@ describe('EditSheetComponent: scan receipt', () => {
     await fixture.whenStable()
 
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/merchants/corner%20grocer'))
+  })
+
+  it('test_the_merchant_key_of_one_row_never_links_another_row', async () => {
+    const { fixture } = await open(aTransaction({ id: 50, payee: 'Corner Grocer' }))
+    const link = () =>
+      document.querySelector<HTMLElement>('[data-testid="transactions.edit.merchant"]')
+    await vi.waitFor(() => expect(link()).not.toBeNull())
+
+    // The sheet is handed another row (as a split save hands it a fresh copy).
+    const sheet = fixture.componentInstance.sheet as unknown as {
+      row: { set(row: Transaction): void }
+    }
+    sheet.row.set(aTransaction({ id: 60, payee: 'Harbour Bottle Shop' }))
+    await fixture.whenStable()
+
+    expect(link()).toBeNull()
   })
 
   it('test_a_row_without_a_merchant_key_has_no_merchant_link', async () => {

@@ -1,5 +1,14 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
-import { Component, Injector, OnInit, computed, inject, signal, viewChild } from '@angular/core'
+import {
+  Component,
+  Injector,
+  OnInit,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core'
 import { Router } from '@angular/router'
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco'
 import type { Transaction } from '../../../core/api/api-types'
@@ -327,8 +336,14 @@ export class EditSheetComponent implements OnInit {
   protected readonly errors = signal<Record<string, string>>({})
   protected readonly failure = signal('')
   protected readonly saving = signal(false)
-  /** The row's merchant key (`transactions.show`), once known; null when it names none. */
-  private readonly merchantKey = signal<string | null>(null)
+  /**
+   * The row's merchant key (`transactions.show`), once known; null when it
+   * names none. Back to null whenever the sheet holds another row.
+   */
+  private readonly merchantKey = linkedSignal<number | null, string | null>({
+    source: () => this.row()?.id ?? null,
+    computation: () => null,
+  })
 
   private readonly words = translateSignal(WORD_KEYS)
 
@@ -526,10 +541,15 @@ export class EditSheetComponent implements OnInit {
     if (row.kind !== 'expense' || row.isMasked || !(row.payee || row.rawDescription)) {
       return
     }
+    let key: string | null = null
     try {
-      this.merchantKey.set(await this.store.merchantKeyOf(row.id))
+      key = await this.store.merchantKeyOf(row.id)
     } catch {
-      this.merchantKey.set(null)
+      key = null
+    }
+    // A late answer for a row the sheet no longer holds changes nothing.
+    if (this.row()?.id === row.id) {
+      this.merchantKey.set(key)
     }
   }
 

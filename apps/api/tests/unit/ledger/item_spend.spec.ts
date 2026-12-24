@@ -136,11 +136,22 @@ test.group('Reports: item spend', () => {
     ])
   })
 
-  test('a row with no payee is named by its bank text', ({ assert }) => {
+  test('test_a_row_with_no_payee_is_named_by_its_merchant_key_never_by_its_bank_text', ({
+    assert,
+  }) => {
     const postings = [
-      describedPosting({ payee: null, rawDescription: 'HARBOUR BOTTLE', note: 'ale' }),
+      describedPosting({
+        payee: null,
+        rawDescription: 'V0000 01/01 HARBOUR BOTTLE 0000000000',
+        note: 'ale',
+      }),
     ]
 
-    assert.equal(itemSpend(postings, 'ale').lines[0].merchant, 'HARBOUR BOTTLE')
+    const spend = itemSpend(postings, 'ale')
+
+    assert.equal(spend.lines[0].merchant, 'harbour bottle')
+    assert.deepEqual(spend.byMerchant, [
+      { merchant: 'harbour bottle', totalCents: spend.totalCents },
+    ])
   })
 })
