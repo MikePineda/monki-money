@@ -59,3 +59,4 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-20 Import: with two equal debits and one credit of one upload, filing the debit the credit is not tied to as a transfer, after the credit, makes a second transfer instead of taking the leg that waits there.
 - 2026-12-20 Recurring: an item detected before its payments were made private still shows the merchant to the partner, in the app and through the MCP `list_recurring`; hide the payee (or the item) when every payment behind it is the partner's private row.
 - 2026-12-20 Import: ask whether they are the same purchase when a manual or receipt row is within 3% of a bank row (a card surcharge).
+- 2026-12-24 Import: a classify run that waited on confirm's row lock still writes its stale suggestion columns onto rows the confirm just finished; make the classifier's row update require `confirmed_at IS NULL`.
