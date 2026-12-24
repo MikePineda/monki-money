@@ -59,7 +59,7 @@ export default class TransactionsController {
 
     const { page, rows, viewer } = await this.pages.page(ctx.household, user, filters)
 
-    return ctx.serialize(TransactionTransformer.paginate(rows, page.getMeta(), viewer))
+    return ctx.serialize(TransactionTransformer.paginate(rows, page.getMeta(), viewer, filters.q))
   }
 
   /** POST /transactions: 201, or 200 with the existing row for a repeated `clientId`. */
