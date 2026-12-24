@@ -344,6 +344,14 @@ batch, a transfer that would count twice, a match no longer available)
 stays. The assistant cannot discard, delete or undo a batch, or edit a
 balance.
 
+The read tools (`list_import_batches`, `get_import_batch`,
+`preview_import_confirmation`) answer any grant, but the bank's text of the
+rows (description, merchant, bank category, card suffix, the other leg's
+memo, the payee read from them, the file name) only with the `import`
+scope (`seesBankText` in `app/mcp/import_view.ts`); without it those keys
+are left out. `upload_import` asks for the file byte for byte: a retyped or
+cleaned file changes the row hashes and the duplicate step stops working.
+
 ## The bank reference and parked legs
 
 NAB writes both sides of a movement between the customer's own accounts

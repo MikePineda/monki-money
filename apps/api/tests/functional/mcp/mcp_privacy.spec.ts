@@ -4,6 +4,17 @@ import { freezeClock } from '#tests/helpers/ledger'
 import { createHousehold } from '#tests/helpers/household'
 import { TransactionFactory } from '#database/factories/transaction_factory'
 import { connectMcp, keysDeep, MCP_NOW, principalFor, seedMcpHousehold } from '#tests/helpers/mcp'
+import drive from '@adonisjs/drive/services/main'
+import { uploadCsv } from '#tests/helpers/imports'
+import { connectWriter } from '#tests/helpers/mcp_write'
+import {
+  BANK_TEXT_FRAGMENTS,
+  BANK_TEXT_KEYS,
+  importHousehold,
+  importReads,
+  SYNTHETIC_FILE_NAME,
+  syntheticCardCsv,
+} from '#tests/helpers/mcp_import'
 
 /** Keys that must never reach the model, under any tool. */
 const FORBIDDEN_KEYS = [
@@ -65,6 +76,39 @@ test.group('MCP: privacy and tenancy', (group) => {
         assert.deepEqual(JSON.parse(answer.text), answer.data, `${name} text block`)
       }
       await mcp.close()
+    }
+  })
+
+  test('test_a_read_only_grant_never_sees_the_bank_text_of_import_rows', async ({
+    client,
+    assert,
+  }) => {
+    drive.fake()
+    try {
+      const home = await importHousehold()
+      const upload = await uploadCsv(client, home.owner, syntheticCardCsv(), {
+        filename: SYNTHETIC_FILE_NAME,
+      })
+      upload.assertStatus(201)
+      const { mcp } = await connectWriter(home, home.owner, ['read'])
+
+      const answers = await importReads(mcp, upload.body().data[0].id)
+      await mcp.close()
+
+      for (const [name, answer] of Object.entries(answers)) {
+        assert.isFalse(answer.isError, `${name}: ${answer.text}`)
+        const keys = keysDeep(answer.data)
+        for (const key of [...FORBIDDEN_KEYS, ...BANK_TEXT_KEYS]) {
+          assert.isFalse(keys.has(key), `${name} has ${key}`)
+        }
+        const body = JSON.stringify(answer.result)
+        for (const secret of [...BANK_TEXT_FRAGMENTS, home.owner.email, home.member.email]) {
+          assert.notInclude(body, secret, `${name} leaks ${secret}`)
+        }
+        assert.deepEqual(JSON.parse(answer.text), answer.data, `${name} text block`)
+      }
+    } finally {
+      drive.restore()
     }
   })
 

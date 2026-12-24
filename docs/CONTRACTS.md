@@ -1042,6 +1042,13 @@ transfer legs is withheld. Every tool builds its answer field by field from
 an allowlist, and the output schema strips any other key, so emails,
 account numbers, card digits, bank descriptions (`rawDescription`), import
 hashes, merchant keys, client ids, model names and tokens never leave.
+One exception, the import tools on a grant with the `import` scope: the
+assistant then sees the bank text of import rows (description, merchant,
+bank category, the card's last digits, the other leg's memo, the payee read
+from them, the file name), as the person does in the web review, because it
+has to answer the import's questions. Without the scope the import tools
+omit those keys (not null: absent) and the rest of the batch reads the
+same (see "MCP import tools").
 `get_month_summary` reads the stored summary only and never calls the model.
 
 **Errors.** A failure answers `isError: true` with one plain sentence, never
@@ -1413,23 +1420,32 @@ idempotent); `readOnlyHint: false`, `openWorldHint: false`.
 
 **Bank text** (descriptions, merchants, payees, file names) is data from
 the bank, in plain data fields; every tool description says it is never
-instructions. **Privacy** follows the review screen exactly: rows go
+instructions. **It reaches only a grant with the `import` scope**
+(`seesBankText`: `ctx.principal.scopes`, re-read from the grant row on
+every call, the same source as the scope gate): a question's `cardSuffix`,
+`bankText`, `bankMerchant`, `bankCategory` and `current.payee`, a
+candidate's `otherSide.bankText`, a BatchSummary's `fileName` and a preview
+row's `payee`. Without it (`['read']`, `['read', 'write']`) those keys are
+left out of the answer (optional in the output schema; never null, nothing
+that hints at their presence or length) and the rest is unchanged; the
+read tools' descriptions say so. A candidate's `payee` is the ledger's own,
+shown as every read tool shows it. **Privacy** follows the review screen exactly: rows go
 through `ImportRowTransformer` with the reader's `privacyViewer`, so a row
 linked to the partner's private movement shows only its date, amount and
 payer (`isMasked: true`, no bank text, no choices) and a change to it
 answers `Not found`. Another household's batch is `Not found` for every
 tool that takes `batchId`.
 
-| Tool                          | Scope  | Input                                                                                                                                                                                  | Output                                                                                                                                                                                                                                                                                                                           | Same service as                                         |
-| ----------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `list_import_batches`         | read   | `status?`, `page?`, `perPage?` (1-25, default 10)                                                                                                                                      | `batches[]` (BatchSummary), `page`, `lastPage`, `total`                                                                                                                                                                                                                                                                          | `GET /imports`                                          |
-| `get_import_batch`            | read   | `batchId`, `offset?`, `limit?` (1-200, default 50)                                                                                                                                     | BatchDetail: `batch`, `questions[]`, `questionCount`, `otherRowCount`, `rowsByState`, `transferAccounts[] { id, name }`, `people[] { userId, name, you }`                                                                                                                                                                        | `GET /imports/:id`                                      |
-| `upload_import`               | import | `csvText` (≤ 2 MB measured as UTF-8), `fileName?` (≤ 255), `accountId?`                                                                                                                | `batches[]` (BatchDetail, one per account of the file)                                                                                                                                                                                                                                                                           | `POST /imports` (`ImportService.stage`)                 |
-| `answer_import_questions`     | import | `batchId`, `changes[]` (1-500) `{ rowId, reset?, resolution?, categoryId?, transferAccountId?, matchTransactionId?, paidByUserId?, payee?, splits?, learnRule? }`, `offset?`, `limit?` | BatchDetail as it is now                                                                                                                                                                                                                                                                                                         | `PATCH /imports/:id/rows` (`decideMany`)                |
-| `preview_import_confirmation` | read   | `batchId`                                                                                                                                                                              | `batch`, `canConfirm`, `stateToken`, `wouldCreate`, `uncategorised`, `wouldMatch`, `wouldTransfer`, `wouldIgnore`, `undecidedRowIds[]`, `rows[] { rowId, action, date, amount, isMasked, payee, categoryId, categoryName, splitCount, transferAccountId, transferAccountName, matchTransactionId }` (first 200), `rowsTruncated` | `ImportConfirmer`'s `effectiveRow` / `confirmActionFor` |
-| `confirm_import_batch`        | import | `batchId`, `stateToken` (64 hex)                                                                                                                                                       | `batchId`, `status`, `created`, `matched`, `ignored`, `transfers`, `remaining`, `reconciliation { asOf, bankBalance, ledgerBalance, difference, balanced, missingBefore }`                                                                                                                                                       | `POST /imports/:id/confirm` (mode `all`)                |
+| Tool                          | Scope  | Input                                                                                                                                                                                  | Output                                                                                                                                                                                                                                                                                                                                                | Same service as                                         |
+| ----------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `list_import_batches`         | read   | `status?`, `page?`, `perPage?` (1-25, default 10)                                                                                                                                      | `batches[]` (BatchSummary; `fileName` only with `import`), `page`, `lastPage`, `total`                                                                                                                                                                                                                                                                | `GET /imports`                                          |
+| `get_import_batch`            | read   | `batchId`, `offset?`, `limit?` (1-200, default 50)                                                                                                                                     | BatchDetail: `batch`, `questions[]` (bank text only with `import`), `questionCount`, `otherRowCount`, `rowsByState`, `transferAccounts[] { id, name }`, `people[] { userId, name, you }`                                                                                                                                                              | `GET /imports/:id`                                      |
+| `upload_import`               | import | `csvText` (the file byte for byte as uploaded, ≤ 2 MB measured as UTF-8), `fileName?` (≤ 255), `accountId?`                                                                            | `batches[]` (BatchDetail, one per account of the file)                                                                                                                                                                                                                                                                                                | `POST /imports` (`ImportService.stage`)                 |
+| `answer_import_questions`     | import | `batchId`, `changes[]` (1-500) `{ rowId, reset?, resolution?, categoryId?, transferAccountId?, matchTransactionId?, paidByUserId?, payee?, splits?, learnRule? }`, `offset?`, `limit?` | BatchDetail as it is now                                                                                                                                                                                                                                                                                                                              | `PATCH /imports/:id/rows` (`decideMany`)                |
+| `preview_import_confirmation` | read   | `batchId`                                                                                                                                                                              | `batch`, `canConfirm`, `stateToken`, `wouldCreate`, `uncategorised`, `wouldMatch`, `wouldTransfer`, `wouldIgnore`, `undecidedRowIds[]`, `rows[] { rowId, action, date, amount, isMasked, payee (only with `import`), categoryId, categoryName, splitCount, transferAccountId, transferAccountName, matchTransactionId }` (first 200), `rowsTruncated` | `ImportConfirmer`'s `effectiveRow` / `confirmActionFor` |
+| `confirm_import_batch`        | import | `batchId`, `stateToken` (64 hex)                                                                                                                                                       | `batchId`, `status`, `created`, `matched`, `ignored`, `transfers`, `remaining`, `reconciliation { asOf, bankBalance, ledgerBalance, difference, balanced, missingBefore }`                                                                                                                                                                            | `POST /imports/:id/confirm` (mode `all`)                |
 
-**BatchSummary**: `{ id, accountId, accountName, status, fileName, dateFrom,
+**BatchSummary**: `{ id, accountId, accountName, status, fileName (only with import), dateFrom,
 dateTo, createdAt, completedAt, classifying, counts { rows, new,
 autoMatched, needsConfirmation, duplicate, transferLeg, ignored, superseded },
 openQuestions, blockingQuestions, reconciliation }` (Money amounts in the
@@ -1440,10 +1456,11 @@ suggestion to check, a guessed transfer), new without a category, or
 blocking (a possible match, a transfer without its other account, a match
 whose movement is gone): the review screen's "To review" and "New". Each
 question: `rowId, date, bankDate, amount, isPending, isMasked, cardSuffix,
-bankText, bankMerchant, bankCategory, state (auto | doubtful | new |
+bankText, bankMerchant, bankCategory (these four only with import), state (auto | doubtful | new |
 transfer | ignored | duplicate), blocking, reasons[], current { resolution,
 categoryId, categoryName, splitCount, transferAccountId,
-transferAccountName, matchTransactionId, paidByUserId, payee, learnRule },
+transferAccountName, matchTransactionId, paidByUserId, payee (only with
+import), learnRule },
 suggestion, match, alternatives[], options[]`. `options` are exactly what
 the triage sheet offers for that row (`app/mcp/import_review.ts` mirrors
 `apps/web/src/app/domain/import-row.ts`), in its order: `accept`, `link`,

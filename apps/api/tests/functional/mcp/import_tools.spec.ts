@@ -17,10 +17,17 @@ import {
   NOT_FOUND_MESSAGE,
   STALE_STATE_MESSAGE,
 } from '#mcp/tool_errors'
+import { keysDeep } from '#tests/helpers/mcp'
 import {
   assistantAnswers,
   assistantCsv,
+  BANK_TEXT_FRAGMENTS,
+  BANK_TEXT_KEYS,
   importHousehold,
+  importReads,
+  SYNTHETIC_CARD_TEXT,
+  SYNTHETIC_FILE_NAME,
+  syntheticCardCsv,
   rowOf,
   traceOf,
   type ImportHome,
@@ -136,13 +143,85 @@ test.group('MCP import tools', (group) => {
     await mcp.close()
   })
 
+  for (const scopes of [['read'], ['read', 'write']]) {
+    test(`test_a_grant_without_the_import_scope_never_sees_the_bank_text_of_import_rows (${scopes.join('+')})`, async ({
+      client,
+      assert,
+    }) => {
+      const home = await importHousehold()
+      const upload = await uploadCsv(client, home.owner, syntheticCardCsv(), {
+        filename: SYNTHETIC_FILE_NAME,
+      })
+      upload.assertStatus(201)
+      const batchId: number = upload.body().data[0].id
+      const { mcp } = await connectWriter(home, home.owner, scopes)
+
+      const reads = await importReads(mcp, batchId)
+      await mcp.close()
+
+      for (const [tool, answer] of Object.entries(reads)) {
+        assert.isFalse(answer.isError, `${tool}: ${answer.text}`)
+        const keys = keysDeep(answer.data)
+        for (const key of BANK_TEXT_KEYS) assert.isFalse(keys.has(key), `${tool} has ${key}`)
+        const body = JSON.stringify(answer.result)
+        for (const fragment of BANK_TEXT_FRAGMENTS) {
+          assert.notInclude(body, fragment, `${tool} leaks ${fragment}`)
+        }
+      }
+      // A row's payee is read from its bank text: omitted too, the rest stays.
+      const { get_import_batch: detail, preview_import_confirmation: preview } = reads
+      assert.isNotEmpty(detail.data.questions)
+      for (const question of detail.data.questions) {
+        assert.notProperty(question.current, 'payee')
+        assert.properties(question, ['rowId', 'date', 'amount', 'state', 'options'])
+      }
+      assert.isNotEmpty(preview.data.rows)
+      for (const row of preview.data.rows) assert.notProperty(row, 'payee')
+      assert.include(reads.list_import_batches.data.batches[0], {
+        id: batchId,
+        status: 'staged',
+      })
+    })
+  }
+
+  test('test_an_import_grant_sees_the_bank_text_of_import_rows', async ({ client, assert }) => {
+    const home = await importHousehold()
+    const upload = await uploadCsv(client, home.owner, syntheticCardCsv(), {
+      filename: SYNTHETIC_FILE_NAME,
+    })
+    upload.assertStatus(201)
+    const batchId: number = upload.body().data[0].id
+    const { mcp } = await connectWriter(home, home.owner, ['read', 'import'])
+
+    const reads = await importReads(mcp, batchId)
+    await mcp.close()
+
+    const row = await rowOf(batchId, SYNTHETIC_CARD_TEXT)
+    const question = reads.get_import_batch.data.questions.find(
+      (entry: any) => entry.rowId === row.id
+    )
+    assert.include(question, {
+      cardSuffix: '9999',
+      bankText: `${SYNTHETIC_CARD_TEXT} 70000000999`,
+    })
+    assert.property(question, 'bankMerchant')
+    assert.property(question, 'bankCategory')
+    assert.property(question.current, 'payee')
+    assert.equal(reads.list_import_batches.data.batches[0].fileName, SYNTHETIC_FILE_NAME)
+    assert.equal(reads.get_import_batch.data.batch.fileName, SYNTHETIC_FILE_NAME)
+    assert.equal(reads.preview_import_confirmation.data.batch.fileName, SYNTHETIC_FILE_NAME)
+    for (const entry of reads.preview_import_confirmation.data.rows) {
+      assert.property(entry, 'payee')
+    }
+  })
+
   test('test_get_import_batch_offers_the_choices_the_review_screen_offers', async ({
     client,
     assert,
   }) => {
     const home = await importHousehold()
     const batchId = await stagedThroughTheWeb(client, home)
-    const { mcp } = await connectWriter(home, home.owner, ['read'])
+    const { mcp } = await connectWriter(home, home.owner, ['read', 'import'])
 
     const detail = await mcp.data('get_import_batch', { batchId })
     await mcp.close()
