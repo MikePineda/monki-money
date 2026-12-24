@@ -80,7 +80,7 @@ export class AppSettingSchema extends BaseModel {
 }
 
 export class AssistantWriteSchema extends BaseModel {
-  static $columns = ['action', 'clientName', 'createdAt', 'householdId', 'id', 'oauthGrantId', 'tool', 'transactionId'] as const
+  static $columns = ['action', 'clientName', 'createdAt', 'householdId', 'id', 'oauthGrantId', 'targetId', 'targetType', 'tool', 'transactionId'] as const
   $columns = AssistantWriteSchema.$columns
   @column()
   declare action: 'created' | 'updated'
@@ -95,9 +95,13 @@ export class AssistantWriteSchema extends BaseModel {
   @column()
   declare oauthGrantId: number | null
   @column()
+  declare targetId: number | null
+  @column()
+  declare targetType: 'transaction' | 'transfer' | 'payslip' | 'goal' | 'goal_contribution' | 'category' | 'category_group' | 'account' | 'account_card' | 'merchant_rule' | 'recurring' | 'insight' | 'user' | 'notification_settings' | 'import_batch' | 'import_row'
+  @column()
   declare tool: string
   @column()
-  declare transactionId: number
+  declare transactionId: number | null
 }
 
 export class CategorySchema extends BaseModel {

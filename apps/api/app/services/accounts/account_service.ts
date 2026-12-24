@@ -15,6 +15,16 @@ import AccountBalances from '#services/accounts/account_balances'
 import ImportArchive from '#services/imports/import_archive'
 import { assertMemberOf } from '#services/households/membership_lookup'
 import type { AddCardInput, CreateAccountInput, UpdateAccountInput } from '#services/accounts/dto'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+/**
+ * Optional for every write: `trx` runs it (and the read of what it
+ * answers) inside the caller's transaction (the MCP tools write their
+ * trace in it); without one it commits alone.
+ */
+export interface AccountWriteOptions {
+  trx?: TransactionClientContract
+}
 
 /**
  * Accounts of the current household. Every lookup is household-scoped
@@ -38,42 +48,56 @@ export default class AccountService {
     return { accounts, balances: await this.balances.forAccounts(accounts) }
   }
 
-  async find(household: Household, accountId: number) {
-    const account = await findInHousehold(Account, household, accountId)
+  /** The account with its cards and balances; read inside `trx` when one is given. */
+  async find(household: Household, accountId: number, trx?: TransactionClientContract) {
+    const account = await findInHousehold(Account, household, accountId, trx)
     await account.load('cards', (cards) => cards.orderBy('id'))
-    return { account, balances: await this.balances.forAccounts([account]) }
+    return { account, balances: await this.balances.forAccounts([account], trx) }
   }
 
-  async create(household: Household, creator: User, input: CreateAccountInput) {
+  async create(
+    household: Household,
+    creator: User,
+    input: CreateAccountInput,
+    { trx }: AccountWriteOptions = {}
+  ) {
     await this.assertValid(household, input)
     await this.assertRoomForAnotherAccount(household)
 
-    const account = await Account.create({
-      householdId: household.id,
-      name: input.name,
-      kind: input.kind,
-      institution: input.institution ?? null,
-      ownerUserId: input.ownerUserId ?? null,
-      currencyCode: input.currencyCode ?? household.currencyCode,
-      externalAccountNumber: input.externalAccountNumber ?? null,
-      openingBalanceCents: input.openingBalanceCents ?? 0,
-      openingBalanceDate: input.openingBalanceDate ?? null,
-      isActive: input.isActive ?? true,
-      sortOrder: await nextSortOrder('accounts', { household_id: household.id }),
-      createdByUserId: creator.id,
-    })
-    return this.find(household, account.id)
+    const account = await Account.create(
+      {
+        householdId: household.id,
+        name: input.name,
+        kind: input.kind,
+        institution: input.institution ?? null,
+        ownerUserId: input.ownerUserId ?? null,
+        currencyCode: input.currencyCode ?? household.currencyCode,
+        externalAccountNumber: input.externalAccountNumber ?? null,
+        openingBalanceCents: input.openingBalanceCents ?? 0,
+        openingBalanceDate: input.openingBalanceDate ?? null,
+        isActive: input.isActive ?? true,
+        sortOrder: await nextSortOrder('accounts', { household_id: household.id }, trx),
+        createdByUserId: creator.id,
+      },
+      { client: trx }
+    )
+    return this.find(household, account.id, trx)
   }
 
-  async update(household: Household, accountId: number, input: UpdateAccountInput) {
-    const account = await findInHousehold(Account, household, accountId)
+  async update(
+    household: Household,
+    accountId: number,
+    input: UpdateAccountInput,
+    { trx }: AccountWriteOptions = {}
+  ) {
+    const account = await findInHousehold(Account, household, accountId, trx)
     await this.assertValid(household, input, account.id)
 
     account.merge(
       Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined))
     )
     await account.save()
-    return this.find(household, account.id)
+    return this.find(household, account.id, trx)
   }
 
   /**
@@ -102,26 +126,35 @@ export default class AccountService {
     await this.archive.discard(archived)
   }
 
-  async reorder(household: Household, ids: number[]) {
-    await reorder(Account, household, ids)
+  /** `options.written(trx, movedIds)` runs inside the reorder's transaction (the shared `reorder`). */
+  async reorder(household: Household, ids: number[], options: Parameters<typeof reorder>[3] = {}) {
+    await reorder(Account, household, ids, options)
   }
 
-  async addCard(household: Household, accountId: number, input: AddCardInput) {
-    const account = await findInHousehold(Account, household, accountId)
+  async addCard(
+    household: Household,
+    accountId: number,
+    input: AddCardInput,
+    { trx }: AccountWriteOptions = {}
+  ) {
+    const account = await findInHousehold(Account, household, accountId, trx)
     if (input.userId) await assertMemberOf(household, input.userId, 'userId')
 
-    const taken = await AccountCard.query()
+    const taken = await AccountCard.query({ client: trx })
       .where('account_id', account.id)
       .where('card_suffix', input.cardSuffix)
       .first()
     if (taken) throw new FieldError('cardSuffix', 'taken')
 
-    return AccountCard.create({
-      accountId: account.id,
-      cardSuffix: input.cardSuffix,
-      userId: input.userId ?? null,
-      label: input.label ?? null,
-    })
+    return AccountCard.create(
+      {
+        accountId: account.id,
+        cardSuffix: input.cardSuffix,
+        userId: input.userId ?? null,
+        label: input.label ?? null,
+      },
+      { client: trx }
+    )
   }
 
   async removeCard(household: Household, accountId: number, cardId: number) {

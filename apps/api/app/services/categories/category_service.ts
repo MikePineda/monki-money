@@ -10,7 +10,11 @@ import { slugify, uniqueSlug } from '#domain/text/slug'
 import { findInHousehold, idsInHousehold } from '#repositories/scoped'
 import { nextSortOrder, reorder } from '#services/sort_order'
 import CategoryUsage from '#services/categories/category_usage'
-import type { CreateCategoryInput, UpdateCategoryInput } from '#services/categories/dto'
+import type {
+  CategoryWriteOptions,
+  CreateCategoryInput,
+  UpdateCategoryInput,
+} from '#services/categories/dto'
 
 /**
  * Categories of the current household. Slugs are unique per household and
@@ -29,26 +33,46 @@ export default class CategoryService {
       .orderBy('id')
   }
 
-  async create(household: Household, creator: User, input: CreateCategoryInput) {
+  async create(
+    household: Household,
+    creator: User,
+    input: CreateCategoryInput,
+    options: CategoryWriteOptions = {}
+  ) {
     await this.assertGroupOf(household, input.categoryGroupId)
 
     const taken = await Category.query()
       .withScopes((scopes) => scopes.forHousehold(household))
       .select('slug')
-    return Category.create({
-      householdId: household.id,
-      categoryGroupId: input.categoryGroupId,
-      name: input.name,
-      slug: uniqueSlug(slugify(input.name), new Set(taken.map((category) => category.slug))),
-      icon: input.icon ?? null,
-      isHidden: input.isHidden ?? false,
-      isSystem: false,
-      sortOrder: await nextSortOrder('categories', { category_group_id: input.categoryGroupId }),
-      createdByUserId: creator.id,
+    const sortOrder = await nextSortOrder('categories', {
+      category_group_id: input.categoryGroupId,
+    })
+    return db.transaction(async (trx) => {
+      const category = await Category.create(
+        {
+          householdId: household.id,
+          categoryGroupId: input.categoryGroupId,
+          name: input.name,
+          slug: uniqueSlug(slugify(input.name), new Set(taken.map((row) => row.slug))),
+          icon: input.icon ?? null,
+          isHidden: input.isHidden ?? false,
+          isSystem: false,
+          sortOrder,
+          createdByUserId: creator.id,
+        },
+        { client: trx }
+      )
+      await options.written?.(trx, [category.id])
+      return category
     })
   }
 
-  async update(household: Household, categoryId: number, input: UpdateCategoryInput) {
+  async update(
+    household: Household,
+    categoryId: number,
+    input: UpdateCategoryInput,
+    options: CategoryWriteOptions = {}
+  ) {
     const category = await findInHousehold(Category, household, categoryId)
 
     if (input.categoryGroupId !== undefined && input.categoryGroupId !== category.categoryGroupId) {
@@ -65,7 +89,12 @@ export default class CategoryService {
     if (input.icon !== undefined) category.icon = input.icon
     if (input.isHidden !== undefined) category.isHidden = input.isHidden
 
-    await category.save()
+    await db.transaction(async (trx) => {
+      const changed = category.$isDirty
+      category.useTransaction(trx)
+      await category.save()
+      await options.written?.(trx, changed ? [category.id] : [])
+    })
     return category
   }
 
@@ -101,8 +130,8 @@ export default class CategoryService {
     })
   }
 
-  async reorder(household: Household, ids: number[]) {
-    await reorder(Category, household, ids)
+  async reorder(household: Household, ids: number[], options: CategoryWriteOptions = {}) {
+    await reorder(Category, household, ids, options)
   }
 
   protected async assertGroupOf(household: Household, groupId: number) {

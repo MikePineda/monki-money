@@ -31,7 +31,7 @@ const SHEET_KEYS = {
   cancel: 'connections.sheet.cancel',
 }
 
-/** The "add and categorise" confirmation's scoped keys (declared below). */
+/** The "add and edit" confirmation's scoped keys (declared below). */
 const WRITE_SHEET_KEYS = {
   title: 'connections.writeSheet.title',
   body: 'connections.writeSheet.body',
@@ -39,7 +39,7 @@ const WRITE_SHEET_KEYS = {
   cancel: 'connections.writeSheet.cancel',
 }
 
-/** Whether a connection may also add and categorise (the grant's `write` scope). */
+/** Whether a connection may also add and edit (the grant's `write` scope). */
 function canWrite(connection: OauthConnection): boolean {
   return connection.scopes.includes('write')
 }
@@ -51,7 +51,7 @@ function canWrite(connection: OauthConnection): boolean {
  * the person's own connections (name, host unless it is Claude, since
  * when, last used, whether it can only read or also add) with
  * Disconnect behind a confirmation. A switch per connection lets it also
- * add and categorise: turning it on asks first (what it can and cannot do)
+ * add and edit: turning it on asks first (what it can and cannot do)
  * and the box stays unticked until the scope is saved; turning it off
  * applies at once; a refusal puts the switch back. Only the person's own: a connection is
  * a personal security setting, the partner never sees it. Hidden while the

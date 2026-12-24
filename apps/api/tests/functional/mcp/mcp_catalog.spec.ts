@@ -20,6 +20,39 @@ const TOOLS: Record<string, string> = {
   add_transaction: 'Add a transaction',
   categorize_transactions: 'Categorise transactions',
   tag_transactions: 'Tag transactions',
+  add_category: 'Add a category',
+  update_category: 'Edit a category',
+  reorder_categories: 'Reorder categories',
+  add_category_group: 'Add a category group',
+  update_category_group: 'Edit a category group',
+  reorder_category_groups: 'Reorder category groups',
+  // P1: ledger edit tools.
+  update_transaction: 'Update a transaction',
+  update_splits: 'Update split lines',
+  add_transfer: 'Add a transfer',
+  update_transfer: 'Update a transfer',
+  find_payslip_candidates: 'Find payslip transfers',
+  add_payslip: 'Add a payslip',
+  rename_tag: 'Rename a tag',
+  // P4: rules, recurring, insights and personal settings.
+  list_rules: 'Merchant rules',
+  add_rule: 'Add a merchant rule',
+  update_rule: 'Update a merchant rule',
+  apply_rule: 'Apply a merchant rule',
+  add_recurring: 'Add a recurring payment',
+  update_recurring: 'Update a recurring payment',
+  detect_recurring: 'Detect recurring payments',
+  generate_insights: 'Write a monthly summary',
+  update_profile: 'Update my profile',
+  update_notification_settings: 'Update my notifications',
+  add_goal: 'Add a savings goal',
+  update_goal: 'Update a savings goal',
+  reorder_goals: 'Reorder savings goals',
+  add_goal_contribution: 'Add a goal contribution',
+  add_account: 'Add an account',
+  update_account: 'Update an account',
+  reorder_accounts: 'Reorder accounts',
+  add_account_card: 'Add a card to an account',
 }
 
 const READ_ONLY = {
@@ -35,6 +68,37 @@ const WRITE_HINTS: Record<string, { destructiveHint: boolean; idempotentHint: bo
   add_transaction: { destructiveHint: false, idempotentHint: true },
   categorize_transactions: { destructiveHint: true, idempotentHint: true },
   tag_transactions: { destructiveHint: true, idempotentHint: true },
+  add_category: { destructiveHint: false, idempotentHint: false },
+  update_category: { destructiveHint: true, idempotentHint: true },
+  reorder_categories: { destructiveHint: true, idempotentHint: true },
+  add_category_group: { destructiveHint: false, idempotentHint: false },
+  update_category_group: { destructiveHint: true, idempotentHint: true },
+  reorder_category_groups: { destructiveHint: true, idempotentHint: true },
+  // P1: ledger edit tools.
+  update_transaction: { destructiveHint: true, idempotentHint: true },
+  update_splits: { destructiveHint: true, idempotentHint: true },
+  add_transfer: { destructiveHint: false, idempotentHint: true },
+  update_transfer: { destructiveHint: true, idempotentHint: true },
+  add_payslip: { destructiveHint: false, idempotentHint: true },
+  rename_tag: { destructiveHint: true, idempotentHint: true },
+  // P4: rules, recurring, insights and personal settings.
+  add_rule: { destructiveHint: false, idempotentHint: true },
+  update_rule: { destructiveHint: true, idempotentHint: true },
+  apply_rule: { destructiveHint: true, idempotentHint: true },
+  add_recurring: { destructiveHint: false, idempotentHint: true },
+  update_recurring: { destructiveHint: true, idempotentHint: true },
+  detect_recurring: { destructiveHint: true, idempotentHint: true },
+  generate_insights: { destructiveHint: true, idempotentHint: false },
+  update_profile: { destructiveHint: true, idempotentHint: true },
+  update_notification_settings: { destructiveHint: true, idempotentHint: true },
+  add_goal: { destructiveHint: false, idempotentHint: false },
+  update_goal: { destructiveHint: true, idempotentHint: true },
+  reorder_goals: { destructiveHint: true, idempotentHint: true },
+  add_goal_contribution: { destructiveHint: false, idempotentHint: false },
+  add_account: { destructiveHint: false, idempotentHint: false },
+  update_account: { destructiveHint: true, idempotentHint: true },
+  reorder_accounts: { destructiveHint: true, idempotentHint: true },
+  add_account_card: { destructiveHint: false, idempotentHint: true },
 }
 
 test.group('MCP: tool catalogue', () => {
@@ -97,7 +161,10 @@ test.group('MCP: tool catalogue', () => {
     for (const sentence of [
       // Writing exists only when the person switched it on.
       'If the person switched on writing',
-      'add expenses and income, save a receipt’s breakdown onto a transaction already in monkimoney, and change categories and tags',
+      "add and edit movements, transfers, payslips, goals, accounts, categories, rules, recurring payments, tags, and the person's own profile and notification settings",
+      'save a receipt’s breakdown onto a transaction already in monkimoney',
+      // Structure changes and bulk edits wait for the person's yes.
+      'Confirm with the person before bulk edits or changes to accounts, categories, groups or rules.',
       // The receipt flow: the photo never reaches monkimoney, an explicit yes first.
       'Read the photo yourself: it never reaches monkimoney.',
       'list_categories',
@@ -109,10 +176,13 @@ test.group('MCP: tool catalogue', () => {
       // Privacy: a private purchase stays private.
       'Never copy details of a private movement into a shared one unless the person asks for it.',
       // What it cannot do, so the model says so instead of trying.
-      'It cannot delete, make transfers, change amounts, dates or accounts, confirm imports, or change accounts, categories, rules, goals or people: say so.',
+      'It cannot delete anything, or change passwords, email, sign-in, connections or people: say so.',
     ]) {
       assert.include(instructions, sentence)
     }
+    // The old limits are gone: it can now make transfers and change amounts.
+    assert.notInclude(instructions, 'make transfers')
+    assert.notInclude(instructions, 'change amounts')
     await mcp.close()
   })
 })

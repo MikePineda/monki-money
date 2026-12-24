@@ -11,7 +11,7 @@ export interface CopyLine {
  * Who is asking, in words the consent screen can show. Trust comes from
  * the redirect URI (never the name a client gives itself):
  * - known: the assistant by name ("Claude wants to read…", or "…to read
- *   and add to…" while the add-and-categorise switch is on);
+ *   and edit…" while the add-and-edit switch is on);
  * - local: a program on this device, worded the same way;
  * - unknown: the app cannot confirm who it is, and says where the answer
  *   goes instead of repeating a name anyone could pick (`caution`). It
@@ -43,11 +43,11 @@ export function whoIsAsking(
   }
 }
 
-/** The consent screen's wording that follows the "add and categorise" switch. */
+/** The consent screen's wording that follows the "add and edit" switch. */
 export interface ConsentAccess {
-  /** The heading over what it will be able to do: see, or see and add. */
+  /** The heading over what it will be able to do: see, or see, add and edit. */
   heading: string
-  /** The last "it will be able to" line: read only, or read and add. */
+  /** The last "it will be able to" line: read only, or read and edit. */
   line: string
   /** That line's icon: a lock while it can only read, a pencil once it can add. */
   icon: IconName
@@ -59,8 +59,8 @@ export interface ConsentAccess {
 
 /**
  * The lines that change with the switch, so each one stays true: off, the
- * assistant can only read; on, it can also add and categorise but never
- * delete or move money.
+ * assistant can only read; on, it can also add and edit but never
+ * delete anything.
  * Scoped keys, declared for transloco-keys-manager:
  * t(connect.canSee.title, connect.canSee.titleWrite)
  * t(connect.canSee.readOnly, connect.canSee.readAndAdd)

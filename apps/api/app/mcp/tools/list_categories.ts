@@ -1,17 +1,11 @@
 import * as z from 'zod'
 import { defineTool } from '#mcp/tool'
 import { categoryDirectory } from '#mcp/directory'
-import { flow } from '#mcp/schemas'
+import { categoryGroupSummarySchema, categorySummarySchema } from '#mcp/category_projection'
 
 const output = z.object({
   groups: z.array(
-    z.object({
-      id: z.number(),
-      name: z.string(),
-      kind: flow.describe('Whether its categories count as income or expense'),
-      isHidden: z.boolean(),
-      categories: z.array(z.object({ id: z.number(), name: z.string(), isHidden: z.boolean() })),
-    })
+    categoryGroupSummarySchema.extend({ categories: z.array(categorySummarySchema) })
   ),
 })
 

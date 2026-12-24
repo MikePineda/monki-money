@@ -29,13 +29,17 @@ describe('LegalPage', () => {
     expect(paragraph).toContain('disconnect it at any time in Settings')
   })
 
-  it('test_the_privacy_policy_says_it_only_reads_unless_the_person_lets_it_add', async () => {
+  it('test_the_privacy_policy_says_it_only_reads_unless_the_person_lets_it_add_and_edit', async () => {
     const root = await render('privacy')
 
     const paragraph = root.querySelector('[data-testid="legal.extra"]')?.textContent ?? ''
     expect(paragraph).not.toContain('It cannot change anything.')
+    expect(paragraph).not.toContain('change amounts')
     expect(paragraph).toContain(
-      "By default it can only read. If you switch on adding and categorising, it can also add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones; it can never delete movements, move money or change amounts."
+      "By default it can only read. If you switch on adding and editing, it can also add and edit movements, including their amounts, dates and accounts, record transfers between the household's own accounts,"
+    )
+    expect(paragraph).toContain(
+      "It works on your movements and the household's shared ones, never on your partner's private ones. It can never delete anything, or change passwords, email, sign-in, connections, invitations or members."
     )
   })
 
@@ -50,7 +54,10 @@ describe('LegalPage', () => {
     )
     expect(paragraph).not.toContain('No puede cambiar nada.')
     expect(paragraph).toContain(
-      'De entrada solo puede leer. Si activas registrar y clasificar, también puede agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar; nunca puede borrar movimientos, mover dinero ni cambiar montos.'
+      'De entrada solo puede leer. Si activas registrar y editar, también puede registrar y editar movimientos, incluidos sus montos, fechas y cuentas, registrar transferencias entre las cuentas del propio hogar,'
+    )
+    expect(paragraph).toContain(
+      'Trabaja sobre tus movimientos y los compartidos del hogar, nunca sobre los privados de tu pareja. Nunca puede borrar nada ni cambiar contraseñas, correo, inicio de sesión, conexiones, invitaciones ni miembros.'
     )
   })
 

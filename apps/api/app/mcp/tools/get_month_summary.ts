@@ -6,9 +6,10 @@ import { monthArg, validated } from '#mcp/schemas'
 import { insightParamsValidator } from '#validators/insights'
 import InsightService from '#services/insights/insight_service'
 import { addMonths, currentMonth } from '#domain/calendar/month'
+import type MonthlyInsight from '#models/monthly_insight'
 import MonthlyInsightTransformer from '#transformers/monthly_insight_transformer'
 
-const output = z.object({
+export const monthSummaryShape = {
   month: z.string(),
   locale: z.string(),
   stored: z.boolean(),
@@ -21,11 +22,30 @@ const output = z.object({
     })
     .nullable(),
   note: z.string().nullable(),
-})
+}
+
+const output = z.object(monthSummaryShape)
+
+/** A stored summary as `get_month_summary` answers it (never the model's name or its input). */
+export function storedSummary(insight: MonthlyInsight) {
+  const seen = new MonthlyInsightTransformer(insight).toObject()
+  return {
+    month: seen.month,
+    locale: seen.locale,
+    stored: true,
+    summary: {
+      headline: seen.headline,
+      body: seen.bodyMarkdown,
+      highlights: seen.highlights.map((item) => ({ tone: item.tone, text: item.text })),
+      generatedAt: seen.generatedAt,
+    },
+    note: null,
+  }
+}
 
 /**
- * Reads the stored summary only: writing one calls a paid model, which
- * this read-only server never does (`InsightService.show`, never `generate`).
+ * Reads the stored summary only (`InsightService.show`): writing one calls
+ * a paid model, which only the write tool `generate_insights` does.
  */
 export const getMonthSummary = defineTool({
   name: 'get_month_summary',
@@ -49,21 +69,9 @@ export const getMonthSummary = defineTool({
         locale: ctx.locale,
         stored: false,
         summary: null,
-        note: 'No summary is stored for this month in this language. A person can ask the app to write one; this server cannot.',
+        note: 'No summary is stored for this month in this language. With writing switched on, generate_insights writes one; a person can also ask the app.',
       }
     }
-    const seen = new MonthlyInsightTransformer(insight).toObject()
-    return {
-      month: seen.month,
-      locale: seen.locale,
-      stored: true,
-      summary: {
-        headline: seen.headline,
-        body: seen.bodyMarkdown,
-        highlights: seen.highlights.map((item) => ({ tone: item.tone, text: item.text })),
-        generatedAt: seen.generatedAt,
-      },
-      note: null,
-    }
+    return storedSummary(insight)
   },
 })

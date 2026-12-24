@@ -1,6 +1,6 @@
 {
   "title": "Connections",
-  "intro": "Let Claude or another assistant read your monkimoney and answer questions about it. It can only read, unless you let it add and categorise.",
+  "intro": "Let Claude or another assistant read your monkimoney and answer questions about it. It can only read, unless you let it add and edit.",
   "url": "Server URL",
   "copy": "Copy server URL",
   "copied": "Server URL copied",
@@ -28,13 +28,13 @@
   "disconnected": "{name} disconnected",
   "access": {
     "read": "Can only read",
-    "write": "Can read and add"
+    "write": "Can read and edit"
   },
-  "write": "It can also add and categorise",
+  "write": "It can also add and edit",
   "writeSheet": {
-    "title": "Allow adding and categorising?",
-    "body": "{name} can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts.",
-    "confirm": "Let it add and categorise",
+    "title": "Allow adding and editing?",
+    "body": "{name} can add and edit movements, transfers, payslips, goals, accounts, categories, rules, recurring payments and tags, on your movements and the household's shared ones, plus your own profile and notifications. It can never delete anything or change passwords, email, sign-in, connections or people.",
+    "confirm": "Let it add and edit",
     "cancel": "Keep read only"
   }
 }

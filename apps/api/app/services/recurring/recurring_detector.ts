@@ -8,7 +8,7 @@ import { addDays } from '#domain/importing/iso_days'
 import { hasPrivateOwner } from '#domain/ledger/privacy'
 import { YEARLY_WINDOW_DAYS, detectRecurring } from '#domain/recurring/detection'
 import { householdMemberIds } from '#services/ledger/privacy_viewer'
-import type { DetectionResult } from '#services/recurring/dto'
+import type { DetectionOptions, DetectionResult } from '#services/recurring/dto'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import MerchantPaymentsRepository from '#repositories/merchant_payments_repository'
 import { planRedetection, type TrackedItem } from '#domain/recurring/redetection'
@@ -73,7 +73,7 @@ export default class RecurringDetector {
     protected clock: Clock
   ) {}
 
-  async detect(household: Household): Promise<DetectionResult> {
+  async detect(household: Household, options: DetectionOptions = {}): Promise<DetectionResult> {
     const today = todayIn(this.clock.now(), household.timezone)
     const memberIds = await householdMemberIds(household)
     const payments = await this.payments.between(
@@ -87,10 +87,12 @@ export default class RecurringDetector {
     return db.transaction(async (trx) => {
       await lockRecurringItems(household, trx)
       const items = await RecurringItem.query({ client: trx }).where('household_id', household.id)
+      await options.locked?.(trx, items)
       const plan = planRedetection(items.map(trackedOf), detected, today, visible)
 
+      const created: RecurringItem[] = []
       for (const found of plan.create) {
-        await RecurringItem.create(
+        const item = await RecurringItem.create(
           {
             householdId: household.id,
             merchantKey: found.merchantKey,
@@ -108,6 +110,7 @@ export default class RecurringDetector {
           },
           { client: trx }
         )
+        created.push(item)
       }
       const byId = new Map(items.map((item) => [item.id, item]))
       for (const { id, changes } of plan.update) {
@@ -115,6 +118,10 @@ export default class RecurringDetector {
         item.useTransaction(trx)
         await item.merge(changes).save()
       }
+      await options.written?.(trx, {
+        created,
+        updated: plan.update.map(({ id }) => byId.get(id)!),
+      })
       return { created: plan.create.length, updated: plan.update.length }
     })
   }

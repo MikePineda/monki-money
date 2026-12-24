@@ -20,7 +20,9 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import RecurringDetector, { lockRecurringItems } from '#services/recurring/recurring_detector'
 import type {
   CreateRecurringInput,
+  DetectionOptions,
   MerchantSuggestion,
+  RecurringWriteOptions,
   UpdateRecurringInput,
 } from '#services/recurring/dto'
 
@@ -53,8 +55,8 @@ export default class RecurringService {
       .orderBy('id')
   }
 
-  detect(household: Household) {
-    return this.detector.detect(household)
+  detect(household: Household, options: DetectionOptions = {}) {
+    return this.detector.detect(household, options)
   }
 
   /**
@@ -95,7 +97,11 @@ export default class RecurringService {
       .slice(0, MAX_SUGGESTIONS)
   }
 
-  async create(household: Household, input: CreateRecurringInput) {
+  async create(
+    household: Household,
+    input: CreateRecurringInput,
+    options: RecurringWriteOptions = {}
+  ) {
     const merchantKey = input.merchantKey || payeeMerchantKey(input.payee)
     if (merchantKey === '') throw new FieldError('payee', 'merchantKey')
     await this.assertReferences(household, input)
@@ -103,7 +109,7 @@ export default class RecurringService {
     return db.transaction(async (trx) => {
       await lockRecurringItems(household, trx)
       await this.assertUntracked(household, merchantKey, input.amountCents, trx)
-      return RecurringItem.create(
+      const item = await RecurringItem.create(
         {
           householdId: household.id,
           merchantKey,
@@ -123,6 +129,8 @@ export default class RecurringService {
         },
         { client: trx }
       )
+      await options.written?.(trx, item)
+      return item
     })
   }
 
@@ -132,7 +140,12 @@ export default class RecurringService {
    * `merchantKey`/`fixed` on a detected one, `merchantKey`/`taken` when
    * that merchant already has an item of about its amount).
    */
-  async update(household: Household, itemId: number, input: UpdateRecurringInput) {
+  async update(
+    household: Household,
+    itemId: number,
+    input: UpdateRecurringInput,
+    options: RecurringWriteOptions = {}
+  ) {
     await findInHousehold(RecurringItem, household, itemId)
     await this.assertReferences(household, input)
 
@@ -168,6 +181,7 @@ export default class RecurringService {
         editedFields: [...new Set([...item.editedFields, ...edited])],
       })
       await item.save()
+      await options.written?.(trx, item)
       return item
     })
   }
