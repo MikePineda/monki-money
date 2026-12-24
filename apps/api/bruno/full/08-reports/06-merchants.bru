@@ -16,7 +16,8 @@ params:query {
 
 script:post-response {
   if (res.status === 200) {
-    const market = res.body.data.find((entry) => entry.name === `Bruno Market ${bru.getVar('runId')}`)
+    const prefix = `Bruno Market ${bru.getVar('runId')}`
+    const market = res.body.data.find((entry) => (entry.name ?? '').startsWith(prefix))
     if (market) bru.setVar('merchantKey', market.key)
   }
 }
