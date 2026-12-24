@@ -3,7 +3,7 @@ import type User from '#models/user'
 import db from '@adonisjs/lucid/services/db'
 import OauthGrant from '#models/oauth_grant'
 import { OAuthConnectionNotFound } from '#exceptions/errors'
-import { MAX_GRANTS_PER_USER } from '#services/oauth/oauth_config'
+import { grantScopes, MAX_GRANTS_PER_USER } from '#services/oauth/oauth_config'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -20,6 +20,26 @@ export default class GrantService {
       .preload('oauthClient')
       .orderBy('created_at', 'desc')
       .orderBy('id', 'desc')
+  }
+
+  /**
+   * Switches `write` on or off on one of the person's own active grants and
+   * answers it with its client; anyone else's (partner included), a revoked
+   * or a missing one is 404. One conditional UPDATE: a grant revoked
+   * meanwhile is not touched.
+   */
+  async setWrite(user: User, grantId: number, write: boolean) {
+    const rows = await db
+      .from('oauth_grants')
+      .where('id', grantId)
+      .where('user_id', user.id)
+      .whereNull('revoked_at')
+      .update(
+        { scopes: JSON.stringify(grantScopes(write)), updated_at: DateTime.now().toJSDate() },
+        ['id']
+      )
+    if (rows.length !== 1) throw new OAuthConnectionNotFound()
+    return OauthGrant.query().where('id', grantId).preload('oauthClient').firstOrFail()
   }
 
   /** Revokes one of the person's own active grants; anyone else's (partner included) is 404. */

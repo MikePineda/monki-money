@@ -1,3 +1,4 @@
+import { MAX_SPLIT_LINES } from '@monkimoney/shared'
 import { sumCents } from '#domain/money/cents'
 
 /** One line of a split transaction, signed like its parent. */
@@ -6,8 +7,8 @@ export type SplitLine = {
   amountCents: number
 }
 
-/** Lines a split may have (the validators cap the request bodies with it too). */
-export const MAX_SPLIT_LINES = 50
+/** Lines a split may have (the validators cap the request bodies with it too; shared with the web). */
+export { MAX_SPLIT_LINES }
 
 export type SplitProblem = 'tooFewLines' | 'tooManyLines' | 'zeroLine' | 'sumMismatch'
 

@@ -1,5 +1,5 @@
 import env from '#start/env'
-import { MCP_SCOPES } from '#mcp/principal'
+import type { McpScope } from '#mcp/principal'
 
 /**
  * Lifetimes of what the authorization server hands out, in seconds
@@ -48,11 +48,27 @@ export const MAX_REDIRECT_URIS_BYTES = 4096
 /** Revoked grants are kept this many days (Settings history, audit), then deleted. */
 export const REVOKED_GRANT_DAYS = 30
 
-/** Scopes granted to every approved request today, whatever the client asked for. */
-export const GRANTED_SCOPES: readonly string[] = ['read']
+/**
+ * Scopes every approved request gets, whatever the client asked for. `write`
+ * is added only by the person (the consent switch or Settings > Connections,
+ * see `grantScopes`), never by the client's `scope` parameter.
+ */
+export const GRANTED_SCOPES: readonly McpScope[] = ['read']
 
-/** Scopes advertised in the discovery documents. */
-export const SUPPORTED_SCOPES: string[] = [...MCP_SCOPES]
+/** A grant's scopes: `read`, plus `write` when the person switched it on. */
+export function grantScopes(write: boolean): McpScope[] {
+  return write ? ['read', 'write'] : ['read']
+}
+
+/**
+ * Scopes advertised in the discovery documents: `read` only, although
+ * MCP_SCOPES knows `write`. Write is a permission the person switches on in
+ * monkimoney, not something a client requests: advertising it makes clients
+ * ask for it, and some run authorization again when the token comes back
+ * without it. /mcp never answers 403 `insufficient_scope`, so there is no
+ * step-up to advertise.
+ */
+export const SUPPORTED_SCOPES: string[] = ['read']
 
 /** The kill switch (`MCP_ENABLED`, default on). */
 export function mcpEnabled(): boolean {

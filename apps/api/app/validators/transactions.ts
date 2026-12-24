@@ -1,3 +1,4 @@
+import { MAX_MEMO_LENGTH } from '@monkimoney/shared'
 import vine from '@vinejs/vine'
 import {
   ENTRY_KINDS,
@@ -27,7 +28,7 @@ const splitLine = () =>
   vine.object({
     categoryId: id(),
     amountCents: signedCents(),
-    memo: vine.string().trim().maxLength(255).nullable().optional(),
+    memo: vine.string().trim().maxLength(MAX_MEMO_LENGTH).nullable().optional(),
   })
 
 const payee = () => vine.string().trim().maxLength(120).nullable()

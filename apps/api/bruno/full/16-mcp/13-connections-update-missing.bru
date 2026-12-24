@@ -1,0 +1,31 @@
+meta {
+  name: Switch write on a connection that is not mine
+  type: http
+  seq: 13
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/oauth/connections/999999999
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "write": true
+  }
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq E_OAUTH_CONNECTION_NOT_FOUND
+}
+
+docs {
+  `oauth.connections.update`: body `{ write: boolean }` (strict) switches
+  `write` on or off for one of the person's own active grants →
+  `{ data: { id, displayName, trust, host, scopes, createdAt, lastUsedAt } }`
+  with `scopes` `["read"]` or `["read","write"]`; the next /mcp call acts
+  with it. Anyone else's (partner included), a revoked or a missing id
+  answers 404.
+}

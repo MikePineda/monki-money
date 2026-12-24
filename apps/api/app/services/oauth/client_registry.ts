@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import OauthClient from '#models/oauth_client'
 import { OAuthProtocolError } from '#services/oauth/oauth_error'
 import db from '@adonisjs/lucid/services/db'
+import logger from '@adonisjs/core/services/logger'
 import {
   GRANTED_SCOPES,
   MAX_REDIRECT_URIS_BYTES,
@@ -15,6 +16,12 @@ const MAX_REDIRECT_URIS = 10
 const CLIENT_NAME_MAX = 200
 
 const SUPPORTED_GRANT_TYPES = ['authorization_code', 'refresh_token']
+
+/**
+ * The advisory lock (namespace, key) one eviction holds: unique in the app
+ * (see RECURRING_LOCK_NAMESPACE in app/services/recurring/recurring_detector.ts).
+ */
+export const EVICTION_LOCK = [52_018, 1] as const
 
 /** The registration request (RFC 7591 §2) as the body parser hands it over. */
 export interface RegistrationRequest {
@@ -120,7 +127,13 @@ export default class ClientRegistry {
       redirectUris,
       lastGrantedAt: null,
     })
-    await this.evictOldestUngranted()
+    try {
+      await this.evictOldestUngranted()
+    } catch (error) {
+      // Housekeeping only: the client exists, and the next registration
+      // evicts again.
+      logger.warn({ err: error }, 'oauth: could not evict unapproved clients')
+    }
 
     return {
       client_id: client.clientId,
@@ -140,20 +153,33 @@ export default class ClientRegistry {
    * addresses), so this is what bounds the rows anonymous callers can
    * create. A client needs its row only until its person approves, minutes
    * later, so a flood from one address never reaches a fresh one.
+   *
+   * Best effort, one at a time: concurrent DELETEs of overlapping rows can
+   * deadlock each other, so a registration that finds another eviction
+   * running (the advisory lock is taken) skips it; that one, or the next
+   * registration, does the job. The bound may overshoot by a few rows for
+   * a moment, never for long. A failure is logged by `register`, never
+   * answered: the client was already created.
    */
   protected async evictOldestUngranted() {
-    await db
-      .from('oauth_clients')
-      .whereNull('last_granted_at')
-      .whereIn('id', (query) =>
-        query
-          .from('oauth_clients')
-          .select('id')
-          .whereNull('last_granted_at')
-          .orderBy('created_at', 'desc')
-          .orderBy('id', 'desc')
-          .offset(MAX_UNGRANTED_CLIENTS)
-      )
-      .delete()
+    await db.transaction(async (trx) => {
+      const lock = await trx.rawQuery('SELECT pg_try_advisory_xact_lock(?, ?) AS locked', [
+        ...EVICTION_LOCK,
+      ])
+      if (!lock.rows[0].locked) return
+      await trx
+        .from('oauth_clients')
+        .whereNull('last_granted_at')
+        .whereIn('id', (query) =>
+          query
+            .from('oauth_clients')
+            .select('id')
+            .whereNull('last_granted_at')
+            .orderBy('created_at', 'desc')
+            .orderBy('id', 'desc')
+            .offset(MAX_UNGRANTED_CLIENTS)
+        )
+        .delete()
+    })
   }
 }

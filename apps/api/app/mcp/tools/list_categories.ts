@@ -17,6 +17,7 @@ const output = z.object({
 
 export const listCategories = defineTool({
   name: 'list_categories',
+  access: 'read',
   title: 'Categories',
   description:
     "The household's category groups with their categories (ids and names in the reader's language). Use the ids with get_category_detail and search_transactions.",

@@ -9,6 +9,7 @@
  * whatever is left of the total (the split editor's rule, `split.ts`), so a
  * rounding or discount difference never blocks the save.
  */
+import { MAX_MEMO_LENGTH } from '@monkimoney/shared'
 import type { Cents } from './money'
 import { isIsoDate, type IsoDate } from './month'
 import { MAX_SPLIT_LINES, splitIssues, withRemainder, type SplitIssue } from './split'
@@ -42,8 +43,8 @@ export interface ReceiptDraft {
 /** How much to trust the reading, worded on the review screen. */
 export type ReceiptConfidence = 'high' | 'medium' | 'low'
 
-/** The API's limit on a split line's memo. */
-export const MAX_MEMO_LENGTH = 255
+/** The API's limit on a split line's memo (from `@monkimoney/shared`). */
+export { MAX_MEMO_LENGTH }
 
 /** A receipt line in the review: an id for selection, the words, the amount, its category. */
 export interface ReceiptLine {

@@ -17,6 +17,9 @@
       "body": "Hi,\n\n{inviterName} invited you to share the finances of {householdName} on monkimoney.\n\nAccept the invitation here:\n\n{url}\n\nThe invitation expires in 7 days."
     }
   },
+  "receipt": {
+    "otherLine": "Other on this receipt"
+  },
   "export": {
     "private": "Private",
     "joint": "Joint",

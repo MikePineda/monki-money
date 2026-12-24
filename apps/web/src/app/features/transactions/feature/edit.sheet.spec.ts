@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router'
 import { i18nTesting, i18nTestingProviders } from '../../../../testing/i18n-testing'
 import { aCategoryTree, aTransaction } from '../../../../testing/ledger-fixtures'
 import { tagsStoreStub } from '../../../../testing/tag-fixtures'
+import { HOUSEHOLD_TIME_ZONE } from '../../../core/platform/time-zone.token'
 import type { Transaction } from '../../../core/api/api-types'
 import { flattenCategories } from '../../../domain/category-tree'
 import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
@@ -25,7 +26,7 @@ class Host {
 }
 
 describe('EditSheetComponent: scan receipt', () => {
-  async function open(row: Transaction) {
+  async function open(row: Transaction, ready: 'save' | 'transfer' = 'save') {
     const tree = aCategoryTree()
     TestBed.configureTestingModule({
       imports: [i18nTesting()],
@@ -36,6 +37,7 @@ describe('EditSheetComponent: scan receipt', () => {
           { path: 'transactions', children: [] },
         ]),
         tagsStoreStub(),
+        { provide: HOUSEHOLD_TIME_ZONE, useValue: signal('Australia/Brisbane') },
         {
           provide: TransactionsStore,
           useValue: {
@@ -58,7 +60,7 @@ describe('EditSheetComponent: scan receipt', () => {
     const button = () =>
       document.querySelector<HTMLButtonElement>('[data-testid="transactions.edit.scanReceipt"]')
     await vi.waitFor(() =>
-      expect(document.querySelector('[data-testid="transactions.edit.save"]')).not.toBeNull()
+      expect(document.querySelector(`[data-testid="transactions.edit.${ready}"]`)).not.toBeNull()
     )
     return { fixture, button }
   }
@@ -127,5 +129,60 @@ describe('EditSheetComponent: scan receipt', () => {
     button()?.click()
     await fixture.whenStable()
     expect(TestBed.inject(Router).url).not.toContain('/scan')
+  })
+
+  it('test_a_row_an_assistant_added_says_so_quietly', async () => {
+    await open(aTransaction({ id: 44, addedWith: 'Claude' }))
+
+    const trace = document.querySelector<HTMLElement>('[data-testid="transactions.edit.addedWith"]')
+    expect(trace?.textContent?.trim()).toBe('Added with Claude')
+    expect(trace?.classList).toContain('text-ink-3')
+  })
+
+  it('test_the_trace_sits_at_the_top_before_the_form_fields', async () => {
+    await open(aTransaction({ id: 46, addedWith: 'Claude' }))
+
+    const trace = document.querySelector('[data-testid="transactions.edit.addedWith"]')
+    const form = document.querySelector('app-transaction-form')
+    expect(trace).not.toBeNull()
+    expect(form).not.toBeNull()
+    expect(trace!.compareDocumentPosition(form!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('test_a_row_a_person_added_has_no_trace_line', async () => {
+    await open(aTransaction({ id: 45, addedWith: null, changedWith: null }))
+
+    expect(document.querySelector('[data-testid="transactions.edit.addedWith"]')).toBeNull()
+    expect(document.querySelector('[data-testid="transactions.edit.changedWith"]')).toBeNull()
+  })
+
+  it('test_a_row_an_assistant_changed_says_so_quietly_with_the_day', async () => {
+    // Late on the 19th in UTC is already the 20th for a household in Brisbane.
+    const changedWith = { name: 'Claude', at: '2026-12-19T22:30:00.000Z' }
+    await open(aTransaction({ id: 47, changedWith }))
+
+    const trace = document.querySelector<HTMLElement>(
+      '[data-testid="transactions.edit.changedWith"]'
+    )
+    expect(trace?.textContent?.trim()).toBe('Changed with Claude on 20 Dec 2026')
+    expect(trace?.classList).toContain('text-ink-3')
+    expect(document.querySelector('[data-testid="transactions.edit.addedWith"]')).toBeNull()
+  })
+
+  it('test_a_row_an_assistant_added_never_says_changed_too', async () => {
+    const changedWith = { name: 'Claude', at: '2026-12-19T22:30:00.000Z' }
+    await open(aTransaction({ id: 48, addedWith: 'Claude', changedWith }))
+
+    expect(document.querySelector('[data-testid="transactions.edit.addedWith"]')).not.toBeNull()
+    expect(document.querySelector('[data-testid="transactions.edit.changedWith"]')).toBeNull()
+  })
+
+  it('test_a_transfer_an_assistant_tagged_says_so', async () => {
+    const changedWith = { name: 'Claude', at: '2026-12-19T22:30:00.000Z' }
+    await open(aTransaction({ id: 49, kind: 'transfer', transferId: 5, changedWith }), 'transfer')
+
+    expect(
+      document.querySelector('[data-testid="transactions.edit.changedWith"]')?.textContent?.trim()
+    ).toBe('Changed with Claude on 20 Dec 2026')
   })
 })

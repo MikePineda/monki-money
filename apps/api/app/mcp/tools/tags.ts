@@ -47,6 +47,7 @@ const range = {
 
 export const listTags = defineTool({
   name: 'list_tags',
+  access: 'read',
   title: 'Tags',
   description:
     'Every tag in use (a trip, an event) with what it adds up to: spent, income, net and set aside, optionally within a date range. Most recently used first.',
@@ -62,6 +63,7 @@ export const listTags = defineTool({
 
 export const getTagDetail = defineTool({
   name: 'get_tag_detail',
+  access: 'read',
   title: 'Tag detail',
   description:
     'One tag (exact name, as list_tags gives it) by category, by month and by person, optionally within a date range.',

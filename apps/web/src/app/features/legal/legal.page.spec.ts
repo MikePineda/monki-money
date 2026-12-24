@@ -29,6 +29,16 @@ describe('LegalPage', () => {
     expect(paragraph).toContain('disconnect it at any time in Settings')
   })
 
+  it('test_the_privacy_policy_says_it_only_reads_unless_the_person_lets_it_add', async () => {
+    const root = await render('privacy')
+
+    const paragraph = root.querySelector('[data-testid="legal.extra"]')?.textContent ?? ''
+    expect(paragraph).not.toContain('It cannot change anything.')
+    expect(paragraph).toContain(
+      "By default it can only read. If you switch on adding and categorising, it can also add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones; it can never delete movements, move money or change amounts."
+    )
+  })
+
   it('test_the_paragraph_is_in_spanish_too', async () => {
     const root = await render('privacy', 'es')
 
@@ -37,6 +47,10 @@ describe('LegalPage', () => {
     expect(paragraph).toContain('incluidos tus movimientos privados completos.')
     expect(paragraph).toContain(
       'De los privados de tu pareja solo recibe fecha, monto, cuenta, quién pagó y datos técnicos como el estado, nunca el comercio, las notas, la categoría ni las etiquetas.'
+    )
+    expect(paragraph).not.toContain('No puede cambiar nada.')
+    expect(paragraph).toContain(
+      'De entrada solo puede leer. Si activas registrar y clasificar, también puede agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar; nunca puede borrar movimientos, mover dinero ni cambiar montos.'
     )
   })
 

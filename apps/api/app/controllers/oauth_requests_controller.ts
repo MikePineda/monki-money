@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import { isoTimestamp } from '#domain/time/iso_timestamp'
+import { oauthApproveValidator } from '#validators/oauth'
 import AuthorizationService from '#services/oauth/authorization_service'
 
 /**
@@ -32,14 +33,18 @@ export default class OauthRequestsController {
   /**
    * POST /oauth/requests/:requestId/approve: needs a verified email and an
    * active household (the household middleware chain); binds the request
-   * to the logged-in person. `{ data: { redirectUrl } }` carries the code.
+   * to the logged-in person. Body `{ write?: boolean }` (strict, off by
+   * default): the consent screen's switch. `{ data: { redirectUrl } }`
+   * carries the code.
    */
   async approve(ctx: HttpContext) {
     const { requestId } = ctx.params
+    const { write } = await ctx.request.validateUsing(oauthApproveValidator)
     const redirectUrl = await this.authorization.approve(
       String(requestId),
       ctx.auth.getUserOrFail(),
-      ctx.household
+      ctx.household,
+      { write: write === true }
     )
     return { data: { redirectUrl } }
   }

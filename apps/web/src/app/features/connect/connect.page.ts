@@ -12,8 +12,9 @@ import type { IconName } from '../../shared/icons/icon-names'
 import { BannerComponent } from '../../shared/ui/banner/banner.component'
 import { ButtonComponent } from '../../shared/ui/button/button.component'
 import { CardComponent } from '../../shared/ui/card/card.component'
+import { CheckboxComponent } from '../../shared/ui/checkbox/checkbox.component'
 import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state.component'
-import { whoIsAsking } from './consent-copy'
+import { consentAccess, whoIsAsking } from './consent-copy'
 
 /** What stands between the person and approving: fixed elsewhere, then back here. */
 type Blocker = 'verify' | 'household' | 'inactive'
@@ -38,7 +39,6 @@ const BLOCKER_PATHS: Record<Exclude<Blocker, 'inactive'>, string> = {
 const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
   { icon: 'eye', key: 'connect.canSee.ledger' },
   { icon: 'users', key: 'connect.canSee.shared' },
-  { icon: 'lock', key: 'connect.canSee.readOnly' },
 ]
 
 /**
@@ -46,11 +46,14 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
  * the authorize endpoint sends the browser. It says who asks (judged by the
  * redirect URI: Claude, a program on this device, or a host the app cannot
  * vouch for, shown plainly), where the answer goes, and what the assistant
- * will be able to read, in plain words. A request is bound to no browser
+ * will be able to read, in plain words. A switch, off by default, also lets
+ * it add and categorise (the grant gets `write`); the last line and the
+ * approve button follow it so both stay true (consent-copy.ts). A request is bound to no browser
  * (anyone can send someone its link), so it always says to continue only if
  * the person started it. Approve and Cancel both end with a
  * full navigation to the client's redirect URI; nothing is ever approved
- * without the tap.
+ * without the tap. The two stay together at the bottom of the screen, so
+ * saying no never takes more scrolling than saying yes.
  *
  * A person who cannot approve yet (email not verified, no household) gets
  * the way forward; those screens come back here (pending-connect.ts). An
@@ -59,7 +62,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
  * No Eme here: this is a security decision, not a moment.
  *
  * Scoped keys used from TypeScript, declared for transloco-keys-manager:
- * t(connect.canSee.ledger, connect.canSee.shared, connect.canSee.readOnly)
+ * t(connect.canSee.ledger, connect.canSee.shared)
  */
 @Component({
   selector: 'app-connect-page',
@@ -67,6 +70,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
     BannerComponent,
     ButtonComponent,
     CardComponent,
+    CheckboxComponent,
     EmptyStateComponent,
     IconComponent,
     TranslocoPipe,
@@ -177,7 +181,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
         <h1 class="text-title text-ink-1">{{ 'connect.title' | transloco }}</h1>
 
         @if (who(); as asking) {
-          <app-card class="mt-6 gap-3!" data-testid="connect.request">
+          <app-card class="mt-4 gap-2!" data-testid="connect.request">
             <p
               class="flex items-start gap-2 text-body-strong text-ink-1"
               data-testid="connect.who"
@@ -193,7 +197,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
                 {{ 'connect.started' | transloco }}
               </p>
             }
-            <div class="flex flex-col gap-0.5 border-t border-line pt-3">
+            <div class="flex flex-wrap items-baseline gap-x-2 border-t border-line pt-2">
               <span class="text-caption text-ink-3">{{ 'connect.host' | transloco }}</span>
               <span class="text-body break-all text-ink-1" data-testid="connect.host">{{
                 request()?.redirectHost
@@ -202,34 +206,58 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
           </app-card>
         }
 
-        <h2 class="mt-6 text-body-strong text-ink-1">{{ 'connect.canSee.title' | transloco }}</h2>
-        <ul class="mt-3 flex flex-col gap-3" data-testid="connect.scopes">
+        <h2 class="mt-4 text-body-strong text-ink-1" data-testid="connect.canSee">
+          {{ access().heading | transloco }}
+        </h2>
+        <ul class="mt-2 flex flex-col gap-2" data-testid="connect.scopes">
           @for (line of scopeLines; track line.key) {
             <li class="flex items-start gap-3 text-body text-ink-1">
               <app-icon [name]="line.icon" class="mt-0.5 shrink-0 text-ink-2" />
               <span>{{ line.key | transloco }}</span>
             </li>
           }
+          <li class="flex items-start gap-3 text-body text-ink-1" data-testid="connect.access">
+            <app-icon [name]="access().icon" class="mt-0.5 shrink-0 text-ink-2" />
+            <span>{{ access().line | transloco }}</span>
+          </li>
         </ul>
-        <p class="mt-4 text-caption text-ink-2" data-testid="connect.provider">
-          {{ 'connect.provider' | transloco }}
+        <app-checkbox
+          class="mt-2 border-t border-line"
+          data-testid="connect.write"
+          [disabled]="busy() !== null || leaving()"
+          [(checked)]="write"
+        >
+          <span class="flex flex-col">
+            <span>{{ 'connect.write.label' | transloco }}</span>
+            <span class="text-caption text-ink-3" data-testid="connect.writeHint">{{
+              'connect.write.hint' | transloco
+            }}</span>
+          </span>
+        </app-checkbox>
+        <p class="mt-1 text-caption text-ink-2" data-testid="connect.provider">
+          {{ access().provider | transloco }}
         </p>
         @if (email(); as address) {
-          <p class="mt-2 text-caption text-ink-3" data-testid="connect.account">
+          <p class="mt-1 text-caption text-ink-3" data-testid="connect.account">
             {{ 'connect.account' | transloco: { email: address } }}
           </p>
         }
 
-        @if (failure(); as message) {
-          <app-banner
-            class="mt-6"
-            data-testid="connect.error"
-            status="critical"
-            [message]="message.key | transloco: message.params ?? {}"
-          />
-        }
-
-        <div class="mt-auto flex flex-col gap-2 pt-8">
+        <!-- Both answers in one bar: on a screen too short for the facts they scroll
+             above it, and Cancel stays as easy to reach as Allow. -->
+        <div class="min-h-2 flex-1"></div>
+        <div
+          class="sticky bottom-0 mb-[calc(-1*max(24px,var(--safe-bottom)))] flex flex-col gap-1 border-t border-line bg-surface-0 pt-2 pb-[max(16px,var(--safe-bottom))]"
+          data-testid="connect.actions"
+        >
+          @if (failure(); as message) {
+            <app-banner
+              class="mb-1"
+              data-testid="connect.error"
+              status="critical"
+              [message]="message.key | transloco: message.params ?? {}"
+            />
+          }
           @if (leaving()) {
             <p role="status" class="sr-only">{{ 'connect.leaving' | transloco }}</p>
           }
@@ -242,7 +270,7 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
             [loading]="busy() === 'approve'"
             (click)="decide('approve')"
           >
-            {{ 'connect.approve' | transloco }}
+            {{ access().approve | transloco }}
           </button>
           <button
             appButton
@@ -280,6 +308,9 @@ export default class ConnectPage implements OnInit {
   protected readonly busy = signal<'approve' | 'deny' | null>(null)
   /** Approved or cancelled: the browser is on its way to the client. */
   protected readonly leaving = signal(false)
+  /** The "add and categorise" switch: off unless the person turns it on. */
+  protected readonly write = signal(false)
+  protected readonly access = computed(() => consentAccess(this.write()))
 
   private readonly sessionBlocker = computed<Blocker | null>(() => {
     if (!this.session.isVerified()) {
@@ -301,7 +332,7 @@ export default class ConnectPage implements OnInit {
 
   protected readonly who = computed(() => {
     const request = this.request()
-    return request ? whoIsAsking(request) : null
+    return request ? whoIsAsking(request, this.write()) : null
   })
 
   protected readonly email = computed(() => this.session.user()?.email ?? '')
@@ -343,7 +374,9 @@ export default class ConnectPage implements OnInit {
     this.failure.set(null)
     try {
       const redirectUrl =
-        decision === 'approve' ? await this.api.approve(requestId) : await this.api.deny(requestId)
+        decision === 'approve'
+          ? await this.api.approve(requestId, this.write())
+          : await this.api.deny(requestId)
       clearPendingConnect(this.window)
       this.leaving.set(true)
       this.leaveApp(redirectUrl)

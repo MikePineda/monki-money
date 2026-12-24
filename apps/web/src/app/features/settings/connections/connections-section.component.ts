@@ -13,6 +13,7 @@ import { formatDay } from '../../../domain/dates'
 import { relativeTime } from '../../../domain/relative-time'
 import { BottomSheetService } from '../../../shared/ui/bottom-sheet/bottom-sheet.service'
 import { CardComponent } from '../../../shared/ui/card/card.component'
+import { CheckboxComponent } from '../../../shared/ui/checkbox/checkbox.component'
 import { openConfirmSheet } from '../../../shared/ui/confirm-sheet/confirm-sheet.component'
 import { IconButtonComponent } from '../../../shared/ui/icon-button/icon-button.component'
 import { ButtonComponent } from '../../../shared/ui/button/button.component'
@@ -30,13 +31,29 @@ const SHEET_KEYS = {
   cancel: 'connections.sheet.cancel',
 }
 
+/** The "add and categorise" confirmation's scoped keys (declared below). */
+const WRITE_SHEET_KEYS = {
+  title: 'connections.writeSheet.title',
+  body: 'connections.writeSheet.body',
+  confirm: 'connections.writeSheet.confirm',
+  cancel: 'connections.writeSheet.cancel',
+}
+
+/** Whether a connection may also add and categorise (the grant's `write` scope). */
+function canWrite(connection: OauthConnection): boolean {
+  return connection.scopes.includes('write')
+}
+
 /**
  * Settings → Connections: the MCP connector, for people who want Claude
  * (or another assistant) to read their monkimoney. The server URL
  * (`<origin>/mcp`) with a copy button, three short steps for Claude, and
  * the person's own connections (name, host unless it is Claude, since
- * when, last used) with
- * Disconnect behind a confirmation. Only the person's own: a connection is
+ * when, last used, whether it can only read or also add) with
+ * Disconnect behind a confirmation. A switch per connection lets it also
+ * add and categorise: turning it on asks first (what it can and cannot do)
+ * and the box stays unticked until the scope is saved; turning it off
+ * applies at once; a refusal puts the switch back. Only the person's own: a connection is
  * a personal security setting, the partner never sees it. Hidden while the
  * API's kill switch is off (`mcpEnabled` in `GET /config`).
  *
@@ -44,10 +61,19 @@ const SHEET_KEYS = {
  * t(connections.copied, connections.copyFailed, connections.disconnected)
  * t(connections.sheet.title, connections.sheet.body)
  * t(connections.sheet.confirm, connections.sheet.cancel)
+ * t(connections.writeSheet.title, connections.writeSheet.body)
+ * t(connections.writeSheet.confirm, connections.writeSheet.cancel)
  */
 @Component({
   selector: 'app-connections-section',
-  imports: [ButtonComponent, CardComponent, IconButtonComponent, SkeletonComponent, TranslocoPipe],
+  imports: [
+    ButtonComponent,
+    CardComponent,
+    CheckboxComponent,
+    IconButtonComponent,
+    SkeletonComponent,
+    TranslocoPipe,
+  ],
   providers: [
     provideTranslocoScope({
       scope: 'connections',
@@ -122,36 +148,56 @@ const SHEET_KEYS = {
               <ul class="-mx-4 -mb-4" data-testid="connections.list">
                 @for (row of rows(); track row.connection.id) {
                   <li
-                    class="flex items-center gap-1 border-t border-line py-2 pr-1 pl-4"
+                    class="flex flex-col border-t border-line py-2 pr-1 pl-4"
                     [attr.data-testid]="'connections.item.' + row.connection.id"
                   >
-                    <span class="flex min-w-0 flex-1 flex-col">
-                      <span class="truncate text-body text-ink-1">{{
-                        row.connection.displayName
-                      }}</span>
-                      <span class="text-caption text-ink-3">
-                        @if (row.host; as host) {
-                          <span data-testid="connections.host">{{ host }}</span> ·
-                        }
-                        {{ 'connections.since' | transloco: { date: row.since } }} ·
-                        @if (row.lastUsed; as when) {
-                          {{ 'connections.lastUsed' | transloco: { when } }}
-                        } @else {
-                          {{ 'connections.neverUsed' | transloco }}
-                        }
+                    <div class="flex items-center gap-1">
+                      <span class="flex min-w-0 flex-1 flex-col">
+                        <span class="truncate text-body text-ink-1">{{
+                          row.connection.displayName
+                        }}</span>
+                        <span class="text-caption text-ink-3">
+                          @if (row.host; as host) {
+                            <span data-testid="connections.host">{{ host }}</span> ·
+                          }
+                          {{ 'connections.since' | transloco: { date: row.since } }} ·
+                          @if (row.lastUsed; as when) {
+                            {{ 'connections.lastUsed' | transloco: { when } }}
+                          } @else {
+                            {{ 'connections.neverUsed' | transloco }}
+                          }
+                        </span>
                       </span>
-                    </span>
-                    <button
-                      appButton
-                      type="button"
-                      variant="link"
-                      data-testid="connections.disconnect"
-                      [disabled]="busy()"
-                      (click)="disconnect(row.connection)"
-                    >
-                      {{ 'connections.disconnect' | transloco
-                      }}<span class="sr-only">: {{ row.connection.displayName }}</span>
-                    </button>
+                      <button
+                        appButton
+                        type="button"
+                        variant="link"
+                        data-testid="connections.disconnect"
+                        [disabled]="busy()"
+                        (click)="disconnect(row.connection)"
+                      >
+                        {{ 'connections.disconnect' | transloco
+                        }}<span class="sr-only">: {{ row.connection.displayName }}</span>
+                      </button>
+                    </div>
+                    <span class="text-caption text-ink-2" data-testid="connections.access">{{
+                      (row.write ? 'connections.access.write' : 'connections.access.read')
+                        | transloco
+                    }}</span>
+                    <!-- Keyed by revision: a declined or refused switch is drawn again from the saved value. -->
+                    @for (revision of [revision()]; track revision) {
+                      <app-checkbox
+                        class="pr-3"
+                        data-testid="connections.write"
+                        [checked]="row.write"
+                        [disabled]="busy()"
+                        (click)="holdUntilConfirmed($event, row.connection)"
+                        (checkedChange)="setWrite(row.connection, $event)"
+                      >
+                        {{ 'connections.write' | transloco
+                        }}<span class="sr-only">: {{ row.connection.displayName }}</span>
+                      </app-checkbox>
+                    }
                   </li>
                 }
               </ul>
@@ -180,6 +226,12 @@ export class ConnectionsSectionComponent implements OnInit {
   protected readonly state = signal<ListState>('loading')
   private readonly connections = signal<OauthConnection[]>([])
   protected readonly busy = signal(false)
+  /**
+   * Bumped when a switch must be drawn again from the saved value: a
+   * checkbox keeps the state the tap gave it when the bound value ends
+   * where it started (a declined confirmation, a refusal).
+   */
+  protected readonly revision = signal(0)
 
   protected readonly rows = computed(() => {
     const timeZone = this.session.household()?.timezone ?? 'UTC'
@@ -187,6 +239,7 @@ export class ConnectionsSectionComponent implements OnInit {
     const now = new Date()
     return this.connections().map((connection) => ({
       connection,
+      write: canWrite(connection),
       // A name anyone could pick: anything but Claude also shows its host.
       host:
         connection.trust !== 'known' && connection.host !== connection.displayName
@@ -232,8 +285,9 @@ export class ConnectionsSectionComponent implements OnInit {
     const name = connection.displayName
     const confirmed = await firstValueFrom(
       openConfirmSheet(this.sheets, {
-        title: this.transloco.translate(SHEET_KEYS.title, { name }),
-        body: this.transloco.translate(SHEET_KEYS.body),
+        // The name goes in the body: a long host would be cut in the title.
+        title: this.transloco.translate(SHEET_KEYS.title),
+        body: this.transloco.translate(SHEET_KEYS.body, { name }),
         confirmLabel: this.transloco.translate(SHEET_KEYS.confirm),
         cancelLabel: this.transloco.translate(SHEET_KEYS.cancel),
         destructive: true,
@@ -258,6 +312,70 @@ export class ConnectionsSectionComponent implements OnInit {
     } finally {
       this.busy.set(false)
     }
+  }
+
+  /**
+   * Turning on must not tick the box before the person confirms: the tap's
+   * click is cancelled (the browser then leaves the box as it was and sends
+   * no change), and the confirmation runs instead. The box ticks only once
+   * the API has saved the scope. Clicks on the label text are let through:
+   * the browser forwards them to the input, which lands here.
+   */
+  protected holdUntilConfirmed(event: MouseEvent, connection: OauthConnection): void {
+    if (!(event.target instanceof HTMLInputElement) || canWrite(connection)) {
+      return
+    }
+    event.preventDefault()
+    void this.setWrite(connection, true)
+  }
+
+  /**
+   * Turning on asks first; turning off applies at once. The API's answer
+   * replaces the row; a refusal puts the switch back and says why, and a
+   * connection already gone (404) just leaves the list.
+   */
+  protected async setWrite(connection: OauthConnection, write: boolean): Promise<void> {
+    if (this.busy() || write === canWrite(connection)) {
+      this.redraw()
+      return
+    }
+    if (write && !(await this.confirmWrite(connection.displayName))) {
+      this.redraw()
+      return
+    }
+    this.busy.set(true)
+    try {
+      const updated = await this.api.setWrite(connection.id, write)
+      this.connections.update((list) =>
+        list.map((listed) => (listed.id === updated.id ? updated : listed))
+      )
+    } catch (error) {
+      const failure = toApiError(error)
+      if (hasStatus(failure, 404)) {
+        this.forget(connection.id)
+        return
+      }
+      this.redraw()
+      const message = failureMessage(failure)
+      this.toasts.show({ messageKey: message.key, params: message.params, status: 'critical' })
+    } finally {
+      this.busy.set(false)
+    }
+  }
+
+  private confirmWrite(name: string): Promise<boolean> {
+    return firstValueFrom(
+      openConfirmSheet(this.sheets, {
+        title: this.transloco.translate(WRITE_SHEET_KEYS.title),
+        body: this.transloco.translate(WRITE_SHEET_KEYS.body, { name }),
+        confirmLabel: this.transloco.translate(WRITE_SHEET_KEYS.confirm),
+        cancelLabel: this.transloco.translate(WRITE_SHEET_KEYS.cancel),
+      })
+    )
+  }
+
+  private redraw(): void {
+    this.revision.update((value) => value + 1)
   }
 
   private forget(id: number): void {

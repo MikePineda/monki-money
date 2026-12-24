@@ -152,6 +152,10 @@ router
                   .get('connections', [controllers.OauthConnections, 'index'])
                   .as('connections.index')
                 router
+                  .patch('connections/:id', [controllers.OauthConnections, 'update'])
+                  .where('id', id)
+                  .as('connections.update')
+                router
                   .delete('connections/:id', [controllers.OauthConnections, 'destroy'])
                   .where('id', id)
                   .as('connections.destroy')

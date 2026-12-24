@@ -27,7 +27,9 @@ export interface ConfirmSheetData {
   imports: [BottomSheetComponent, ButtonComponent],
   template: `
     <app-bottom-sheet [title]="data.title">
-      <p class="px-4 pb-4 text-body text-ink-2" data-testid="confirm.body">{{ data.body }}</p>
+      <p class="px-4 pb-4 text-body wrap-break-word text-ink-2" data-testid="confirm.body">
+        {{ data.body }}
+      </p>
       <div sheetFooter class="flex flex-col gap-2">
         <button
           appButton
