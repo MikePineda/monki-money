@@ -1,0 +1,34 @@
+meta {
+  name: Merchant breakdown
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/reports/merchants/detail?key={{merchantKey}}&months=3&month={{month}}
+  body: none
+  auth: none
+}
+
+params:query {
+  key: {{merchantKey}}
+  months: 3
+  month: {{month}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.key: eq {{merchantKey}}
+  res.body.data.points.length: eq 3
+  res.body.data.totalCents: gt 0
+  res.body.data.purchaseCount: gte 1
+  res.body.data.itemisedCount: isNumber
+}
+
+docs {
+  `reports.merchants.detail`: `?key=&months=6&month=` → `{ key, name,
+  totalCents, purchaseCount, itemisedCount, itemisedCents, byCategory[],
+  points[{ month, totalCents }] }`. Split rows count by their lines'
+  categories; `itemisedCount`/`itemisedCents` are the purchases split into
+  lines (coverage). An unknown key answers zeros.
+}

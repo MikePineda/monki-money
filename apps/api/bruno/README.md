@@ -28,7 +28,7 @@ The tiers are the two top-level folders. `bru run <folder>` selects one;
 | `05-transactions` | 11       | create (and its `clientId` replay), quick add, suggestions, list filters, show, update, splits, bulk categorize                                       |
 | `06-transfers`    | 3        | create, show, update                                                                                                                                  |
 | `07-payslips`     | 6        | create (with the transfer of the net), list, candidates, delete, the transfer's delete                                                                |
-| `08-reports`      | 4        | month, trend, category, balances                                                                                                                      |
+| `08-reports`      | 7        | month, trend, category, balances, items, merchants, merchant detail                                                                                   |
 | `09-tags`         | 2        | list, show                                                                                                                                            |
 | `10-goals`        | 12       | goals CRUD, projection, reorder; a goal without an account: log, list and delete a contribution                                                       |
 | `11-insights`     | 2        | generate, show (fake LLM in the E2E stack; 503 without an LLM)                                                                                        |
