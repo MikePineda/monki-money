@@ -250,6 +250,8 @@
     "classified": "AI suggestions are in.",
     "undecided": "Some movements still need a decision.",
     "matchUnavailable": "Row {row} ({date}) is linked to a movement another import or an edit already took. Link it again or keep it as new.",
+    "transferClaimed": "Row {row} ({date}) would count twice: its other side in {account} is the movement of {otherDate}. If that money is already in both accounts, ignore it. If it is only in {account}, keep it as new. If they are not the same, ignore it and add it by hand.",
+    "transferClaimedPrivate": "Row {row} ({date}) would count twice: its other side in {account} is a private movement. If they are the same, keep it as new, or ignore it if you already did. If not, ignore it and add it by hand.",
     "cancelled": "Import cancelled.",
     "closed": "This import was already closed.",
     "quota": "The AI allowance of your plan is used up this month.",

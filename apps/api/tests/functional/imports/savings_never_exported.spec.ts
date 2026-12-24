@@ -739,6 +739,104 @@ test.group('Imports: savings exports beside transfers that will never be exporte
     }
   })
 
+  test('test_a_moved_rule_filed_under_a_third_account_settles_there_unless_learning_is_off', async ({
+    client,
+    assert,
+  }) => {
+    for (const learnRule of [true, false]) {
+      const { home, saverId, everyday, partners, later } = await movedRule(client, assert)
+      const next = await uploadCsv(client, home.owner, everyday.export('2026-04-01', '2026-04-30'))
+      next.assertStatus(201)
+      const nextBatch = next.body().data[0]
+      const asked = await rowWithDetails(client, home.owner, nextBatch.id, partners.details)
+
+      const decided = await confirm(client, home.owner, nextBatch.id, [
+        {
+          rowId: asked.id,
+          resolution: 'transfer_leg',
+          transferAccountId: home.hnry.id,
+          ...(learnRule ? {} : { learnRule: false }),
+        },
+      ])
+
+      decided.assertStatus(200)
+      const rule = await emergencyRule(home)
+      const following = await uploadCsv(
+        client,
+        home.owner,
+        everyday.export('2026-05-01', '2026-05-31')
+      )
+      following.assertStatus(201)
+      const row = await rowWithDetails(
+        client,
+        home.owner,
+        following.body().data[0].id,
+        later.details
+      )
+      if (learnRule) {
+        // The person's pick is the answer: the rule names the third account and files alone.
+        assert.include(rule.serialize(), {
+          transferAccountId: home.hnry.id,
+          retargetedFromAccountId: null,
+        })
+        assert.include(row, { resolution: 'transfer_leg', needsReview: false })
+        assert.equal(row.transfer.accountId, home.hnry.id)
+      } else {
+        // Once, without learning: the rule is untouched and keeps asking.
+        assert.include(rule.serialize(), {
+          transferAccountId: saverId,
+          retargetedFromAccountId: home.savings.id,
+        })
+        assert.include(row, { resolution: 'needs_confirmation', needsReview: true })
+        assert.include(row.reasons, 'transfer_rule_unproven')
+      }
+    }
+  })
+
+  test('test_a_longer_memo_filed_under_a_third_account_leaves_the_moved_rule_asking', async ({
+    client,
+    assert,
+  }) => {
+    // `Emergency (car)` reaches the moved `emergency` rule by its base key only.
+    const { home, saverId, everyday, partners, later } = await movedRule(client, assert)
+    const car: Movement = { ...partners, details: 'ONLINE D0000000005 Emergency (car)' }
+    const history = new BankHistory(EVERYDAY_NUMBER, 100_000, [
+      ...everyday.movements.filter((movement) => movement.details !== partners.details),
+      car,
+    ])
+    const next = await uploadCsv(client, home.owner, history.export('2026-04-01', '2026-04-30'))
+    next.assertStatus(201)
+    const nextBatch = next.body().data[0]
+    const asked = await rowWithDetails(client, home.owner, nextBatch.id, car.details)
+    assert.equal(asked.resolution, 'needs_confirmation')
+    assert.equal(asked.merchantFullKey, 'emergency car')
+
+    const decided = await confirm(client, home.owner, nextBatch.id, [
+      { rowId: asked.id, resolution: 'transfer_leg', transferAccountId: home.hnry.id },
+    ])
+
+    decided.assertStatus(200)
+    const learned = await MerchantRule.query()
+      .where('household_id', home.household.id)
+      .where('pattern', 'emergency car')
+      .firstOrFail()
+    assert.equal(learned.transferAccountId, home.hnry.id, 'the longer memo has its own rule')
+    const rule = await emergencyRule(home)
+    assert.include(rule.serialize(), {
+      transferAccountId: saverId,
+      retargetedFromAccountId: home.savings.id,
+    })
+    const following = await uploadCsv(
+      client,
+      home.owner,
+      history.export('2026-05-01', '2026-05-31')
+    )
+    following.assertStatus(201)
+    const row = await rowWithDetails(client, home.owner, following.body().data[0].id, later.details)
+    assert.include(row, { resolution: 'needs_confirmation', needsReview: true })
+    assert.equal(row.transfer.accountId, saverId)
+  })
+
   test('test_editing_a_moved_rules_priority_in_settings_keeps_it_asking', async ({
     client,
     assert,

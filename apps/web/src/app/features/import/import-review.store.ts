@@ -396,14 +396,29 @@ export class ImportReviewStore {
       } else if (code === 'E_IMPORT_MATCH_UNAVAILABLE') {
         // The movement a row was linked to was taken meanwhile: show the batch as it is now.
         const row = Number(errorPayload(error)['row'])
-        const day = errorPayload(error)['date']
-        const date =
-          typeof day === 'string' ? formatWeekdayDate(day, this.locale(), { withYear: true }) : ''
+        const date = this.dayOf(errorPayload(error)['date'])
         await this.load(id)
         this.toasts.show({
           /** t(import.toast.matchUnavailable) */
           messageKey: 'import.toast.matchUnavailable',
           params: { row, date },
+          status: 'warning',
+        })
+      } else if (code === 'E_IMPORT_TRANSFER_CLAIMED') {
+        // The other account's bank row already stands for this transfer: say which one.
+        const payload = errorPayload(error)
+        await this.load(id)
+        this.toasts.show({
+          /** t(import.toast.transferClaimed, import.toast.transferClaimedPrivate) */
+          messageKey: payload['isPrivate']
+            ? 'import.toast.transferClaimedPrivate'
+            : 'import.toast.transferClaimed',
+          params: {
+            row: Number(payload['row']),
+            date: this.dayOf(payload['date']),
+            account: String(payload['otherAccount'] ?? ''),
+            otherDate: this.dayOf(payload['otherDate']),
+          },
           status: 'warning',
         })
       } else {
@@ -436,6 +451,11 @@ export class ImportReviewStore {
   }
 
   /* ------------------------------------------------------------ internals */
+
+  /** A date of an error body as the locale writes it, empty when there is none. */
+  private dayOf(day: unknown): string {
+    return typeof day === 'string' ? formatWeekdayDate(day, this.locale(), { withYear: true }) : ''
+  }
 
   /**
    * Takes a fresh copy of the batch. While polling, rows with a decision
