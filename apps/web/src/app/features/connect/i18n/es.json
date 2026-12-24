@@ -3,9 +3,9 @@
   "loading": "Cargando la solicitud",
   "who": {
     "known": "{name} quiere leer tu monkimoney.",
-    "knownWrite": "{name} quiere leer y registrar en tu monkimoney.",
+    "knownWrite": "{name} quiere leer y editar tu monkimoney.",
     "local": "Un programa en este dispositivo quiere leer tu monkimoney.",
-    "localWrite": "Un programa en este dispositivo quiere leer y registrar en tu monkimoney.",
+    "localWrite": "Un programa en este dispositivo quiere leer y editar tu monkimoney.",
     "unknown": "monkimoney no puede confirmar quién lo pide. Continúa solo si tú lo iniciaste."
   },
   "started": "Continúa solo si tú lo iniciaste.",
@@ -13,16 +13,16 @@
   "account": "Sesión de {email}",
   "canSee": {
     "title": "Podrá ver",
-    "titleWrite": "Podrá ver y registrar",
+    "titleWrite": "Podrá ver, registrar y editar",
     "ledger": "Movimientos, saldos y metas de tu hogar",
     "shared": "Tus movimientos privados completos; de los de tu pareja, solo fecha, monto, cuenta y quién pagó, nunca en qué fue",
     "readOnly": "Solo lectura: no puede agregar, cambiar ni borrar nada",
-    "readAndAdd": "Lectura y registro: nunca puede borrar movimientos ni mover dinero"
+    "readAndAdd": "Lectura y edición: nunca puede borrar nada"
   },
   "provider": "Lo que lea llega al proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
-  "providerWrite": "Lo que lea o registre pasa por el proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
+  "providerWrite": "Lo que lea o cambie pasa por el proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
   "approve": "Permitir lectura",
-  "approveWrite": "Permitir lectura y registro",
+  "approveWrite": "Permitir lectura y edición",
   "cancel": "Cancelar",
   "leaving": "Regresándote",
   "expired": {
@@ -45,7 +45,7 @@
   },
   "home": "Ir a monkimoney",
   "write": {
-    "label": "También puede registrar y clasificar",
-    "hint": "Puede agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar. Nunca puede borrar, mover dinero ni cambiar montos."
+    "label": "También puede registrar y editar",
+    "hint": "Puede registrar y editar movimientos, transferencias, recibos de pago, metas, cuentas, categorías, reglas, pagos recurrentes, etiquetas, tu perfil y tus notificaciones. Nunca puede borrar nada ni cambiar contraseñas, correo, inicio de sesión, conexiones ni personas."
   }
 }

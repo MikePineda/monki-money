@@ -97,7 +97,10 @@ test.group('MCP: tool catalogue', () => {
     for (const sentence of [
       // Writing exists only when the person switched it on.
       'If the person switched on writing',
-      'add expenses and income, save a receipt’s breakdown onto a transaction already in monkimoney, and change categories and tags',
+      "add and edit movements, transfers, payslips, goals, accounts, categories, rules, recurring payments, tags, and the person's own profile and notification settings",
+      'save a receipt’s breakdown onto a transaction already in monkimoney',
+      // Structure changes and bulk edits wait for the person's yes.
+      'Confirm with the person before bulk edits or changes to accounts, categories, groups or rules.',
       // The receipt flow: the photo never reaches monkimoney, an explicit yes first.
       'Read the photo yourself: it never reaches monkimoney.',
       'list_categories',
@@ -109,10 +112,13 @@ test.group('MCP: tool catalogue', () => {
       // Privacy: a private purchase stays private.
       'Never copy details of a private movement into a shared one unless the person asks for it.',
       // What it cannot do, so the model says so instead of trying.
-      'It cannot delete, make transfers, change amounts, dates or accounts, confirm imports, or change accounts, categories, rules, goals or people: say so.',
+      'It cannot delete anything, or change passwords, email, sign-in, connections or people: say so.',
     ]) {
       assert.include(instructions, sentence)
     }
+    // The old limits are gone: it can now make transfers and change amounts.
+    assert.notInclude(instructions, 'make transfers')
+    assert.notInclude(instructions, 'change amounts')
     await mcp.close()
   })
 })

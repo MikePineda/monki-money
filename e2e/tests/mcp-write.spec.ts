@@ -12,7 +12,7 @@ import {
 
 /**
  * Connects the stand-in loopback client through the consent screen with the
- * page's session, leaving "It can also add and categorise" as it comes (off),
+ * page's session, leaving "It can also add and edit" as it comes (off),
  * and returns its access token.
  */
 async function connectReadOnly(
@@ -68,7 +68,7 @@ async function connectReadOnly(
   return tokens.access_token
 }
 
-test.describe('journey: letting an assistant add and categorise (MCP write)', () => {
+test.describe('journey: letting an assistant add and edit (MCP write)', () => {
   test('writing works only while the person keeps it switched on in Settings > Connections', async ({
     page,
     context,
@@ -128,6 +128,8 @@ test.describe('journey: letting an assistant add and categorise (MCP write)', ()
       const refused = await addTransaction()
       expect(refused?.isError).toBe(true)
       expect(resultText(refused)).toContain('Settings > Connections')
+      // It quotes the switch by the label the person sees.
+      expect(resultText(refused)).toContain('"It can also add and edit"')
 
       // 2. Settings > Connections: switching writing on asks first.
       await page.goto('/settings')
@@ -141,9 +143,13 @@ test.describe('journey: letting an assistant add and categorise (MCP write)', ()
       await writeSwitch.click()
       // The box stays unticked until the person confirms.
       await expect(page.getByTestId('confirm.yes')).toBeVisible()
+      await expect(page.locator('.mm-sheet-panel h2')).toHaveText('Allow adding and editing?')
+      await expect(page.getByTestId('confirm.body')).toContainText(
+        'It can never delete anything or change passwords, email, sign-in, connections or people.'
+      )
       await expect(writeSwitch).not.toBeChecked()
       await page.getByTestId('confirm.yes').click()
-      await expect(row.getByTestId('connections.access')).toHaveText('Can read and add')
+      await expect(row.getByTestId('connections.access')).toHaveText('Can read and edit')
       await expect(writeSwitch).toBeChecked()
 
       // 3. The same token now adds the movement.

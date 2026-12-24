@@ -3,9 +3,9 @@
   "loading": "Loading the request",
   "who": {
     "known": "{name} wants to read your monkimoney.",
-    "knownWrite": "{name} wants to read and add to your monkimoney.",
+    "knownWrite": "{name} wants to read and edit your monkimoney.",
     "local": "A program on this device wants to read your monkimoney.",
-    "localWrite": "A program on this device wants to read and add to your monkimoney.",
+    "localWrite": "A program on this device wants to read and edit your monkimoney.",
     "unknown": "monkimoney cannot confirm who is asking. Only continue if you started this yourself."
   },
   "started": "Only continue if you started this yourself.",
@@ -13,16 +13,16 @@
   "account": "Signed in as {email}",
   "canSee": {
     "title": "It will be able to see",
-    "titleWrite": "It will be able to see and add",
+    "titleWrite": "It will be able to see, add and edit",
     "ledger": "Household movements, balances and goals",
     "shared": "Your own private movements in full; of your partner's, only the date, amount, account and who paid, never what it was for",
     "readOnly": "Read only: it cannot add, change or delete anything",
-    "readAndAdd": "Read and add: it can never delete movements or move money"
+    "readAndAdd": "Read and edit: it can never delete anything"
   },
   "provider": "What it reads goes to that assistant's provider, under its terms. You can disconnect it any time in Settings.",
-  "providerWrite": "What it reads or adds goes through that assistant's provider, under its terms. You can disconnect it any time in Settings.",
+  "providerWrite": "What it reads or changes goes through that assistant's provider, under its terms. You can disconnect it any time in Settings.",
   "approve": "Allow read access",
-  "approveWrite": "Allow read and add",
+  "approveWrite": "Allow read and edit",
   "cancel": "Cancel",
   "leaving": "Taking you back",
   "expired": {
@@ -45,7 +45,7 @@
   },
   "home": "Go to monkimoney",
   "write": {
-    "label": "It can also add and categorise",
-    "hint": "It can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts."
+    "label": "It can also add and edit",
+    "hint": "It can add and edit movements, transfers, payslips, goals, accounts, categories, rules, recurring payments, tags, your profile and your notifications. It can never delete anything or change passwords, email, sign-in, connections or people."
   }
 }

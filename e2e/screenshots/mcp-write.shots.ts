@@ -6,7 +6,7 @@ import { parkedRequest } from '../support/mcp-client.ts'
 
 /**
  * Design QA captures for the MCP write permission: the consent screen with
- * "It can also add and categorise" off and on, Settings > Connections with a
+ * "It can also add and edit" off and on, Settings > Connections with a
  * read and a write connection, the confirmation before switching writing on,
  * and a movement's detail with the "Added with" and the "Changed with"
  * trace, at 390 x 844 in Spanish, both themes, written to docs/design/qa/mcp-write/. Synthetic data
@@ -56,7 +56,7 @@ for (const theme of THEMES) {
 
       await writeSwitch.click()
       await expect(writeSwitch).toBeChecked()
-      await expect(page.getByTestId('connect.approve')).toContainText('registro')
+      await expect(page.getByTestId('connect.approve')).toContainText('edición')
       await shot(page, 'connect-write-on')
     })
 
