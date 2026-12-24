@@ -22,6 +22,9 @@ export const dateArg = z
 
 export const idArg = z.number().int().positive()
 
+/** An ISO 4217 code, required: an empty one would skip the currency checks. */
+export const currencyArg = z.string().regex(/^[A-Za-z]{3}$/)
+
 /** Runs one of the API's validators over the tool arguments (failures become `invalid_input`). */
 export function validated<Output>(
   validator: { validate(data: unknown): Promise<Output> },

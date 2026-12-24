@@ -184,5 +184,11 @@ export default {
         scopes: json('string[]'),
       },
     },
+    // varchar + CHECK (migration 075).
+    assistant_writes: {
+      columns: {
+        action: { tsType: "'created' | 'updated'", imports: [], decorators: [{ name: '@column' }] },
+      },
+    },
   },
 } satisfies SchemaRules

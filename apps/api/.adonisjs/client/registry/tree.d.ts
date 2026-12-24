@@ -53,6 +53,7 @@ export interface ApiDefinition {
     }
     connections: {
       index: typeof routes['oauth.connections.index']
+      update: typeof routes['oauth.connections.update']
       destroy: typeof routes['oauth.connections.destroy']
     }
   }

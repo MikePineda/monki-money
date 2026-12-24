@@ -125,13 +125,13 @@ export default class TransactionsController {
   async bulkCategorize(ctx: HttpContext) {
     const payload = await ctx.request.validateUsing(bulkCategorizeValidator)
 
-    const result = await this.transactions.bulkCategorize(
+    const { updated, skipped } = await this.transactions.bulkCategorize(
       ctx.household,
       ctx.auth.getUserOrFail(),
       payload
     )
 
-    return { data: result }
+    return { data: { updated, skipped } }
   }
 
   /**
@@ -141,8 +141,12 @@ export default class TransactionsController {
   async bulkTags(ctx: HttpContext) {
     const payload = await ctx.request.validateUsing(bulkTagsValidator)
 
-    const result = await this.tags.bulk(ctx.household, ctx.auth.getUserOrFail(), payload)
+    const { updated, skipped } = await this.tags.bulk(
+      ctx.household,
+      ctx.auth.getUserOrFail(),
+      payload
+    )
 
-    return { data: result }
+    return { data: { updated, skipped } }
   }
 }

@@ -14,6 +14,13 @@ import TransactionSplitTransformer from '#transformers/transaction_split_transfo
  * review" (`isMasked: true`), so the app shows it as "Private". A
  * transfer leg whose note is the memo of a payslip with a private gross
  * line (`viewer.hiddenPayslipMemos`) keeps everything but that note.
+ *
+ * `addedWith` is the name of the assistant (MCP connection) that created
+ * the row, from `assistantCreation` when preloaded (TransactionService.find
+ * and the list do); null when none did, when not preloaded, and always
+ * for a masked row. `changedWith` is the last assistant that changed a row
+ * none created, and when (`assistantChange`, under the same rules): null
+ * when `addedWith` says more.
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
   constructor(
@@ -26,6 +33,8 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
   toObject() {
     const transaction = this.resource
     const masked = isHiddenFrom(transaction, this.viewer)
+    const creation = masked ? null : (transaction.assistantCreation ?? null)
+    const change = masked || creation ? null : (transaction.assistantChange ?? null)
 
     return {
       id: transaction.id,
@@ -55,6 +64,8 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
       isPrivate: transaction.isPrivate,
       isMasked: masked,
       tags: masked ? [] : transaction.tags,
+      addedWith: creation?.clientName ?? null,
+      changedWith: change && { name: change.clientName, at: isoTimestamp(change.createdAt)! },
       createdByUserId: transaction.createdByUserId,
       updatedByUserId: transaction.updatedByUserId,
       createdAt: isoTimestamp(transaction.createdAt)!,

@@ -1,6 +1,6 @@
 {
   "title": "Connections",
-  "intro": "Let Claude or another assistant read your monkimoney and answer questions about it. Read only: it cannot change anything.",
+  "intro": "Let Claude or another assistant read your monkimoney and answer questions about it. It can only read, unless you let it add and categorise.",
   "url": "Server URL",
   "copy": "Copy server URL",
   "copied": "Server URL copied",
@@ -20,10 +20,21 @@
   "neverUsed": "not used yet",
   "disconnect": "Disconnect",
   "sheet": {
-    "title": "Disconnect {name}?",
-    "body": "It stops reading your monkimoney at once. You can connect it again from the assistant.",
+    "title": "Disconnect this assistant?",
+    "body": "{name} loses access to your monkimoney at once. You can connect it again from the assistant.",
     "confirm": "Disconnect",
     "cancel": "Keep connected"
   },
-  "disconnected": "{name} disconnected"
+  "disconnected": "{name} disconnected",
+  "access": {
+    "read": "Can only read",
+    "write": "Can read and add"
+  },
+  "write": "It can also add and categorise",
+  "writeSheet": {
+    "title": "Allow adding and categorising?",
+    "body": "{name} can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts.",
+    "confirm": "Let it add and categorise",
+    "cancel": "Keep read only"
+  }
 }

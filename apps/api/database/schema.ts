@@ -79,6 +79,27 @@ export class AppSettingSchema extends BaseModel {
   declare value: string
 }
 
+export class AssistantWriteSchema extends BaseModel {
+  static $columns = ['action', 'clientName', 'createdAt', 'householdId', 'id', 'oauthGrantId', 'tool', 'transactionId'] as const
+  $columns = AssistantWriteSchema.$columns
+  @column()
+  declare action: 'created' | 'updated'
+  @column()
+  declare clientName: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare householdId: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare oauthGrantId: number | null
+  @column()
+  declare tool: string
+  @column()
+  declare transactionId: number
+}
+
 export class CategorySchema extends BaseModel {
   static $columns = ['categoryGroupId', 'createdAt', 'createdByUserId', 'householdId', 'icon', 'id', 'isHidden', 'isSystem', 'name', 'slug', 'sortOrder', 'updatedAt'] as const
   $columns = CategorySchema.$columns

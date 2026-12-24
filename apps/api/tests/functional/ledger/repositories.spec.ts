@@ -127,7 +127,7 @@ test.group('Ledger repositories', () => {
     // with the row that won.
     class RacingService extends TransactionService {
       #checks = 0
-      protected override async findByClientId(target: HouseholdRef, key: string) {
+      override async findByClientId(target: HouseholdRef, key: string) {
         this.#checks++
         return this.#checks === 1 ? null : super.findByClientId(target, key)
       }

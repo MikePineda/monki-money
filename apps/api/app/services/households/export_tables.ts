@@ -385,6 +385,7 @@ export function exportTables(
         'cardSuffix',
         'isPrivate',
         'isMasked',
+        'addedWith',
         'createdByUserId',
         'createdAt',
       ],
@@ -395,6 +396,8 @@ export function exportTables(
           (afterId, limit) =>
             Transaction.query()
               .withScopes((scopes) => scopes.forHousehold(household))
+              // The assistant that created the row, one query per page.
+              .preload('assistantCreation')
               .where('id', '>', afterId)
               .orderBy('id')
               .limit(limit),
@@ -425,6 +428,7 @@ export function exportTables(
               cardSuffix: transaction.cardSuffix,
               isPrivate: transaction.isPrivate,
               isMasked: masked,
+              addedWith: masked ? null : (transaction.assistantCreation?.clientName ?? null),
               createdByUserId: transaction.createdByUserId,
               createdAt: isoTimestamp(transaction.createdAt),
             }

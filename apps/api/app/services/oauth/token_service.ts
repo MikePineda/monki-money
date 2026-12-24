@@ -16,7 +16,7 @@ import {
   REFRESH_RETRY_SECONDS,
 } from '#services/oauth/oauth_config'
 import { hashSecret, newSecret, SECRET_PREFIXES } from '#domain/oauth/secrets'
-import { GrantAccessDenied, resolveGrantPrincipal } from '#services/oauth/grant_access'
+import { GrantAccessDenied, knownScopes, resolveGrantPrincipal } from '#services/oauth/grant_access'
 
 /** The token and revocation endpoints' parameters (form-encoded), as parsed. */
 export interface TokenRequest {
@@ -155,8 +155,8 @@ export default class TokenService {
         .update({ code_used_at: now.toJSDate(), updated_at: now.toJSDate() }, ['id'])
       // Lost the race to a concurrent exchange of the same code: a replay.
       if (!spent) return null
-      await this.assertGrantLive(grant.id, trx)
-      return this.issue(grant, trx)
+      const scopes = await this.assertGrantLive(grant.id, trx)
+      return this.issue(grant, scopes, trx)
     })
     if (!issued) throw await replay()
     return issued
@@ -201,8 +201,8 @@ export default class TokenService {
           .update({ retry_count: trx.raw('retry_count + 1') }, ['id'])
         if (!retried) return null
       }
-      await this.assertGrantLive(grant.id, trx)
-      return this.issue(grant, trx)
+      const scopes = await this.assertGrantLive(grant.id, trx)
+      return this.issue(grant, scopes, trx)
     })
     if (issued) return issued
 
@@ -266,7 +266,8 @@ export default class TokenService {
     return {
       principal,
       clientId: known.oauthGrant.oauthClient.clientId,
-      scopes: [...known.oauthGrant.scopes],
+      // The grant row read just now, never a copy kept with the token.
+      scopes: [...principal.scopes],
       expiresAt: Math.floor(known.expiresAt.toSeconds()),
     }
   }
@@ -295,20 +296,34 @@ export default class TokenService {
    * so until the tokens are committed (FOR SHARE blocks a concurrent
    * revoke, which then ends the new tokens too). Throwing rolls the spend
    * back: a code or refresh token of a revoked grant opens nothing anyway.
+   * Answers the grant's scopes as they are now (the Settings switch may
+   * have changed them since the grant was first read).
    */
-  protected async assertGrantLive(grantId: number, trx: TransactionClientContract) {
+  protected async assertGrantLive(
+    grantId: number,
+    trx: TransactionClientContract
+  ): Promise<string[]> {
     const live = await trx
       .from('oauth_grants')
       .where('id', grantId)
       .whereNull('revoked_at')
       .forShare()
-      .select('id')
+      .select('id', 'scopes')
       .first()
     if (!live) throw invalidGrant('The authorization was revoked')
+    return knownScopes(live.scopes as string[])
   }
 
-  /** A new access + refresh token pair for the grant, in the spend's transaction. */
-  protected async issue(grant: OauthGrant, trx: TransactionClientContract): Promise<TokenResponse> {
+  /**
+   * A new access + refresh token pair for the grant, in the spend's
+   * transaction. `scope` is informative: /mcp reads the grant's scopes again
+   * on every call.
+   */
+  protected async issue(
+    grant: OauthGrant,
+    scopes: string[],
+    trx: TransactionClientContract
+  ): Promise<TokenResponse> {
     const accessToken = newSecret('access')
     const refreshToken = newSecret('refresh')
     const now = DateTime.now()
@@ -338,7 +353,7 @@ export default class TokenService {
       token_type: 'Bearer',
       expires_in: OAUTH_LIFETIMES.access,
       refresh_token: refreshToken,
-      scope: grant.scopes.join(' '),
+      scope: scopes.join(' '),
     }
   }
 }

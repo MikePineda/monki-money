@@ -14,6 +14,11 @@ import { listCategories } from '#mcp/tools/list_categories'
 import { getMonthSummary } from '#mcp/tools/get_month_summary'
 import { getCategoryDetail } from '#mcp/tools/get_category_detail'
 import { searchTransactions } from '#mcp/tools/search_transactions'
+import { findReceiptMatches } from '#mcp/tools/find_receipt_matches'
+import { saveReceipt } from '#mcp/tools/save_receipt'
+import { addTransaction } from '#mcp/tools/add_transaction'
+import { tagTransactions } from '#mcp/tools/tag_transactions'
+import { categorizeTransactions } from '#mcp/tools/categorize_transactions'
 
 export interface McpServerOptions {
   /** Where tool calls are logged; the app logger unless a test passes its own. */
@@ -22,9 +27,10 @@ export interface McpServerOptions {
 
 /**
  * Builds one fresh MCP server for one request (the /mcp door is stateless):
- * the instructions and the read-only tools, every one a thin layer over
- * the services, repositories and transformers the API controllers use, so
- * the caller sees exactly what they see in the app.
+ * the instructions and the tools (the write ones behind the `write` scope),
+ * every one a thin layer over the services, repositories and transformers
+ * the API controllers use, so the caller sees exactly what they see in the
+ * app.
  */
 export function createMcpServer(
   principal: McpPrincipal,
@@ -48,5 +54,11 @@ export function createMcpServer(
   registerTool(server, ctx, logger, listTags)
   registerTool(server, ctx, logger, getTagDetail)
   registerTool(server, ctx, logger, getMonthSummary)
+  registerTool(server, ctx, logger, findReceiptMatches)
+  registerTool(server, ctx, logger, saveReceipt)
+  // Write tools (they run only for a grant with the `write` scope).
+  registerTool(server, ctx, logger, addTransaction)
+  registerTool(server, ctx, logger, categorizeTransactions)
+  registerTool(server, ctx, logger, tagTransactions)
   return server
 }

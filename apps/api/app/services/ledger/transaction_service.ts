@@ -30,6 +30,9 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scoped'
 import type {
   BulkCategorizeInput,
+  BulkEditOptions,
+  BulkEditResult,
+  BulkSkipReason,
   CreateTransactionInput,
   QuickTransactionInput,
   SplitLineInput,
@@ -76,21 +79,34 @@ export default class TransactionService {
     return this.listing.ids(household, viewer, filters)
   }
 
-  async find(household: HouseholdRef, transactionId: number) {
-    const transaction = await findInHousehold(Transaction, household, transactionId)
-    await transaction.load('splits', (splits) => splits.orderBy('sort_order').orderBy('id'))
+  /** The row with its lines and traces; read inside `trx` when one is given. */
+  async find(household: HouseholdRef, transactionId: number, trx?: TransactionClientContract) {
+    const transaction = trx
+      ? await Transaction.query({ client: trx })
+          .where('household_id', householdIdOf(household))
+          .where('id', transactionId)
+          .firstOrFail()
+      : await findInHousehold(Transaction, household, transactionId)
+    await transaction.load((loader) =>
+      loader
+        .load('splits', (splits) => splits.orderBy('sort_order').orderBy('id'))
+        .load('assistantCreation')
+        .load('assistantChange')
+    )
     return transaction
   }
 
   /**
    * Creates an expense or income. With a `clientId` already used in the
    * household, returns that row instead (`created: false`), even when the
-   * retry races the first request.
+   * retry races the first request. `options.written` runs inside the
+   * insert's DB transaction (an MCP tool records its trace there).
    */
   async create(
     household: Household,
     actor: User,
-    input: CreateTransactionInput
+    input: CreateTransactionInput,
+    options: Pick<BulkEditOptions, 'written'> = {}
   ): Promise<{ transaction: Transaction; created: boolean }> {
     if (input.clientId) {
       const existing = await this.findByClientId(household, input.clientId)
@@ -152,6 +168,7 @@ export default class TransactionService {
           { client: trx }
         )
         await this.insertLines(household, transaction.id, lines, trx)
+        await options.written?.(trx, [transaction.id])
         return transaction.id
       })
       return { transaction: await this.find(household, transactionId), created: true }
@@ -184,13 +201,16 @@ export default class TransactionService {
   /**
    * Edits an expense or income. Everything is decided on the row locked
    * inside the DB transaction, so two overlapping edits never work from a
-   * stale copy (e.g. flipping the split lines twice).
+   * stale copy (e.g. flipping the split lines twice). With `outerTrx` the
+   * edit runs inside the caller's transaction (an assistant's change and
+   * its trace commit together) and the row is read back inside it.
    */
   async update(
     household: Household,
     actor: User,
     transactionId: number,
-    input: UpdateTransactionInput
+    input: UpdateTransactionInput,
+    outerTrx?: TransactionClientContract
   ) {
     const splits = input.splits
     if (splits !== undefined && input.categoryId !== undefined && input.categoryId !== null) {
@@ -201,7 +221,7 @@ export default class TransactionService {
       throw new FieldError('splits', 'moneyFields')
     }
 
-    await db.transaction(async (trx) => {
+    const edit = async (trx: TransactionClientContract) => {
       const transaction = await this.lockForWrite(household, actor, transactionId, trx)
       if (transaction.payslipId !== null && touchesPayslipTotals(transaction, input)) {
         throw new PayslipLineReadOnly()
@@ -262,8 +282,13 @@ export default class TransactionService {
       if (input.applyToFuture && input.categoryId) {
         await this.learner.learnFromEdit(household, actor, transaction, trx)
       }
-    })
+    }
 
+    if (outerTrx) {
+      await edit(outerTrx)
+      return this.find(household, transactionId, outerTrx)
+    }
+    await db.transaction(edit)
     return this.find(household, transactionId)
   }
 
@@ -318,43 +343,71 @@ export default class TransactionService {
   }
 
   /**
-   * Sets one category on many transactions (triage). Transfer legs, split
-   * transactions (no category of their own) and the partner's private rows
-   * are skipped, never touched.
+   * Sets one category on many transactions (triage), under the rows' locks.
+   * Transfer legs, split transactions (no category of their own) and the
+   * partner's private rows are skipped, never touched. `options` (the MCP
+   * tools) can turn a private row into a missing id, leave rows the edit
+   * would not change alone and write inside the same DB transaction.
    */
-  async bulkCategorize(household: Household, actor: User, input: BulkCategorizeInput) {
+  async bulkCategorize(
+    household: Household,
+    actor: User,
+    input: BulkCategorizeInput,
+    options: BulkEditOptions = {}
+  ): Promise<BulkEditResult> {
     const ids = [...new Set(input.ids)]
     const owned = await idsInHousehold(Transaction, household, ids)
     if (ids.some((id) => !owned.has(id))) throw new FieldError('ids', 'database.exists')
     await this.references.categories(household, [input.categoryId], 'categoryId')
-
     const viewer = await privacyViewer(household, actor)
-    const rows = await Transaction.query()
-      .withScopes((scopes) => scopes.forHousehold(household))
-      .whereIn('id', ids)
-    const eligible = rows
-      .filter((row) => !row.isTransferLeg && !row.isSplit && !isHiddenFrom(row, viewer))
-      .map((row) => row.id)
+    const reviews = input.categoryId !== null
 
-    let updated = 0
-    if (eligible.length > 0) {
-      // The conditions are repeated in the UPDATE: a row split or turned
-      // into a transfer meanwhile is skipped instead of breaking a CHECK.
-      const affected = await Transaction.query()
+    return db.transaction(async (trx) => {
+      const rows = await Transaction.query({ client: trx })
         .withScopes((scopes) => scopes.forHousehold(household))
-        .whereIn('id', eligible)
-        .where('is_split', false)
-        .whereNot('kind', 'transfer')
-        .update({
-          category_id: input.categoryId,
-          ...(input.categoryId === null ? {} : { needs_review: false }),
-          updated_by_user_id: actor.id,
-          updated_at: new Date(),
-        })
-      updated = Number(Array.isArray(affected) ? affected[0] : affected)
-    }
+        .whereIn('id', ids)
+        .orderBy('id')
+        .forUpdate()
+      const byId = new Map(rows.map((row) => [row.id, row]))
+      if (options.hiddenAsMissing && rows.some((row) => isHiddenFrom(row, viewer))) {
+        throw new FieldError('ids', 'database.exists')
+      }
+      // A row deleted between the ownership check and the lock: gone, like a missing id.
+      if (ids.some((id) => !byId.has(id))) throw new FieldError('ids', 'database.exists')
+      await options.locked?.(trx, ids)
 
-    return { updated, skipped: ids.length - updated }
+      const outcomes = ids.map((id) => {
+        const row = byId.get(id)!
+        const skipped: BulkSkipReason | null = row.isTransferLeg
+          ? 'transfer'
+          : row.isSplit
+            ? 'split'
+            : isHiddenFrom(row, viewer)
+              ? 'private'
+              : options.skipUnchanged &&
+                  row.categoryId === input.categoryId &&
+                  (!reviews || !row.needsReview)
+                ? 'unchanged'
+                : null
+        return { id, skipped }
+      })
+      const eligible = outcomes.filter((outcome) => outcome.skipped === null).map(({ id }) => id)
+
+      if (eligible.length > 0) {
+        await Transaction.query({ client: trx })
+          .withScopes((scopes) => scopes.forHousehold(household))
+          .whereIn('id', eligible)
+          .update({
+            category_id: input.categoryId,
+            ...(reviews ? { needs_review: false } : {}),
+            updated_by_user_id: actor.id,
+            updated_at: new Date(),
+          })
+        await options.written?.(trx, eligible)
+      }
+
+      return { updated: eligible.length, skipped: ids.length - eligible.length, outcomes }
+    })
   }
 
   /** `paidBy=joint` (no payer) and a `paidByUserId` exclude each other (422). */
@@ -364,7 +417,8 @@ export default class TransactionService {
     }
   }
 
-  protected async findByClientId(household: HouseholdRef, clientId: string) {
+  /** The household's row created with `clientId` (the idempotency key), or null. */
+  async findByClientId(household: HouseholdRef, clientId: string) {
     const existing = await Transaction.query()
       .withScopes((scopes) => scopes.forHousehold(household))
       .where('client_id', clientId)
