@@ -184,10 +184,15 @@ export default {
         scopes: json('string[]'),
       },
     },
-    // varchar + CHECK (migration 075).
+    // varchar + CHECK (migrations 075 and 076).
     assistant_writes: {
       columns: {
-        action: { tsType: "'created' | 'updated'", imports: [], decorators: [{ name: '@column' }] },
+        action: {
+          tsType:
+            "'created' | 'updated' | 'import_uploaded' | 'import_answered' | 'import_confirmed'",
+          imports: [],
+          decorators: [{ name: '@column' }],
+        },
       },
     },
   },

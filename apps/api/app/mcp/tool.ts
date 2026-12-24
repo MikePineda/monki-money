@@ -13,13 +13,19 @@ export interface McpLogger {
   error(context: object, message: string): void
 }
 
-/** Write-tool calls one grant may make per hour (`write_rate_limited` past it). */
+/**
+ * Write- and import-tool calls one grant may make per hour, together
+ * (`write_rate_limited` past it).
+ */
 export const MCP_WRITES_PER_HOUR_PER_GRANT = 60
 
-/** `read` tools only read; `write` tools change the household's ledger. */
-export type ToolAccess = 'read' | 'write'
+/**
+ * `read` tools only read; `write` tools change the household's ledger;
+ * `import` tools run a bank import (upload, answer, confirm).
+ */
+export type ToolAccess = 'read' | 'write' | 'import'
 
-/** The hints that differ between write tools (the others are fixed). */
+/** The hints that differ between write and import tools (the others are fixed). */
 export interface WriteToolHints {
   /** It may overwrite what is there (a category, split lines). Default true. */
   destructiveHint?: boolean
@@ -40,14 +46,18 @@ interface ToolBase<Input extends z.ZodObject, Output extends z.ZodObject> {
  * One tool: its schemas, whether it writes, and what it answers. `run`
  * returns a typed projection (an allowlist of fields, built field by
  * field); the output schema then parses it, which drops any key it does
- * not name. A `write` tool is always listed, but runs only for a grant
- * with the `write` scope and within the grant's hourly write cap.
+ * not name. A `write` (or `import`) tool is always listed, but runs only
+ * for a grant with the `write` (or `import`) scope and within the grant's
+ * hourly cap, which both share.
  */
 export type ToolDefinition<Input extends z.ZodObject, Output extends z.ZodObject> = ToolBase<
   Input,
   Output
 > &
-  ({ access: 'read'; annotations?: never } | { access: 'write'; annotations?: WriteToolHints })
+  (
+    | { access: 'read'; annotations?: never }
+    | { access: 'write' | 'import'; annotations?: WriteToolHints }
+  )
 
 export function defineTool<Input extends z.ZodObject, Output extends z.ZodObject>(
   tool: ToolDefinition<Input, Output>
@@ -64,8 +74,8 @@ const READ_ONLY = {
 } as const
 
 /**
- * The MCP annotations of `tool`: read tools are read-only; write tools
- * change only monkimoney (never the open world) and say per tool whether
+ * The MCP annotations of `tool`: read tools are read-only; write and
+ * import tools change only monkimoney (never the open world) and say per tool whether
  * they may overwrite and whether a repeat is harmless.
  */
 export function toolAnnotations(tool: ToolDefinition<z.ZodObject, z.ZodObject>) {
@@ -79,16 +89,19 @@ export function toolAnnotations(tool: ToolDefinition<z.ZodObject, z.ZodObject>) 
 }
 
 /**
- * Lets a write call through the scope gate, or throws what the model reads:
- * without the grant's `write` scope nothing runs and nothing is counted.
+ * Lets a write (or import) call through the scope gate, or throws what the
+ * model reads: without the grant's `write` (or `import`) scope nothing runs
+ * and nothing is counted.
  */
-function assertWriteScope(ctx: ToolContext) {
-  if (!ctx.principal.scopes.includes('write')) throw ToolError.writeNotAllowed()
+function assertScope(ctx: ToolContext, access: 'write' | 'import') {
+  if (ctx.principal.scopes.includes(access)) return
+  throw access === 'import' ? ToolError.importNotAllowed() : ToolError.writeNotAllowed()
 }
 
 /**
- * Counts a write call against the grant's hourly cap (shared limiter
- * store, so it holds across replicas), or throws `write_rate_limited`.
+ * Counts a write or import call against the grant's hourly cap (one
+ * budget for both, in the shared limiter store, so it holds across
+ * replicas), or throws `write_rate_limited`.
  * Called inside the grant's slot, just before the work: a call refused as
  * busy never counts.
  */
@@ -106,10 +119,10 @@ async function consumeWriteCap(ctx: ToolContext) {
 }
 
 /**
- * Registers `tool` behind the one wrapper every tool shares: a write tool
- * first passes the scope gate; then every tool waits for one of the
- * grant's slots (app/mcp/tool_slots.ts), where a write tool's call counts
- * against the write cap just before it runs; it answers the
+ * Registers `tool` behind the one wrapper every tool shares: a write or
+ * import tool first passes its scope gate; then every tool waits for one
+ * of the grant's slots (app/mcp/tool_slots.ts), where a write or import
+ * tool's call counts against the shared cap just before it runs; it answers the
  * structured content plus the same JSON as text, maps failures to a short
  * message (`isError`), and logs each call (who, which tool, how long, the
  * outcome), never its arguments or its answer.
@@ -131,9 +144,10 @@ export function registerTool<Input extends z.ZodObject, Output extends z.ZodObje
     const durationMs = () => Math.round(performance.now() - started)
 
     try {
-      if (tool.access === 'write') assertWriteScope(ctx)
+      const writes = tool.access !== 'read'
+      if (tool.access !== 'read') assertScope(ctx, tool.access)
       const structuredContent = (await toolSlots.run(who.grantId, async () => {
-        if (tool.access === 'write') await consumeWriteCap(ctx)
+        if (writes) await consumeWriteCap(ctx)
         return tool.output.parse(await tool.run(args, ctx))
       })) as Record<string, unknown>
       logger.info({ mcp: { ...who, durationMs: durationMs(), outcome: 'ok' } }, 'mcp tool call')

@@ -80,10 +80,10 @@ export class AppSettingSchema extends BaseModel {
 }
 
 export class AssistantWriteSchema extends BaseModel {
-  static $columns = ['action', 'clientName', 'createdAt', 'householdId', 'id', 'oauthGrantId', 'tool', 'transactionId'] as const
+  static $columns = ['action', 'clientName', 'createdAt', 'householdId', 'id', 'importBatchId', 'oauthGrantId', 'tool', 'transactionId'] as const
   $columns = AssistantWriteSchema.$columns
   @column()
-  declare action: 'created' | 'updated'
+  declare action: 'created' | 'updated' | 'import_uploaded' | 'import_answered' | 'import_confirmed'
   @column()
   declare clientName: string
   @column.dateTime({ autoCreate: true })
@@ -93,11 +93,13 @@ export class AssistantWriteSchema extends BaseModel {
   @column({ isPrimary: true })
   declare id: number
   @column()
+  declare importBatchId: number | null
+  @column()
   declare oauthGrantId: number | null
   @column()
   declare tool: string
   @column()
-  declare transactionId: number
+  declare transactionId: number | null
 }
 
 export class CategorySchema extends BaseModel {
