@@ -20,6 +20,17 @@ const TOOLS: Record<string, string> = {
   add_transaction: 'Add a transaction',
   categorize_transactions: 'Categorise transactions',
   tag_transactions: 'Tag transactions',
+  // P4: rules, recurring, insights and personal settings.
+  list_rules: 'Merchant rules',
+  add_rule: 'Add a merchant rule',
+  update_rule: 'Update a merchant rule',
+  apply_rule: 'Apply a merchant rule',
+  add_recurring: 'Add a recurring payment',
+  update_recurring: 'Update a recurring payment',
+  detect_recurring: 'Detect recurring payments',
+  generate_insights: 'Write a monthly summary',
+  update_profile: 'Update my profile',
+  update_notification_settings: 'Update my notifications',
 }
 
 const READ_ONLY = {
@@ -35,6 +46,16 @@ const WRITE_HINTS: Record<string, { destructiveHint: boolean; idempotentHint: bo
   add_transaction: { destructiveHint: false, idempotentHint: true },
   categorize_transactions: { destructiveHint: true, idempotentHint: true },
   tag_transactions: { destructiveHint: true, idempotentHint: true },
+  // P4: rules, recurring, insights and personal settings.
+  add_rule: { destructiveHint: false, idempotentHint: true },
+  update_rule: { destructiveHint: true, idempotentHint: true },
+  apply_rule: { destructiveHint: true, idempotentHint: true },
+  add_recurring: { destructiveHint: false, idempotentHint: true },
+  update_recurring: { destructiveHint: true, idempotentHint: true },
+  detect_recurring: { destructiveHint: true, idempotentHint: true },
+  generate_insights: { destructiveHint: true, idempotentHint: false },
+  update_profile: { destructiveHint: true, idempotentHint: true },
+  update_notification_settings: { destructiveHint: true, idempotentHint: true },
 }
 
 test.group('MCP: tool catalogue', () => {

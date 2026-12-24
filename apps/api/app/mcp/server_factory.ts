@@ -19,6 +19,11 @@ import { saveReceipt } from '#mcp/tools/save_receipt'
 import { addTransaction } from '#mcp/tools/add_transaction'
 import { tagTransactions } from '#mcp/tools/tag_transactions'
 import { categorizeTransactions } from '#mcp/tools/categorize_transactions'
+// P4: rules, recurring, insights and personal settings.
+import { generateInsights } from '#mcp/tools/generate_insights'
+import { addRule, applyRule, listRules, updateRule } from '#mcp/tools/rules'
+import { updateNotificationSettings, updateProfile } from '#mcp/tools/personal_settings'
+import { addRecurring, detectRecurring, updateRecurring } from '#mcp/tools/recurring_writes'
 
 export interface McpServerOptions {
   /** Where tool calls are logged; the app logger unless a test passes its own. */
@@ -60,5 +65,16 @@ export function createMcpServer(
   registerTool(server, ctx, logger, addTransaction)
   registerTool(server, ctx, logger, categorizeTransactions)
   registerTool(server, ctx, logger, tagTransactions)
+  // P4: rules, recurring, insights and personal settings.
+  registerTool(server, ctx, logger, listRules)
+  registerTool(server, ctx, logger, addRule)
+  registerTool(server, ctx, logger, updateRule)
+  registerTool(server, ctx, logger, applyRule)
+  registerTool(server, ctx, logger, addRecurring)
+  registerTool(server, ctx, logger, updateRecurring)
+  registerTool(server, ctx, logger, detectRecurring)
+  registerTool(server, ctx, logger, generateInsights)
+  registerTool(server, ctx, logger, updateProfile)
+  registerTool(server, ctx, logger, updateNotificationSettings)
   return server
 }
