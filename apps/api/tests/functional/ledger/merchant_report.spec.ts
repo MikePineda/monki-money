@@ -179,4 +179,43 @@ test.group('Reports: merchants', (group) => {
       response.assertStatus(422)
     }
   })
+
+  test('a transaction’s detail carries its merchant key, the merchant screen’s link', async ({
+    client,
+    assert,
+  }) => {
+    const ledger = await itemisedLedger()
+
+    const receipt = await client
+      .get(`/api/v1/transactions/${ledger.receipt.id}`)
+      .actingAs(ledger.owner)
+    const ownPrivate = await client
+      .get(`/api/v1/transactions/${ledger.alexsSecret.id}`)
+      .actingAs(ledger.owner)
+
+    receipt.assertStatus(200)
+    assert.equal(receipt.body().data.merchantKey, 'corner grocer')
+    assert.equal(ownPrivate.body().data.merchantKey, 'corner grocer')
+    // The key is the one the merchant report answers for that merchant.
+    const detail = await client
+      .get('/api/v1/reports/merchants/detail')
+      .qs({ key: receipt.body().data.merchantKey })
+      .actingAs(ledger.owner)
+    assert.equal(detail.body().data.name, 'Corner Grocer')
+  })
+
+  test('a partner’s private transaction never gives its merchant key away', async ({
+    client,
+    assert,
+  }) => {
+    const ledger = await itemisedLedger()
+
+    const masked = await client
+      .get(`/api/v1/transactions/${ledger.samsSecret.id}`)
+      .actingAs(ledger.owner)
+
+    masked.assertStatus(200)
+    assert.isTrue(masked.body().data.isMasked)
+    assert.isNull(masked.body().data.merchantKey)
+  })
 })

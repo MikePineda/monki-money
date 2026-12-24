@@ -6,6 +6,8 @@ import TransactionService from '#services/ledger/transaction_service'
 import TransactionPages from '#services/ledger/transaction_pages'
 import TransactionSuggestions from '#services/ledger/transaction_suggestions'
 import TransactionTransformer from '#transformers/transaction_transformer'
+import MerchantPaymentsRepository from '#repositories/merchant_payments_repository'
+import { isHiddenFrom } from '#domain/ledger/privacy'
 import {
   bulkCategorizeValidator,
   bulkTagsValidator,
@@ -24,7 +26,8 @@ export default class TransactionsController {
     protected transactions: TransactionService,
     protected suggestionsFor: TransactionSuggestions,
     protected tags: TagEditor,
-    protected pages: TransactionPages
+    protected pages: TransactionPages,
+    protected merchants: MerchantPaymentsRepository
   ) {}
 
   /**
@@ -88,7 +91,7 @@ export default class TransactionsController {
     )
   }
 
-  /** GET /transactions/:id */
+  /** GET /transactions/:id: the row plus `merchantKey` (null when masked or no merchant). */
   async show(ctx: HttpContext) {
     const { params } = await ctx.request.validateUsing(transactionParamsValidator)
 
@@ -97,7 +100,14 @@ export default class TransactionsController {
     const viewer = await ledgerViewer(ctx.household, ctx.auth.getUserOrFail(), [
       transaction.transferId,
     ])
-    return ctx.serialize(TransactionTransformer.transform(transaction, viewer))
+    // The merchant screen's key (`reports.merchants.detail`); never for a masked row.
+    const merchantKey = isHiddenFrom(transaction, viewer)
+      ? null
+      : (await this.merchants.keyOf(ctx.household, transaction)) || null
+    return ctx.serialize({
+      ...new TransactionTransformer(transaction, viewer).toObject(),
+      merchantKey,
+    })
   }
 
   /** PATCH /transactions/:id: 409 for a transfer leg, 403 for the partner's private one. */
