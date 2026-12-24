@@ -541,7 +541,7 @@ export class EditSheetComponent implements OnInit {
     if (row.kind !== 'expense' || row.isMasked || !(row.payee || row.rawDescription)) {
       return
     }
-    let key: string | null = null
+    let key: string | null
     try {
       key = await this.store.merchantKeyOf(row.id)
     } catch {
