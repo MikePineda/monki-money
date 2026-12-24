@@ -19,6 +19,14 @@ import { saveReceipt } from '#mcp/tools/save_receipt'
 import { addTransaction } from '#mcp/tools/add_transaction'
 import { tagTransactions } from '#mcp/tools/tag_transactions'
 import { categorizeTransactions } from '#mcp/tools/categorize_transactions'
+// P2: goals and accounts.
+import { addGoal, addGoalContribution, reorderGoals, updateGoal } from '#mcp/tools/goal_tools'
+import {
+  addAccount,
+  addAccountCard,
+  reorderAccounts,
+  updateAccount,
+} from '#mcp/tools/account_tools'
 
 export interface McpServerOptions {
   /** Where tool calls are logged; the app logger unless a test passes its own. */
@@ -60,5 +68,14 @@ export function createMcpServer(
   registerTool(server, ctx, logger, addTransaction)
   registerTool(server, ctx, logger, categorizeTransactions)
   registerTool(server, ctx, logger, tagTransactions)
+  // P2: goals and accounts (write).
+  registerTool(server, ctx, logger, addGoal)
+  registerTool(server, ctx, logger, updateGoal)
+  registerTool(server, ctx, logger, reorderGoals)
+  registerTool(server, ctx, logger, addGoalContribution)
+  registerTool(server, ctx, logger, addAccount)
+  registerTool(server, ctx, logger, updateAccount)
+  registerTool(server, ctx, logger, reorderAccounts)
+  registerTool(server, ctx, logger, addAccountCard)
   return server
 }

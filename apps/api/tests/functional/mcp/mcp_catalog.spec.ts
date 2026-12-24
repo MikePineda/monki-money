@@ -20,6 +20,14 @@ const TOOLS: Record<string, string> = {
   add_transaction: 'Add a transaction',
   categorize_transactions: 'Categorise transactions',
   tag_transactions: 'Tag transactions',
+  add_goal: 'Add a savings goal',
+  update_goal: 'Update a savings goal',
+  reorder_goals: 'Reorder savings goals',
+  add_goal_contribution: 'Add a goal contribution',
+  add_account: 'Add an account',
+  update_account: 'Update an account',
+  reorder_accounts: 'Reorder accounts',
+  add_account_card: 'Add a card to an account',
 }
 
 const READ_ONLY = {
@@ -35,6 +43,14 @@ const WRITE_HINTS: Record<string, { destructiveHint: boolean; idempotentHint: bo
   add_transaction: { destructiveHint: false, idempotentHint: true },
   categorize_transactions: { destructiveHint: true, idempotentHint: true },
   tag_transactions: { destructiveHint: true, idempotentHint: true },
+  add_goal: { destructiveHint: false, idempotentHint: false },
+  update_goal: { destructiveHint: true, idempotentHint: true },
+  reorder_goals: { destructiveHint: true, idempotentHint: true },
+  add_goal_contribution: { destructiveHint: false, idempotentHint: false },
+  add_account: { destructiveHint: false, idempotentHint: false },
+  update_account: { destructiveHint: true, idempotentHint: true },
+  reorder_accounts: { destructiveHint: true, idempotentHint: true },
+  add_account_card: { destructiveHint: false, idempotentHint: true },
 }
 
 test.group('MCP: tool catalogue', () => {

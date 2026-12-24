@@ -1,13 +1,13 @@
 import * as z from 'zod'
 import Clock from '#services/clock'
 import app from '@adonisjs/core/services/app'
-import { ACCOUNT_KINDS, MEMBER_ROLES } from '@monkimoney/shared'
+import { MEMBER_ROLES } from '@monkimoney/shared'
 import { defineTool } from '#mcp/tool'
 import { moneySchema } from '#mcp/money'
 import { peopleDirectory } from '#mcp/directory'
 import AccountService from '#services/accounts/account_service'
 import ReportService from '#services/reports/report_service'
-import AccountTransformer from '#transformers/account_transformer'
+import { accountSchema, projectAccount } from '#mcp/account_projection'
 import { lastBankDates } from '#services/accounts/last_bank_dates'
 import { currentMonth, todayIn } from '#domain/calendar/month'
 
@@ -25,20 +25,7 @@ const output = z.object({
       you: z.boolean().describe('The person this conversation is with'),
     })
   ),
-  accounts: z.array(
-    z.object({
-      id: z.number(),
-      name: z.string(),
-      institution: z.string().nullable(),
-      kind: z.enum(ACCOUNT_KINDS),
-      ownerUserId: z.number().nullable(),
-      isJoint: z.boolean(),
-      isActive: z.boolean(),
-      clearedBalance: moneySchema,
-      availableBalance: moneySchema.describe('Cleared plus pending'),
-      lastBankDate: z.string().nullable().describe('Latest bank posting date imported'),
-    })
-  ),
+  accounts: z.array(accountSchema),
   totals: z.array(z.object({ currency: z.string(), cleared: moneySchema, available: moneySchema })),
   lastBankDate: z.string().nullable().describe('Latest bank posting date of any account'),
 })
@@ -77,21 +64,7 @@ export const getOverview = defineTool({
       today: todayIn(now, household.timezone),
       currentMonth: currentMonth(now, household.timezone),
       people: people.people,
-      accounts: accounts.map((account) => {
-        const row = new AccountTransformer(account, balances).toObject()
-        return {
-          id: row.id,
-          name: row.name,
-          institution: row.institution,
-          kind: row.kind,
-          ownerUserId: row.ownerUserId,
-          isJoint: row.isJoint,
-          isActive: row.isActive,
-          clearedBalance: ctx.money(row.clearedBalanceCents, row.currencyCode),
-          availableBalance: ctx.money(row.availableBalanceCents, row.currencyCode),
-          lastBankDate: bankDates.get(row.id) ?? null,
-        }
-      }),
+      accounts: accounts.map((account) => projectAccount(ctx, account, balances, bankDates)),
       totals: Object.entries(totals).map(([currency, total]) => ({
         currency,
         cleared: ctx.money(total.clearedBalanceCents, currency),
