@@ -224,8 +224,11 @@ test.group('OAuth write scope: Settings switch', () => {
 })
 
 test.group('OAuth write scope: discovery', () => {
-  test('test_discovery_advertises_read_only_although_write_exists', async ({ client, assert }) => {
-    assert.deepEqual([...MCP_SCOPES], ['read', 'write'])
+  test('test_discovery_advertises_read_only_although_write_and_import_exist', async ({
+    client,
+    assert,
+  }) => {
+    assert.deepEqual([...MCP_SCOPES], ['read', 'write', 'import'])
     for (const path of [
       '/.well-known/oauth-authorization-server',
       '/.well-known/oauth-protected-resource/mcp',

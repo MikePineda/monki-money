@@ -50,22 +50,36 @@ export const REVOKED_GRANT_DAYS = 30
 
 /**
  * Scopes every approved request gets, whatever the client asked for. `write`
- * is added only by the person (the consent switch or Settings > Connections,
- * see `grantScopes`), never by the client's `scope` parameter.
+ * and `import` are added only by the person (the consent switches or
+ * Settings > Connections, see `grantScopes`), never by the client's `scope`
+ * parameter.
  */
 export const GRANTED_SCOPES: readonly McpScope[] = ['read']
 
-/** A grant's scopes: `read`, plus `write` when the person switched it on. */
-export function grantScopes(write: boolean): McpScope[] {
-  return write ? ['read', 'write'] : ['read']
+/** The switches a person sets on a grant (both off unless said). */
+export interface ScopeSwitches {
+  write?: boolean
+  import?: boolean
+}
+
+/**
+ * A grant's scopes: `read`, plus `write` and `import` when the person
+ * switched them on, always in MCP_SCOPES order.
+ */
+export function grantScopes(switches: ScopeSwitches = {}): McpScope[] {
+  return [
+    'read',
+    ...(switches.write === true ? (['write'] as const) : []),
+    ...(switches.import === true ? (['import'] as const) : []),
+  ]
 }
 
 /**
  * Scopes advertised in the discovery documents: `read` only, although
- * MCP_SCOPES knows `write`. Write is a permission the person switches on in
- * monkimoney, not something a client requests: advertising it makes clients
- * ask for it, and some run authorization again when the token comes back
- * without it. /mcp never answers 403 `insufficient_scope`, so there is no
+ * MCP_SCOPES knows `write` and `import`. Both are permissions the person
+ * switches on in monkimoney, not something a client requests: advertising
+ * them makes clients ask for them, and some run authorization again when
+ * the token comes back without them. /mcp never answers 403 `insufficient_scope`, so there is no
  * step-up to advertise.
  */
 export const SUPPORTED_SCOPES: string[] = ['read']
