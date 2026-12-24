@@ -29,6 +29,7 @@ const output = z.object({
 
 export const getTrend = defineTool({
   name: 'get_trend',
+  access: 'read',
   title: 'Monthly trend',
   description:
     'Income, expenses and net per month over a window (default 6 months ending with the current one, at most 24), plus one series per category group or per category.',

@@ -7,6 +7,7 @@
  * and the last line is never typed: it always receives the remainder, so
  * the sum rule holds by construction unless the other lines pass the total.
  */
+import { MAX_SPLIT_LINES } from '@monkimoney/shared'
 import type { Cents } from './money'
 
 /** One editable line: a category (null until chosen) and a positive amount. */
@@ -18,8 +19,8 @@ export interface SplitDraftLine {
 /** Why a split cannot be saved yet. */
 export type SplitIssue = 'tooFewLines' | 'missingCategory' | 'zeroLine' | 'overTotal'
 
-/** The API's limit on split lines. */
-export const MAX_SPLIT_LINES = 50
+/** The API's limit on split lines (from `@monkimoney/shared`). */
+export { MAX_SPLIT_LINES }
 export const MIN_SPLIT_LINES = 2
 
 /** What the last line receives: the total minus every other line (negative when over). */

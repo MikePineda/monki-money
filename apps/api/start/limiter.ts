@@ -13,6 +13,7 @@
 import limiter from '@adonisjs/limiter/services/main'
 import type { HttpContext } from '@adonisjs/core/http'
 import { clientIp } from '#services/http/client_ip'
+import { ipRateKey } from '#services/http/ip_rate_key'
 
 /** The logged-in user, or the client IP for guests. */
 function userOrIp(ctx: HttpContext) {
@@ -40,7 +41,8 @@ export const receiptScansThrottle = limiter.define('receipt_scans', (ctx) => {
  * is also limited per grant once the token is verified (app/mcp/http/door.ts).
  */
 
-const ipKey = (ctx: HttpContext) => `ip_${clientIp(ctx)}`
+/** Per client IP; an IPv6 client is keyed on its /64 (`ipRateKey`). */
+const ipKey = (ctx: HttpContext) => `ip_${ipRateKey(clientIp(ctx))}`
 
 /** Dynamic client registration: 300 per minute per IP. */
 export const oauthRegisterThrottle = limiter.define('oauth_register', (ctx) => {

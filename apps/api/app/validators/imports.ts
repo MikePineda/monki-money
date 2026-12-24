@@ -1,3 +1,4 @@
+import { MAX_MEMO_LENGTH } from '@monkimoney/shared'
 import vine from '@vinejs/vine'
 import { id, idParams, signedCents } from '#validators/rules'
 import {
@@ -38,7 +39,7 @@ const splitLine = () =>
   vine.object({
     categoryId: id(),
     amountCents: signedCents(),
-    memo: vine.string().trim().maxLength(255).nullable().optional(),
+    memo: vine.string().trim().maxLength(MAX_MEMO_LENGTH).nullable().optional(),
   })
 
 /** What a person may decide for one row (keys left out keep the proposal). */

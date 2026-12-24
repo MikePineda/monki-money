@@ -17,6 +17,9 @@
       "body": "Hola:\n\n{inviterName} te invitó a compartir las finanzas de {householdName} en monkimoney.\n\nAcepta la invitación aquí:\n\n{url}\n\nLa invitación vence en 7 días."
     }
   },
+  "receipt": {
+    "otherLine": "Otros del ticket"
+  },
   "export": {
     "private": "Privado",
     "joint": "Ambos",

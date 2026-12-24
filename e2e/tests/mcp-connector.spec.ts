@@ -1,63 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto'
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import type { APIRequestContext } from '@playwright/test'
 import { LoginPage } from '../pages/login.page.ts'
 import { expect, newDevice, signUpOwner, test } from '../support/fixtures.ts'
-
-/**
- * A stand-in OAuth client on 127.0.0.1 (a random port): it registers, sends
- * the browser to authorize with PKCE and a loopback redirect URI, and this
- * tiny listener catches where the consent screen sends the browser back.
- */
-async function loopbackListener(): Promise<{
-  server: Server
-  redirectUri: string
-  callback: Promise<URL>
-}> {
-  let resolve: (url: URL) => void = () => undefined
-  const callback = new Promise<URL>((done) => (resolve = done))
-  const server = createServer((request, response) => {
-    response.writeHead(200, { 'content-type': 'text/plain' }).end('You can close this tab.')
-    resolve(new URL(request.url ?? '/', 'http://127.0.0.1'))
-  })
-  await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening))
-  const { port } = server.address() as AddressInfo
-  return { server, redirectUri: `http://127.0.0.1:${port}/callback`, callback }
-}
-
-function pkcePair() {
-  const verifier = randomBytes(32).toString('base64url')
-  const challenge = createHash('sha256').update(verifier).digest('base64url')
-  return { verifier, challenge }
-}
-
-/** One JSON-RPC call to /mcp as a 2025-era client (plain fetch, Bearer token, no cookie). */
-async function mcp(request: APIRequestContext, token: string, body: Record<string, unknown>) {
-  return request.post('/mcp', {
-    headers: {
-      'authorization': `Bearer ${token}`,
-      'accept': 'application/json, text/event-stream',
-      'mcp-protocol-version': '2025-06-18',
-    },
-    data: { jsonrpc: '2.0', ...body },
-  })
-}
-
-/** The JSON-RPC message of an /mcp answer (a JSON body or a one-event SSE stream). */
-function rpcMessage(text: string): { result?: { isError?: boolean; structuredContent?: unknown } } {
-  const trimmed = text.trim()
-  if (trimmed.startsWith('{')) {
-    return JSON.parse(trimmed)
-  }
-  return JSON.parse(
-    trimmed
-      .split('\n')
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trim())
-      .join('')
-  )
-}
+import { loopbackListener, mcp, pkcePair, rpcMessage } from '../support/mcp-client.ts'
 
 test.describe('journey: connecting an assistant (MCP connector)', () => {
   test('a client gets read access through the consent screen and loses it on disconnect', async ({

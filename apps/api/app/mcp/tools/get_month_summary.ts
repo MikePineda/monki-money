@@ -29,6 +29,7 @@ const output = z.object({
  */
 export const getMonthSummary = defineTool({
   name: 'get_month_summary',
+  access: 'read',
   title: 'Stored monthly summary',
   description:
     "The written summary of a month the app already stored, in the reader's language. Default month: the last finished one. It never writes a new summary; when none is stored it says so.",

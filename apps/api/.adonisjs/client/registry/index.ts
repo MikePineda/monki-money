@@ -158,6 +158,12 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"connections"]],
     types: placeholder as Registry['oauth.connections.index']['types'],
   },
+  'oauth.connections.update': {
+    methods: ["PATCH"],
+    pattern: '/api/v1/oauth/connections/:id',
+    tokens: [[0,"api"],[0,"v1"],[0,"oauth"],[0,"connections"],[1,"id"]],
+    types: placeholder as Registry['oauth.connections.update']['types'],
+  },
   'oauth.connections.destroy': {
     methods: ["DELETE"],
     pattern: '/api/v1/oauth/connections/:id',

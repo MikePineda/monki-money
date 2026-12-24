@@ -29,6 +29,7 @@ export type ScannedRoutes = {
     'oauth.requests.show': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
     'oauth.requests.deny': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
     'oauth.connections.index': { paramsTuple?: []; params?: {} }
+    'oauth.connections.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'oauth.connections.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'oauth.requests.approve': { paramsTuple: [ParamValue]; params: {'requestId': ParamValue} }
     'households.store': { paramsTuple?: []; params?: {} }
@@ -290,6 +291,7 @@ export type ScannedRoutes = {
   PATCH: {
     'me.update': { paramsTuple?: []; params?: {} }
     'me.notifications.update': { paramsTuple?: []; params?: {} }
+    'oauth.connections.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'household.update': { paramsTuple?: []; params?: {} }
     'accounts.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'category_groups.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

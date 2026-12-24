@@ -342,6 +342,12 @@ const cases: IsolationCase[] = [
     url: (v) => `/api/v1/push/subscriptions/${v.pushDevice.id}`,
   },
   {
+    route: 'oauth.connections.update',
+    method: 'patch',
+    url: (v) => `/api/v1/oauth/connections/${v.oauthGrant.id}`,
+    body: { write: true },
+  },
+  {
     route: 'oauth.connections.destroy',
     method: 'delete',
     url: (v) => `/api/v1/oauth/connections/${v.oauthGrant.id}`,
@@ -688,6 +694,7 @@ test.group('Tenant isolation', () => {
       assert.equal(victim.linkedHolder.confirmedCount, 3)
       await victim.oauthGrant.refresh()
       assert.isNull(victim.oauthGrant.revokedAt)
+      assert.deepEqual(victim.oauthGrant.scopes, ['read'])
       assert.lengthOf(await OauthGrant.query().where('user_id', attackerHousehold.owner.id), 0)
     })
 

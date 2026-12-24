@@ -19,6 +19,7 @@ import {
 } from '#domain/oauth/redirect_uri'
 import {
   GRANTED_SCOPES,
+  grantScopes,
   MAX_PENDING_REQUESTS_PER_CLIENT,
   OAUTH_LIFETIMES,
   oauthUrls,
@@ -197,9 +198,16 @@ export default class AuthorizationService {
 
   /**
    * The person approves: the request becomes theirs, a grant is created for
-   * their current household and the client gets a one-time code.
+   * their current household and the client gets a one-time code. The grant
+   * gets `write` only when the person switched it on (`options.write`);
+   * what the client asked for in `scope` never adds it.
    */
-  async approve(requestId: string, user: User, household: Household): Promise<string> {
+  async approve(
+    requestId: string,
+    user: User,
+    household: Household,
+    options: { write?: boolean } = {}
+  ): Promise<string> {
     const code = newSecret('code')
     const now = DateTime.now()
 
@@ -218,7 +226,7 @@ export default class AuthorizationService {
             code_expires_at: now.plus({ seconds: OAUTH_LIFETIMES.code }).toJSDate(),
             updated_at: now.toJSDate(),
           },
-          ['id', 'oauth_client_id', 'redirect_uri', 'state', 'scopes']
+          ['id', 'oauth_client_id', 'redirect_uri', 'state']
         )
       if (!decided) throw new OAuthRequestNotFound()
       // Still a member, and until this commits: leaving waits on this row
@@ -238,7 +246,7 @@ export default class AuthorizationService {
           householdId: household.id,
           oauthClientId: decided.oauth_client_id,
           redirectUri: decided.redirect_uri,
-          scopes: decided.scopes,
+          scopes: grantScopes(options.write === true),
           sessionVersion: user.sessionVersion,
           lastUsedAt: null,
           revokedAt: null,

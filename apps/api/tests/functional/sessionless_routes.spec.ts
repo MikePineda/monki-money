@@ -38,6 +38,7 @@ test.group('Session-less routes', () => {
     for (const pattern of [
       '/api/v1/oauth/requests/:requestId/approve',
       '/api/v1/oauth/connections',
+      '/api/v1/oauth/connections/:id',
       '/api/v1/auth/login',
       '/api/health',
       '/mcpx',

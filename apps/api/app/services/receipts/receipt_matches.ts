@@ -44,15 +44,20 @@ export function maxSurchargeCents(totalCents: number): number {
  * Every exact match comes before any surcharged one; then the closest
  * date, a posted row before a hold, the smallest difference, the newest
  * row. At most {@link RECEIPT_MATCH_LIMIT}.
+ *
+ * `includeSplit` offers split rows too: a duplicate check (the MCP
+ * `add_transaction`) must find a purchase whose receipt was already saved
+ * onto it, even though the scanner cannot add a breakdown to it again.
  */
 export default class ReceiptMatches {
   async find(
     household: HouseholdRef,
     viewer: PrivacyViewer,
-    input: ReceiptMatchesInput
+    input: ReceiptMatchesInput,
+    options: { includeSplit?: boolean } = {}
   ): Promise<Transaction[]> {
     const rows = await this.matching(household, input)
-      .where('is_split', false)
+      .if(!options.includeSplit, (query) => query.where('is_split', false))
       .orderByRaw('(amount_cents <> ?)', [-input.totalCents])
       .orderByRaw('ABS(date - ?::date)', [input.date])
       .orderByRaw("(status = 'pending')")

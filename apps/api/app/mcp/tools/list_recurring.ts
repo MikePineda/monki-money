@@ -31,6 +31,7 @@ const output = z.object({
 
 export const listRecurring = defineTool({
   name: 'list_recurring',
+  access: 'read',
   title: 'Recurring payments',
   description:
     'Recurring payments (subscriptions, bills, rent) the household tracks, detected from the ledger or added by hand: amount, cadence, last payment and next expected date. Active first, then paused and dismissed.',

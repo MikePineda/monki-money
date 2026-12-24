@@ -92,7 +92,7 @@ describe('ConnectPage', () => {
     expect(find('who')?.textContent).toContain('Claude wants to read your monkimoney.')
     expect(find('host')?.textContent?.trim()).toBe('claude.ai')
     const scopes = find('scopes')?.textContent ?? ''
-    expect(scopes).toContain("Your household's movements, balances and goals")
+    expect(scopes).toContain('Household movements, balances and goals')
     expect(scopes).toContain('Your own private movements in full')
     expect(scopes).toContain(
       "of your partner's, only the date, amount, account and who paid, never what it was for"
@@ -160,7 +160,7 @@ describe('ConnectPage', () => {
     find('approve')?.click()
 
     await vi.waitFor(() => expect(leave).toHaveBeenCalledWith('https://claude.ai/cb?code=mm_ac_x'))
-    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID)
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, false)
     expect(sessionStorage.getItem(PENDING_CONNECT_KEY)).toBeNull()
     expect(find('approve')?.hasAttribute('disabled')).toBe(true)
   })
@@ -229,6 +229,22 @@ describe('ConnectPage', () => {
     await vi.waitFor(() => expect(find('approve')).not.toBeNull())
   })
 
+  it('test_a_failed_answer_is_explained_next_to_the_two_buttons', async () => {
+    const { find, harness } = await setup({
+      approve: async () => {
+        throw networkError()
+      },
+    })
+
+    find('approve')?.click()
+    await harness.fixture.whenStable()
+
+    // In the bar that stays on screen, never scrolled away under it.
+    await vi.waitFor(() => expect(find('error')).not.toBeNull())
+    expect(find('actions')?.contains(find('error'))).toBe(true)
+    expect(find('actions')?.contains(find('cancel'))).toBe(true)
+  })
+
   it('test_an_unverified_email_leads_to_verification_and_remembers_the_request', async () => {
     const { find } = await setup({ kind: 'unverified' })
     expect(find('approve')).toBeNull()
@@ -278,5 +294,76 @@ describe('ConnectPage', () => {
       'Tus movimientos privados completos; de los de tu pareja, solo fecha, monto, cuenta y quién pagó, nunca en qué fue'
     )
     expect(find('approve')?.textContent).toContain('Permitir lectura')
+    expect(find('write')?.textContent).toContain('También puede registrar y clasificar')
+    expect(find('writeHint')?.textContent?.trim()).toBe(
+      'Puede agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar. Nunca puede borrar, mover dinero ni cambiar montos.'
+    )
+  })
+
+  it('test_in_spanish_the_switch_on_says_it_will_read_and_add', async () => {
+    const { find, harness } = await setup({ lang: 'es' })
+
+    find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
+    await harness.fixture.whenStable()
+
+    expect(find('who')?.textContent?.trim()).toBe(
+      'Claude quiere leer y registrar en tu monkimoney.'
+    )
+    expect(find('canSee')?.textContent?.trim()).toBe('Podrá ver y registrar')
+    expect(find('provider')?.textContent).toContain('Lo que lea o registre')
+  })
+
+  it('test_the_switch_to_add_and_categorise_starts_off_and_approve_asks_for_read_only', async () => {
+    const { find } = await setup()
+    const toggle = find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+
+    expect(toggle).not.toBeNull()
+    expect(toggle?.checked).toBe(false)
+    expect(find('write')?.textContent).toContain('It can also add and categorise')
+    expect(find('writeHint')?.textContent?.trim()).toBe(
+      "It can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts."
+    )
+    expect(find('scopes')?.textContent).toContain(
+      'Read only: it cannot add, change or delete anything'
+    )
+    expect(find('approve')?.textContent?.trim()).toBe('Allow read access')
+    expect(find('who')?.textContent?.trim()).toBe('Claude wants to read your monkimoney.')
+    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see')
+    expect(find('access')?.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('lock')
+    expect(find('provider')?.textContent?.trim()).toBe(
+      "What it reads goes to that assistant's provider, under its terms. You can disconnect it any time in Settings."
+    )
+
+    find('approve')?.click()
+
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled())
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, false)
+  })
+
+  it('test_switching_it_on_drops_read_only_and_approve_asks_to_add_too', async () => {
+    const { find, harness } = await setup()
+    const toggle = find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+
+    toggle?.click()
+    await harness.fixture.whenStable()
+
+    expect(toggle?.checked).toBe(true)
+    const scopes = find('scopes')?.textContent ?? ''
+    expect(scopes).not.toContain('Read only')
+    expect(scopes).toContain('Read and add: it can never delete movements or move money')
+    expect(find('approve')?.textContent?.trim()).toBe('Allow read and add')
+    expect(find('who')?.textContent?.trim()).toBe(
+      'Claude wants to read and add to your monkimoney.'
+    )
+    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see and add')
+    expect(find('access')?.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('pencil')
+    expect(find('provider')?.textContent?.trim()).toBe(
+      "What it reads or adds goes through that assistant's provider, under its terms. You can disconnect it any time in Settings."
+    )
+
+    find('approve')?.click()
+
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled())
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, true)
   })
 })
