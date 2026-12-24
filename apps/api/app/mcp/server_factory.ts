@@ -19,6 +19,12 @@ import { saveReceipt } from '#mcp/tools/save_receipt'
 import { addTransaction } from '#mcp/tools/add_transaction'
 import { tagTransactions } from '#mcp/tools/tag_transactions'
 import { categorizeTransactions } from '#mcp/tools/categorize_transactions'
+// P1: ledger edit tools.
+import { updateTransaction } from '#mcp/tools/update_transaction'
+import { updateSplits } from '#mcp/tools/update_splits'
+import { addTransfer, updateTransfer } from '#mcp/tools/transfers'
+import { addPayslip, findPayslipCandidates } from '#mcp/tools/payslips'
+import { renameTag } from '#mcp/tools/rename_tag'
 
 export interface McpServerOptions {
   /** Where tool calls are logged; the app logger unless a test passes its own. */
@@ -60,5 +66,13 @@ export function createMcpServer(
   registerTool(server, ctx, logger, addTransaction)
   registerTool(server, ctx, logger, categorizeTransactions)
   registerTool(server, ctx, logger, tagTransactions)
+  // P1: ledger edit tools (and the payslip form's read of candidate transfers).
+  registerTool(server, ctx, logger, updateTransaction)
+  registerTool(server, ctx, logger, updateSplits)
+  registerTool(server, ctx, logger, addTransfer)
+  registerTool(server, ctx, logger, updateTransfer)
+  registerTool(server, ctx, logger, findPayslipCandidates)
+  registerTool(server, ctx, logger, addPayslip)
+  registerTool(server, ctx, logger, renameTag)
   return server
 }

@@ -20,6 +20,14 @@ const TOOLS: Record<string, string> = {
   add_transaction: 'Add a transaction',
   categorize_transactions: 'Categorise transactions',
   tag_transactions: 'Tag transactions',
+  // P1: ledger edit tools.
+  update_transaction: 'Update a transaction',
+  update_splits: 'Update split lines',
+  add_transfer: 'Add a transfer',
+  update_transfer: 'Update a transfer',
+  find_payslip_candidates: 'Find payslip transfers',
+  add_payslip: 'Add a payslip',
+  rename_tag: 'Rename a tag',
 }
 
 const READ_ONLY = {
@@ -35,6 +43,13 @@ const WRITE_HINTS: Record<string, { destructiveHint: boolean; idempotentHint: bo
   add_transaction: { destructiveHint: false, idempotentHint: true },
   categorize_transactions: { destructiveHint: true, idempotentHint: true },
   tag_transactions: { destructiveHint: true, idempotentHint: true },
+  // P1: ledger edit tools.
+  update_transaction: { destructiveHint: true, idempotentHint: true },
+  update_splits: { destructiveHint: true, idempotentHint: true },
+  add_transfer: { destructiveHint: false, idempotentHint: true },
+  update_transfer: { destructiveHint: true, idempotentHint: true },
+  add_payslip: { destructiveHint: false, idempotentHint: true },
+  rename_tag: { destructiveHint: true, idempotentHint: true },
 }
 
 test.group('MCP: tool catalogue', () => {
