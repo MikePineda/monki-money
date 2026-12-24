@@ -14,7 +14,7 @@ import { CsvEmptyError } from '#importers/errors'
 import { FieldError } from '#exceptions/field_error'
 import { parseBankCsv } from '#importers/registry'
 import { stageRows } from '#domain/importing/staging'
-import type { StageInput } from '#services/imports/dto'
+import type { StageHooks, StageInput } from '#services/imports/dto'
 import ImportArchive from '#services/imports/import_archive'
 import { openingBalanceCents } from '#domain/importing/balance_chain'
 import { groupByAccountNumber } from '#domain/importing/account_grouping'
@@ -67,7 +67,12 @@ export default class ImportStager {
     protected clock: Clock
   ) {}
 
-  async stage(household: Household, actor: User, input: StageInput): Promise<ImportBatch[]> {
+  async stage(
+    household: Household,
+    actor: User,
+    input: StageInput,
+    hooks: StageHooks = {}
+  ): Promise<ImportBatch[]> {
     const parsed = parseBankCsv(input.buffer)
     if (parsed.rows.length === 0) throw new CsvEmptyError()
     const groups = groupByAccountNumber(parsed.rows)
@@ -109,6 +114,7 @@ export default class ImportStager {
         account.institution = bank
         await account.save()
       }
+      await hooks.written?.(trx, ids)
       return ids
     })
 

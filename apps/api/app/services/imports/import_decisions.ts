@@ -11,7 +11,7 @@ import { validateSplits } from '#domain/ledger/splits'
 import { signedLines } from '#domain/ledger/amounts'
 import { findInHousehold } from '#repositories/scoped'
 import { ImportBatchClosed } from '#exceptions/errors'
-import type { DecideInput, RowChange } from '#services/imports/dto'
+import type { DecideHooks, DecideInput, RowChange } from '#services/imports/dto'
 import MatchClaims from '#services/imports/match_claims'
 import { effectiveRow } from '#services/imports/effective_row'
 import type { ImportRowDecision } from '@monkimoney/shared'
@@ -79,7 +79,8 @@ export default class ImportDecisions {
     household: Household,
     actor: User,
     batchId: number,
-    changes: RowChange[]
+    changes: RowChange[],
+    hooks: DecideHooks = {}
   ): Promise<ImportRow[]> {
     await findInHousehold(ImportBatch, household, batchId)
     const rowIds = await db.transaction(async (trx) => {
@@ -101,6 +102,7 @@ export default class ImportDecisions {
         claims.track(row)
       }
       await this.bookkeeping.refreshCounts(batch, trx)
+      await hooks.written?.(trx, batch)
       return [...new Set(changes.map((change) => change.rowId))]
     })
     return ImportRow.query()

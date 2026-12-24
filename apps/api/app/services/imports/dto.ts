@@ -1,4 +1,6 @@
+import type ImportBatch from '#models/import_batch'
 import type { Reconciliation } from '#domain/importing/review'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ImportBatchStatus, ImportDecision, ImportRowDecision } from '@monkimoney/shared'
 
 /**
@@ -54,6 +56,32 @@ export interface ConfirmResult {
   /** Rows still waiting for a decision (only in `ready` mode). */
   remaining: number
   reconciliation: Reconciliation
+}
+
+/**
+ * Optional steps a caller other than the web (the MCP import tools) runs
+ * inside an import service's own database transaction; the web passes
+ * none. Each runs last, just before the commit, so a refusal there rolls
+ * everything back.
+ */
+export interface StageHooks {
+  /** The batches were staged (one per account of the file). */
+  written?(trx: TransactionClientContract, batchIds: number[]): Promise<void>
+}
+
+export interface DecideHooks {
+  /** Every change was applied to the locked batch. */
+  written?(trx: TransactionClientContract, batch: ImportBatch): Promise<void>
+}
+
+export interface ConfirmHooks {
+  /**
+   * Right after the batch is locked FOR UPDATE, before anything is
+   * applied: throws to refuse the confirm (nothing is written).
+   */
+  guard?(batch: ImportBatch, trx: TransactionClientContract): Promise<void>
+  /** The confirm is applied; the result is what it answers. */
+  record?(trx: TransactionClientContract, result: ConfirmResult): Promise<void>
 }
 
 export interface ImportListFilters {

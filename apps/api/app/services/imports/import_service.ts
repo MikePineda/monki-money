@@ -18,11 +18,14 @@ import ImportBookkeeping from '#services/imports/import_bookkeeping'
 import ParkedLegs from '#services/imports/parked_legs'
 import EntitlementsService from '#services/entitlements/entitlements_service'
 import type {
+  ConfirmHooks,
   ConfirmInput,
   ConfirmMode,
+  DecideHooks,
   DecideInput,
   ImportListFilters,
   RowChange,
+  StageHooks,
   StageInput,
 } from '#services/imports/dto'
 
@@ -75,8 +78,8 @@ export default class ImportService {
     return this.parked.attachProvenSides(household, rows).then(() => rows)
   }
 
-  stage(household: Household, actor: User, input: StageInput) {
-    return this.stager.stage(household, actor, input)
+  stage(household: Household, actor: User, input: StageInput, hooks?: StageHooks) {
+    return this.stager.stage(household, actor, input, hooks)
   }
 
   decide(household: Household, actor: User, batchId: number, rowId: number, input: DecideInput) {
@@ -84,8 +87,14 @@ export default class ImportService {
   }
 
   /** Several rows' decisions in one transaction (all or nothing). */
-  decideMany(household: Household, actor: User, batchId: number, changes: RowChange[]) {
-    return this.decisions.decideMany(household, actor, batchId, changes)
+  decideMany(
+    household: Household,
+    actor: User,
+    batchId: number,
+    changes: RowChange[],
+    hooks?: DecideHooks
+  ) {
+    return this.decisions.decideMany(household, actor, batchId, changes, hooks)
   }
 
   /**
@@ -141,9 +150,10 @@ export default class ImportService {
     actor: User,
     batchId: number,
     input: ConfirmInput = {},
-    mode: ConfirmMode = 'all'
+    mode: ConfirmMode = 'all',
+    hooks?: ConfirmHooks
   ) {
-    return this.confirmer.confirm(household, actor, batchId, input, mode)
+    return this.confirmer.confirm(household, actor, batchId, input, mode, hooks)
   }
 
   /**
