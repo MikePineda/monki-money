@@ -38,6 +38,14 @@ import { generateInsights } from '#mcp/tools/generate_insights'
 import { addRule, applyRule, listRules, updateRule } from '#mcp/tools/rules'
 import { updateNotificationSettings, updateProfile } from '#mcp/tools/personal_settings'
 import { addRecurring, detectRecurring, updateRecurring } from '#mcp/tools/recurring_writes'
+// P2: goals and accounts.
+import { addGoal, addGoalContribution, reorderGoals, updateGoal } from '#mcp/tools/goal_tools'
+import {
+  addAccount,
+  addAccountCard,
+  reorderAccounts,
+  updateAccount,
+} from '#mcp/tools/account_tools'
 
 export interface McpServerOptions {
   /** Where tool calls are logged; the app logger unless a test passes its own. */
@@ -105,5 +113,14 @@ export function createMcpServer(
   registerTool(server, ctx, logger, generateInsights)
   registerTool(server, ctx, logger, updateProfile)
   registerTool(server, ctx, logger, updateNotificationSettings)
+  // P2: goals and accounts (write).
+  registerTool(server, ctx, logger, addGoal)
+  registerTool(server, ctx, logger, updateGoal)
+  registerTool(server, ctx, logger, reorderGoals)
+  registerTool(server, ctx, logger, addGoalContribution)
+  registerTool(server, ctx, logger, addAccount)
+  registerTool(server, ctx, logger, updateAccount)
+  registerTool(server, ctx, logger, reorderAccounts)
+  registerTool(server, ctx, logger, addAccountCard)
   return server
 }

@@ -35,8 +35,12 @@ export async function reorder(
   })
 }
 
-/** Next `sort_order` (max + 1) among the rows matched by `where`. */
-export async function nextSortOrder(table: string, where: Record<string, number>) {
-  const row = await db.from(table).where(where).max('sort_order as max').first()
+/** Next `sort_order` (max + 1) among the rows matched by `where` (inside `trx` when given). */
+export async function nextSortOrder(
+  table: string,
+  where: Record<string, number>,
+  trx?: TransactionClientContract
+) {
+  const row = await (trx ?? db).from(table).where(where).max('sort_order as max').first()
   return row?.max === null || row?.max === undefined ? 0 : Number(row.max) + 1
 }
