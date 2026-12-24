@@ -14,7 +14,10 @@ import { ConnectionsSectionComponent } from './connections-section.component'
 
 const HOUR = 60 * 60 * 1000
 
-/** Claude, approved on 1 Dec and used two hours ago, and a local tool never used. */
+/**
+ * Claude (read only), approved on 1 Dec and used two hours ago, a local tool
+ * that can also add (never used) and one that can also import.
+ */
 const CONNECTIONS: OauthConnection[] = [
   {
     id: 7,
@@ -34,32 +37,60 @@ const CONNECTIONS: OauthConnection[] = [
     createdAt: '2026-11-20T03:00:00.000Z',
     lastUsedAt: null,
   },
+  {
+    id: 9,
+    displayName: 'Importer',
+    trust: 'local',
+    host: '::1',
+    scopes: ['read', 'import'],
+    createdAt: '2026-11-10T03:00:00.000Z',
+    lastUsedAt: null,
+  },
 ] as OauthConnection[]
+
+/** The scopes a connection ends with once one switch changes (the API's order). */
+function withScope(
+  connection: OauthConnection,
+  scope: 'write' | 'import',
+  on: boolean
+): OauthConnection {
+  const scopes = new Set(connection.scopes)
+  if (on) {
+    scopes.add(scope)
+  } else {
+    scopes.delete(scope)
+  }
+  const order = ['read', 'write', 'import'] as const
+  return { ...connection, scopes: order.filter((listed) => scopes.has(listed)) }
+}
 
 interface Render {
   mcpEnabled?: boolean
   list?: () => Promise<OauthConnection[]>
   disconnect?: () => Promise<void>
   setWrite?: (id: number, write: boolean) => Promise<OauthConnection>
+  setImport?: (id: number, on: boolean) => Promise<OauthConnection>
   clipboard?: Partial<Clipboard>
   lang?: 'en' | 'es'
 }
 
 describe('ConnectionsSectionComponent', () => {
-  let api: Record<'connections' | 'disconnect' | 'setWrite', ReturnType<typeof vi.fn>>
+  let api: Record<'connections' | 'disconnect' | 'setWrite' | 'setImport', ReturnType<typeof vi.fn>>
   let toasts: { show: ReturnType<typeof vi.fn> }
 
   async function render(options: Render = {}) {
+    // What the API holds: each PATCH changes only the scope it names.
+    const saved = new Map(CONNECTIONS.map((connection) => [connection.id, connection]))
+    const patch = (scope: 'write' | 'import') => async (id: number, on: boolean) => {
+      const updated = withScope(saved.get(id) as OauthConnection, scope, on)
+      saved.set(id, updated)
+      return updated
+    }
     api = {
       connections: vi.fn(options.list ?? (async () => CONNECTIONS)),
       disconnect: vi.fn(options.disconnect ?? (async () => undefined)),
-      setWrite: vi.fn(
-        options.setWrite ??
-          (async (id: number, write: boolean) => {
-            const connection = CONNECTIONS.find((listed) => listed.id === id) as OauthConnection
-            return { ...connection, scopes: write ? ['read', 'write'] : ['read'] }
-          })
-      ),
+      setWrite: vi.fn(options.setWrite ?? patch('write')),
+      setImport: vi.fn(options.setImport ?? patch('import')),
     }
     toasts = { show: vi.fn() }
     const config = signal({ registrationOpen: false, mcpEnabled: options.mcpEnabled ?? true })
@@ -96,9 +127,9 @@ describe('ConnectionsSectionComponent', () => {
     return { fixture, root, find, all, view }
   }
 
-  const toggle = (root: HTMLElement, id: number) =>
+  const toggle = (root: HTMLElement, id: number, scope: 'write' | 'import' = 'write') =>
     root.querySelector<HTMLInputElement>(
-      `[data-testid="connections.item.${id}"] [data-testid="connections.write"] input[type="checkbox"]`
+      `[data-testid="connections.item.${id}"] [data-testid="connections.${scope}"] input[type="checkbox"]`
     )
   const access = (root: HTMLElement, id: number) =>
     root
@@ -390,5 +421,125 @@ describe('ConnectionsSectionComponent', () => {
     await fixture.whenStable()
     await vi.waitFor(() => expect(find('connections.item.8')).toBeNull())
     expect(toasts.show).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'critical' }))
+  })
+
+  const IMPORT_BODY =
+    "Importer can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. It can never delete an import or undo one."
+
+  it('test_each_connection_says_whether_it_can_also_import_bank_files', async () => {
+    const { root } = await render()
+
+    expect(access(root, 9)).toBe('Can read and import')
+    expect(toggle(root, 9, 'import')?.checked).toBe(true)
+    expect(toggle(root, 9, 'write')?.checked).toBe(false)
+    expect(toggle(root, 7, 'import')?.checked).toBe(false)
+    expect(toggle(root, 8, 'import')?.checked).toBe(false)
+    expect(root.querySelector('[data-testid="connections.item.7"]')?.textContent).toContain(
+      'It can also import bank files and confirm them'
+    )
+  })
+
+  it('test_switching_import_on_asks_first_and_patches_only_import', async () => {
+    const { root, fixture } = await render()
+
+    toggle(root, 8, 'import')?.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('.mm-sheet-panel h2')?.textContent?.trim()).toBe(
+        'Allow importing bank files?'
+      )
+    )
+    expect(document.querySelector('[data-testid="confirm.body"]')?.textContent?.trim()).toBe(
+      IMPORT_BODY.replace('Importer', 'Inspector')
+    )
+    expect(toggle(root, 8, 'import')?.checked).toBe(false)
+    expect(api.setImport).not.toHaveBeenCalled()
+    confirmButton('yes')?.click()
+
+    await vi.waitFor(() => expect(api.setImport).toHaveBeenCalledWith(8, true))
+    expect(api.setWrite).not.toHaveBeenCalled()
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(access(root, 8)).toBe('Can read, add and import'))
+    expect(toggle(root, 8, 'import')?.checked).toBe(true)
+    expect(toggle(root, 8, 'write')?.checked).toBe(true)
+  })
+
+  it('test_declining_the_import_confirmation_changes_nothing', async () => {
+    const { root, fixture } = await render()
+
+    toggle(root, 7, 'import')?.click()
+    await vi.waitFor(() => expect(confirmButton('no')).not.toBeNull())
+    await vi.waitFor(() => expect(confirmButton('no')?.textContent?.trim()).toBe('Not now'))
+    confirmButton('no')?.click()
+
+    await vi.waitFor(() => expect(confirmButton('no')).toBeNull())
+    await fixture.whenStable()
+    expect(api.setImport).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(toggle(root, 7, 'import')?.checked).toBe(false))
+    expect(access(root, 7)).toBe('Can only read')
+  })
+
+  it('test_switching_import_off_applies_at_once_and_keeps_write_as_it_was', async () => {
+    const { root, fixture } = await render()
+
+    toggle(root, 9, 'import')?.click()
+
+    await vi.waitFor(() => expect(api.setImport).toHaveBeenCalledWith(9, false))
+    expect(confirmButton('yes')).toBeNull()
+    expect(api.setWrite).not.toHaveBeenCalled()
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(access(root, 9)).toBe('Can only read'))
+    expect(toggle(root, 9, 'import')?.checked).toBe(false)
+  })
+
+  it('test_switching_write_on_a_connection_that_imports_keeps_import', async () => {
+    const { root, fixture } = await render()
+
+    toggle(root, 9, 'write')?.click()
+    await vi.waitFor(() => expect(confirmButton('yes')).not.toBeNull())
+    // Its cancel never claims it stays read only: this one also imports.
+    await vi.waitFor(() => expect(confirmButton('no')?.textContent?.trim()).toBe('Not now'))
+    confirmButton('yes')?.click()
+
+    await vi.waitFor(() => expect(api.setWrite).toHaveBeenCalledWith(9, true))
+    expect(api.setImport).not.toHaveBeenCalled()
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(access(root, 9)).toBe('Can read, add and import'))
+    expect(toggle(root, 9, 'import')?.checked).toBe(true)
+  })
+
+  it('test_a_refused_import_change_puts_the_switch_back_and_says_why', async () => {
+    const { root, fixture } = await render({
+      setImport: async () => {
+        throw networkError()
+      },
+    })
+
+    toggle(root, 9, 'import')?.click()
+
+    await vi.waitFor(() =>
+      expect(toasts.show).toHaveBeenCalledWith(expect.objectContaining({ status: 'critical' }))
+    )
+    await fixture.whenStable()
+    await vi.waitFor(() => expect(toggle(root, 9, 'import')?.checked).toBe(true))
+    expect(access(root, 9)).toBe('Can read and import')
+  })
+
+  it('test_in_spanish_the_import_switch_and_its_confirmation_read_in_the_apps_voice', async () => {
+    const { root } = await render({ lang: 'es' })
+
+    expect(access(root, 9)).toBe('Puede leer e importar')
+    expect(root.querySelector('[data-testid="connections.item.9"]')?.textContent).toContain(
+      'También puede importar archivos del banco y confirmarlos'
+    )
+
+    toggle(root, 7, 'import')?.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('.mm-sheet-panel h2')?.textContent?.trim()).toBe(
+        '¿Permitir importar archivos del banco?'
+      )
+    )
+    expect(document.querySelector('[data-testid="confirm.body"]')?.textContent?.trim()).toBe(
+      'Claude podrá subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Nunca podrá borrar una importación ni deshacerla.'
+    )
   })
 })

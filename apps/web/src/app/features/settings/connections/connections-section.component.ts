@@ -39,9 +39,42 @@ const WRITE_SHEET_KEYS = {
   cancel: 'connections.writeSheet.cancel',
 }
 
-/** Whether a connection may also add and categorise (the grant's `write` scope). */
-function canWrite(connection: OauthConnection): boolean {
-  return connection.scopes.includes('write')
+/** The "import bank files" confirmation's scoped keys (declared below). */
+const IMPORT_SHEET_KEYS = {
+  title: 'connections.importSheet.title',
+  body: 'connections.importSheet.body',
+  confirm: 'connections.importSheet.confirm',
+  cancel: 'connections.importSheet.cancel',
+}
+
+/** A switch on a connection: add and categorise, or import bank files. */
+type Scope = 'write' | 'import'
+
+const SCOPE_SHEETS: Record<Scope, typeof WRITE_SHEET_KEYS> = {
+  write: WRITE_SHEET_KEYS,
+  import: IMPORT_SHEET_KEYS,
+}
+
+/** Whether a connection has one of the optional scopes (`write`, `import`). */
+function hasScope(connection: OauthConnection, scope: Scope): boolean {
+  return (connection.scopes as readonly string[]).includes(scope)
+}
+
+/**
+ * What a connection may do, in one line: read only, or read plus add
+ * and/or import.
+ * Scoped keys, declared for transloco-keys-manager:
+ * t(connections.access.read, connections.access.write)
+ * t(connections.access.import, connections.access.writeImport)
+ */
+function accessKey(write: boolean, imports: boolean): string {
+  if (write && imports) {
+    return 'connections.access.writeImport'
+  }
+  if (write) {
+    return 'connections.access.write'
+  }
+  return imports ? 'connections.access.import' : 'connections.access.read'
 }
 
 /**
@@ -49,11 +82,13 @@ function canWrite(connection: OauthConnection): boolean {
  * (or another assistant) to read their monkimoney. The server URL
  * (`<origin>/mcp`) with a copy button, three short steps for Claude, and
  * the person's own connections (name, host unless it is Claude, since
- * when, last used, whether it can only read or also add) with
- * Disconnect behind a confirmation. A switch per connection lets it also
- * add and categorise: turning it on asks first (what it can and cannot do)
- * and the box stays unticked until the scope is saved; turning it off
- * applies at once; a refusal puts the switch back. Only the person's own: a connection is
+ * when, last used, whether it can only read or also add and/or import)
+ * with Disconnect behind a confirmation. Two independent switches per
+ * connection let it also add and categorise (`write`) and import bank
+ * files (`import`); each one changes only its own scope. Turning one on
+ * asks first (what it can and cannot do) and the box stays unticked until
+ * the scope is saved; turning it off applies at once; a refusal puts the
+ * switch back. Only the person's own: a connection is
  * a personal security setting, the partner never sees it. Hidden while the
  * API's kill switch is off (`mcpEnabled` in `GET /config`).
  *
@@ -63,6 +98,8 @@ function canWrite(connection: OauthConnection): boolean {
  * t(connections.sheet.confirm, connections.sheet.cancel)
  * t(connections.writeSheet.title, connections.writeSheet.body)
  * t(connections.writeSheet.confirm, connections.writeSheet.cancel)
+ * t(connections.importSheet.title, connections.importSheet.body)
+ * t(connections.importSheet.confirm, connections.importSheet.cancel)
  */
 @Component({
   selector: 'app-connections-section',
@@ -181,8 +218,7 @@ function canWrite(connection: OauthConnection): boolean {
                       </button>
                     </div>
                     <span class="text-caption text-ink-2" data-testid="connections.access">{{
-                      (row.write ? 'connections.access.write' : 'connections.access.read')
-                        | transloco
+                      row.access | transloco
                     }}</span>
                     <!-- Keyed by revision: a declined or refused switch is drawn again from the saved value. -->
                     @for (revision of [revision()]; track revision) {
@@ -191,10 +227,21 @@ function canWrite(connection: OauthConnection): boolean {
                         data-testid="connections.write"
                         [checked]="row.write"
                         [disabled]="busy()"
-                        (click)="holdUntilConfirmed($event, row.connection)"
-                        (checkedChange)="setWrite(row.connection, $event)"
+                        (click)="holdUntilConfirmed($event, row.connection, 'write')"
+                        (checkedChange)="setScope(row.connection, 'write', $event)"
                       >
                         {{ 'connections.write' | transloco
+                        }}<span class="sr-only">: {{ row.connection.displayName }}</span>
+                      </app-checkbox>
+                      <app-checkbox
+                        class="pr-3"
+                        data-testid="connections.import"
+                        [checked]="row.import"
+                        [disabled]="busy()"
+                        (click)="holdUntilConfirmed($event, row.connection, 'import')"
+                        (checkedChange)="setScope(row.connection, 'import', $event)"
+                      >
+                        {{ 'connections.import' | transloco
                         }}<span class="sr-only">: {{ row.connection.displayName }}</span>
                       </app-checkbox>
                     }
@@ -239,7 +286,9 @@ export class ConnectionsSectionComponent implements OnInit {
     const now = new Date()
     return this.connections().map((connection) => ({
       connection,
-      write: canWrite(connection),
+      write: hasScope(connection, 'write'),
+      import: hasScope(connection, 'import'),
+      access: accessKey(hasScope(connection, 'write'), hasScope(connection, 'import')),
       // A name anyone could pick: anything but Claude also shows its host.
       host:
         connection.trust !== 'known' && connection.host !== connection.displayName
@@ -321,31 +370,35 @@ export class ConnectionsSectionComponent implements OnInit {
    * the API has saved the scope. Clicks on the label text are let through:
    * the browser forwards them to the input, which lands here.
    */
-  protected holdUntilConfirmed(event: MouseEvent, connection: OauthConnection): void {
-    if (!(event.target instanceof HTMLInputElement) || canWrite(connection)) {
+  protected holdUntilConfirmed(event: MouseEvent, connection: OauthConnection, scope: Scope): void {
+    if (!(event.target instanceof HTMLInputElement) || hasScope(connection, scope)) {
       return
     }
     event.preventDefault()
-    void this.setWrite(connection, true)
+    void this.setScope(connection, scope, true)
   }
 
   /**
-   * Turning on asks first; turning off applies at once. The API's answer
+   * Turning a scope on asks first; turning it off applies at once. Only
+   * that scope changes (the other stays as saved). The API's answer
    * replaces the row; a refusal puts the switch back and says why, and a
    * connection already gone (404) just leaves the list.
    */
-  protected async setWrite(connection: OauthConnection, write: boolean): Promise<void> {
-    if (this.busy() || write === canWrite(connection)) {
+  protected async setScope(connection: OauthConnection, scope: Scope, on: boolean): Promise<void> {
+    if (this.busy() || on === hasScope(connection, scope)) {
       this.redraw()
       return
     }
-    if (write && !(await this.confirmWrite(connection.displayName))) {
+    if (on && !(await this.confirmScope(scope, connection.displayName))) {
       this.redraw()
       return
     }
     this.busy.set(true)
     try {
-      const updated = await this.api.setWrite(connection.id, write)
+      const updated =
+        scope === 'write'
+          ? await this.api.setWrite(connection.id, on)
+          : await this.api.setImport(connection.id, on)
       this.connections.update((list) =>
         list.map((listed) => (listed.id === updated.id ? updated : listed))
       )
@@ -363,13 +416,14 @@ export class ConnectionsSectionComponent implements OnInit {
     }
   }
 
-  private confirmWrite(name: string): Promise<boolean> {
+  private confirmScope(scope: Scope, name: string): Promise<boolean> {
+    const keys = SCOPE_SHEETS[scope]
     return firstValueFrom(
       openConfirmSheet(this.sheets, {
-        title: this.transloco.translate(WRITE_SHEET_KEYS.title),
-        body: this.transloco.translate(WRITE_SHEET_KEYS.body, { name }),
-        confirmLabel: this.transloco.translate(WRITE_SHEET_KEYS.confirm),
-        cancelLabel: this.transloco.translate(WRITE_SHEET_KEYS.cancel),
+        title: this.transloco.translate(keys.title),
+        body: this.transloco.translate(keys.body, { name }),
+        confirmLabel: this.transloco.translate(keys.confirm),
+        cancelLabel: this.transloco.translate(keys.cancel),
       })
     )
   }

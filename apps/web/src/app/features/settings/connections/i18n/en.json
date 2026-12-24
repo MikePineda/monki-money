@@ -1,6 +1,6 @@
 {
   "title": "Connections",
-  "intro": "Let Claude or another assistant read your monkimoney and answer questions about it. It can only read, unless you let it add and categorise.",
+  "intro": "Let Claude or another assistant read your monkimoney and answer questions about it. It can only read, unless you let it add and categorise or import bank files.",
   "url": "Server URL",
   "copy": "Copy server URL",
   "copied": "Server URL copied",
@@ -28,13 +28,22 @@
   "disconnected": "{name} disconnected",
   "access": {
     "read": "Can only read",
-    "write": "Can read and add"
+    "write": "Can read and add",
+    "import": "Can read and import",
+    "writeImport": "Can read, add and import"
   },
   "write": "It can also add and categorise",
   "writeSheet": {
     "title": "Allow adding and categorising?",
     "body": "{name} can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts.",
     "confirm": "Let it add and categorise",
-    "cancel": "Keep read only"
+    "cancel": "Not now"
+  },
+  "import": "It can also import bank files and confirm them",
+  "importSheet": {
+    "title": "Allow importing bank files?",
+    "body": "{name} can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. It can never delete an import or undo one.",
+    "confirm": "Let it import",
+    "cancel": "Not now"
   }
 }

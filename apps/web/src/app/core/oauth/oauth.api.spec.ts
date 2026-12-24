@@ -11,24 +11,37 @@ describe('OauthApi', () => {
     return { api: TestBed.inject(OauthApi), request }
   }
 
-  it('test_approve_without_the_switch_sends_write_false', async () => {
+  it('test_approve_without_the_switches_sends_write_and_import_false', async () => {
     const { api, request } = setup({ data: { redirectUrl: 'https://claude.ai/cb?code=x' } })
 
-    await expect(api.approve('mm_rq_synthetic', false)).resolves.toBe('https://claude.ai/cb?code=x')
+    await expect(api.approve('mm_rq_synthetic', { write: false, import: false })).resolves.toBe(
+      'https://claude.ai/cb?code=x'
+    )
     expect(request).toHaveBeenCalledWith('oauth.requests.approve', {
       params: { requestId: 'mm_rq_synthetic' },
-      body: { write: false },
+      body: { write: false, import: false },
     })
   })
 
-  it('test_approve_with_the_switch_sends_write_true', async () => {
+  it('test_approve_with_the_write_switch_sends_write_true', async () => {
     const { api, request } = setup({ data: { redirectUrl: 'https://claude.ai/cb?code=x' } })
 
-    await api.approve('mm_rq_synthetic', true)
+    await api.approve('mm_rq_synthetic', { write: true, import: false })
 
     expect(request).toHaveBeenCalledWith('oauth.requests.approve', {
       params: { requestId: 'mm_rq_synthetic' },
-      body: { write: true },
+      body: { write: true, import: false },
+    })
+  })
+
+  it('test_approve_with_the_import_switch_sends_import_true_on_its_own', async () => {
+    const { api, request } = setup({ data: { redirectUrl: 'https://claude.ai/cb?code=x' } })
+
+    await api.approve('mm_rq_synthetic', { write: false, import: true })
+
+    expect(request).toHaveBeenCalledWith('oauth.requests.approve', {
+      params: { requestId: 'mm_rq_synthetic' },
+      body: { write: false, import: true },
     })
   })
 
@@ -40,6 +53,17 @@ describe('OauthApi', () => {
     expect(request).toHaveBeenCalledWith('oauth.connections.update', {
       params: { id: 7 },
       body: { write: true },
+    })
+  })
+
+  it('test_set_import_patches_only_import_on_one_connection_and_answers_it', async () => {
+    const connection = { id: 7, scopes: ['read', 'import'] }
+    const { api, request } = setup({ data: connection })
+
+    await expect(api.setImport(7, true)).resolves.toEqual(connection)
+    expect(request).toHaveBeenCalledWith('oauth.connections.update', {
+      params: { id: 7 },
+      body: { import: true },
     })
   })
 })
