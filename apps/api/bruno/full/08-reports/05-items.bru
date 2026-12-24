@@ -1,0 +1,33 @@
+meta {
+  name: Item spend report
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/reports/items?q=Cleaning&month={{month}}
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Cleaning
+  month: {{month}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.query: eq Cleaning
+  res.body.data.totalCents: isNumber
+  res.body.data.lines: isArray
+  res.body.data.byCategory: isArray
+  res.body.data.byMerchant: isArray
+}
+
+docs {
+  `reports.items`: `?q=&month=` or `&from=&to=` (default: the last 6 months)
+  → `{ query, from, to, totalCents, lineCount, transactionCount, byCategory[],
+  byMerchant[], lines[] }`. Only item-level evidence counts: split line memos
+  and the notes of unsplit rows, never payee or bank text. The run's split
+  was cleared in 05-transactions, so this only proves the shape.
+}

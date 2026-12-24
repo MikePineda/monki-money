@@ -16,7 +16,8 @@ export type RowSelection = 'none' | 'unselected' | 'selected' | 'unavailable'
  * payee over "category · account" with the payer's dot, and the amount
  * right-aligned in tabular figures (expense in ink, income "+" in the income
  * green, transfer in ink-3 after the arrow). A partner's private row shows
- * a lock and "Private". Tap opens it; long-press asks for the actions.
+ * a lock and "Private". While the text search matches receipt lines, their
+ * memos sit on a third line (the row grows past 56px). Tap opens it; long-press asks for the actions.
  * While the list selects rows, the square becomes a checkbox
  * (`aria-pressed`) and a row that cannot be picked is dimmed.
  */
@@ -26,7 +27,7 @@ export type RowSelection = 'none' | 'unselected' | 'selected' | 'unavailable'
   template: `
     <button
       type="button"
-      class="flex h-14 w-full items-center gap-3 px-4 text-left active:bg-surface-2"
+      class="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left active:bg-surface-2"
       data-testid="transactions.row"
       [attr.data-id]="view().id"
       [attr.data-kind]="view().kind"
@@ -69,6 +70,16 @@ export type RowSelection = 'none' | 'unselected' | 'selected' | 'unavailable'
             <span class="sr-only">· {{ view().personLabel }}</span>
           }
         </span>
+        @if (view().matched; as matched) {
+          <span
+            class="flex min-w-0 items-center gap-1 text-caption text-ink-2"
+            data-testid="transactions.row.matched"
+          >
+            <app-icon name="search" class="shrink-0 text-ink-3" [size]="16" />
+            <span class="sr-only">{{ matched.label + ': ' }}</span>
+            <span class="truncate">{{ matched.memos.join(' · ') }}</span>
+          </span>
+        }
       </span>
       <app-amount-display class="shrink-0" [cents]="view().amountCents" [kind]="view().kind" />
     </button>

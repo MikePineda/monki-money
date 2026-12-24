@@ -56,7 +56,14 @@ export const searchTransactions = defineTool({
     status: z.enum(TRANSACTION_STATUSES).optional(),
     source: z.enum(TRANSACTION_SOURCES).optional(),
     needsReview: z.boolean().optional(),
-    text: z.string().min(1).max(100).optional().describe('Search payee and notes'),
+    text: z
+      .string()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe(
+        'Search payee, notes, bank text and split line memos; each split line says if it matched'
+      ),
     tag: z.string().min(1).max(40).optional(),
     page: z.number().int().min(1).optional(),
     perPage: z.number().int().min(1).max(MAX_PER_PAGE).optional().describe('Default 50, max 100'),
@@ -90,7 +97,7 @@ export const searchTransactions = defineTool({
       total: page.total,
       lastPage: page.lastPage,
       hasMore: page.hasMorePages,
-      transactions: rows.map((row) => project(row, viewer)),
+      transactions: rows.map((row) => project(row, viewer, filters.q)),
     }
   },
 })

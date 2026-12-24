@@ -65,6 +65,7 @@ export const routes: Routes = [
       // One lazy entry per feature with several screens keeps the initial bundle small.
       { path: 'goals', loadChildren: () => import('./features/goals/goals.routes') },
       { path: 'tags', loadChildren: () => import('./features/tags/tags.routes') },
+      { path: 'merchants', loadChildren: () => import('./features/merchants/merchants.routes') },
       {
         path: 'settings',
         loadComponent: () => import('./features/settings/feature/settings.page'),

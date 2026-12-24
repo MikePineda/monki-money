@@ -98,6 +98,15 @@ export class TransactionsApi {
     return data
   }
 
+  /**
+   * The merchant key `transactions.show` carries (what `reports.merchants`
+   * keys a merchant by); null on a partner's private row or a row naming none.
+   */
+  async merchantKey(id: number): Promise<string | null> {
+    const { data } = await (await this.api()).request('transactions.show', { params: { id } })
+    return data.merchantKey
+  }
+
   async create(body: TransactionCreateInput): Promise<Transaction> {
     const { data } = await (await this.api()).request('transactions.store', { body })
     return data

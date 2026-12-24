@@ -106,6 +106,9 @@ export async function createGrant(
   })
 }
 
+/** Bank text of the fixture's payee-less row: it must never reach the model. */
+export const MCP_BANK_TEXT = 'V0000 01/01 SAMPLE SHOP 0000000000'
+
 /** Mid-October 2026 in Brisbane (the fixture household's time zone). */
 export const MCP_NOW = '2026-10-15T09:00:00+10:00'
 
@@ -113,7 +116,7 @@ export const MCP_NOW = '2026-10-15T09:00:00+10:00'
  * A synthetic household of two (Alex owns it, Sam is the member) with
  * everything the privacy rule touches: each partner's private purchase
  * (tagged), a joint split purchase, an imported row (bank description,
- * card digits), a transfer to savings, a payslip whose gross line is
+ * card digits), a payee-less row known only by its bank text, a transfer to savings, a payslip whose gross line is
  * private to Alex and whose memo was copied onto its transfer, two goals,
  * a recurring payment and an account number plus a card on file. Built
  * through factories and the API (payslip), so every write follows the app's
@@ -189,6 +192,17 @@ export async function seedMcpHousehold(client: ApiClient) {
   })
     .apply('imported')
     .create()
+  // A bank row matched onto a quick-added expense that had no payee: only
+  // the bank's text (card-like digits included) says who was paid.
+  await TransactionFactory.merge({
+    ...base,
+    date: '2026-10-07',
+    amountCents: -2_500,
+    payee: null,
+    rawDescription: MCP_BANK_TEXT,
+    description: 'Snack bar',
+    categoryId: groceries.id,
+  }).create()
   const ownersGift = await TransactionFactory.merge({
     ...base,
     date: '2026-10-10',

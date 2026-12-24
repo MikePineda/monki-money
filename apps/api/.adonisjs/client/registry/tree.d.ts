@@ -141,6 +141,10 @@ export interface ApiDefinition {
     trend: typeof routes['reports.trend']
     category: typeof routes['reports.category']
     balances: typeof routes['reports.balances']
+    items: typeof routes['reports.items']
+    merchants: typeof routes['reports.merchants'] & {
+      detail: typeof routes['reports.merchants.detail']
+    }
   }
   tags: {
     index: typeof routes['tags.index']

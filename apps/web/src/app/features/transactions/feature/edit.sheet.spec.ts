@@ -17,16 +17,26 @@ class Host {
   private readonly sheets = inject(BottomSheetService)
   private readonly injector = inject(Injector)
 
+  sheet: EditSheetComponent | null = null
+
   open(id: number): void {
-    this.sheets.open<unknown, EditSheetData>(EditSheetComponent, {
+    const ref = this.sheets.open<unknown, EditSheetData, EditSheetComponent>(EditSheetComponent, {
       data: { id },
       injector: this.injector,
     })
+    this.sheet = ref.componentInstance
   }
 }
 
 describe('EditSheetComponent: scan receipt', () => {
-  async function open(row: Transaction, ready: 'save' | 'transfer' = 'save') {
+  let merchantKeyOf: ReturnType<typeof vi.fn>
+
+  async function open(
+    row: Transaction,
+    ready: 'save' | 'transfer' | 'private' = 'save',
+    merchantKey: string | null = 'corner grocer'
+  ) {
+    merchantKeyOf = vi.fn(async () => merchantKey)
     const tree = aCategoryTree()
     TestBed.configureTestingModule({
       imports: [i18nTesting()],
@@ -34,6 +44,7 @@ describe('EditSheetComponent: scan receipt', () => {
         i18nTestingProviders(),
         provideRouter([
           { path: 'scan', children: [] },
+          { path: 'merchants/:key', children: [] },
           { path: 'transactions', children: [] },
         ]),
         tagsStoreStub(),
@@ -42,6 +53,7 @@ describe('EditSheetComponent: scan receipt', () => {
           provide: TransactionsStore,
           useValue: {
             find: vi.fn(async () => row),
+            merchantKeyOf,
             transferOf: vi.fn(async () => null),
             accounts: {
               hasValue: () => true,
@@ -184,5 +196,56 @@ describe('EditSheetComponent: scan receipt', () => {
     expect(
       document.querySelector('[data-testid="transactions.edit.changedWith"]')?.textContent?.trim()
     ).toBe('Changed with Claude on 20 Dec 2026')
+  })
+
+  it('test_an_expense_at_a_merchant_links_to_everything_spent_there', async () => {
+    const { fixture } = await open(aTransaction({ id: 50, payee: 'Corner Grocer' }))
+    const link = () =>
+      document.querySelector<HTMLElement>('[data-testid="transactions.edit.merchant"]')
+
+    await vi.waitFor(() => expect(link()).not.toBeNull())
+    expect(merchantKeyOf).toHaveBeenCalledWith(50)
+    expect(link()?.textContent?.trim()).toBe('See everything at Corner Grocer')
+    link()?.click()
+    await fixture.whenStable()
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/merchants/corner%20grocer'))
+  })
+
+  it('test_the_merchant_key_of_one_row_never_links_another_row', async () => {
+    const { fixture } = await open(aTransaction({ id: 50, payee: 'Corner Grocer' }))
+    const link = () =>
+      document.querySelector<HTMLElement>('[data-testid="transactions.edit.merchant"]')
+    await vi.waitFor(() => expect(link()).not.toBeNull())
+
+    // The sheet is handed another row (as a split save hands it a fresh copy).
+    const sheet = fixture.componentInstance.sheet as unknown as {
+      row: { set(row: Transaction): void }
+    }
+    sheet.row.set(aTransaction({ id: 60, payee: 'Harbour Bottle Shop' }))
+    await fixture.whenStable()
+
+    expect(link()).toBeNull()
+  })
+
+  it('test_a_row_without_a_merchant_key_has_no_merchant_link', async () => {
+    const { fixture } = await open(aTransaction({ id: 51, payee: 'Corner Grocer' }), 'save', null)
+    await fixture.whenStable()
+
+    expect(document.querySelector('[data-testid="transactions.edit.merchant"]')).toBeNull()
+  })
+
+  it('test_income_or_a_partners_private_row_never_ask_for_the_merchant', async () => {
+    for (const [row, ready] of [
+      [aTransaction({ kind: 'income', amountCents: 5000, payee: 'Employer' }), 'save'],
+      [aTransaction({ isMasked: true, isPrivate: true, payee: null }), 'private'],
+    ] as const) {
+      const { fixture } = await open(row, ready)
+      await fixture.whenStable()
+      expect(merchantKeyOf).not.toHaveBeenCalled()
+      expect(document.querySelector('[data-testid="transactions.edit.merchant"]')).toBeNull()
+      TestBed.inject(BottomSheetService).closeAll()
+      TestBed.resetTestingModule()
+    }
   })
 })

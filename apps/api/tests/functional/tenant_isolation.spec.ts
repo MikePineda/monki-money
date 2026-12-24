@@ -835,6 +835,20 @@ test.group('Tenant isolation', () => {
       .actingAs(attacker.owner)
     assert.equal(month.body().data.transactionCount, 0)
 
+    // Merchant keys are not ids: the same key in another household adds nothing.
+    const merchants = await client.get('/api/v1/reports/merchants').actingAs(attacker.owner)
+    assert.deepEqual(merchants.body().data, [])
+    const merchant = await client
+      .get('/api/v1/reports/merchants/detail')
+      .qs({ key: 'victim payee' })
+      .actingAs(attacker.owner)
+    assert.include(merchant.body().data, { name: null, totalCents: 0, purchaseCount: 0 })
+    const items = await client
+      .get('/api/v1/reports/items')
+      .qs({ q: 'Victim' })
+      .actingAs(attacker.owner)
+    assert.include(items.body().data, { totalCents: 0, lineCount: 0 })
+
     const imports = await client.get('/api/v1/imports').actingAs(attacker.owner)
     assert.deepEqual(imports.body().data, [])
     const rules = await client.get('/api/v1/rules').actingAs(attacker.owner)

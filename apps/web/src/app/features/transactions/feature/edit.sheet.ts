@@ -1,5 +1,14 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
-import { Component, Injector, OnInit, computed, inject, signal, viewChild } from '@angular/core'
+import {
+  Component,
+  Injector,
+  OnInit,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core'
 import { Router } from '@angular/router'
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco'
 import type { Transaction } from '../../../core/api/api-types'
@@ -83,6 +92,9 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
  *   (`/scan?transaction=<id>`) and adds the receipt's lines to it as its
  *   split. With unsaved edits the button is disabled and says to save or
  *   undo them first;
+ * - an expense that names a merchant links to the merchant screen ("See
+ *   everything at Corner Grocer", `/merchants/:key`; the key comes from
+ *   `transactions.show`), never on a partner's private row;
  * - a row an assistant added says so in a quiet caption under the title
  *   ("Added with Claude"); one it only changed (a tagged transfer too) says
  *   that and the day ("Changed with Claude on 20 Dec 2026").
@@ -149,6 +161,19 @@ type Mode = 'loading' | 'failed' | 'entry' | 'masked' | 'transfer' | 'transferEd
               [splitCount]="row()?.isSplit ? (row()?.splits?.length ?? 0) : 0"
               (splitRequested)="openSplit()"
             />
+            @if (merchantLink(); as merchant) {
+              <button
+                appButton
+                type="button"
+                variant="link"
+                icon="store"
+                class="mx-1 -mt-2 self-start"
+                data-testid="transactions.edit.merchant"
+                (click)="openMerchant(merchant.key)"
+              >
+                {{ 'transactions.edit.merchant' | transloco: { merchant: merchant.name } }}
+              </button>
+            }
             @if (canTakeReceipt()) {
               <button
                 appButton
@@ -311,6 +336,14 @@ export class EditSheetComponent implements OnInit {
   protected readonly errors = signal<Record<string, string>>({})
   protected readonly failure = signal('')
   protected readonly saving = signal(false)
+  /**
+   * The row's merchant key (`transactions.show`), once known; null when it
+   * names none. Back to null whenever the sheet holds another row.
+   */
+  private readonly merchantKey = linkedSignal<number | null, string | null>({
+    source: () => this.row()?.id ?? null,
+    computation: () => null,
+  })
 
   private readonly words = translateSignal(WORD_KEYS)
 
@@ -418,6 +451,17 @@ export class EditSheetComponent implements OnInit {
     return row !== null && this.mode() === 'entry' && receiptTargetProblem(row) === null
   })
 
+  /**
+   * "See everything at {merchant}": an expense of the reader's that names a
+   * merchant (never a partner's private row), once its key is known.
+   */
+  protected readonly merchantLink = computed(() => {
+    const row = this.row()
+    const key = this.merchantKey()
+    const name = row?.payee || row?.rawDescription
+    return row && key && name && this.mode() === 'entry' ? { key, name } : null
+  })
+
   protected readonly canSaveTransfer = computed(
     () => !this.saving() && transferDraftValid(this.transferDraft())
   )
@@ -435,6 +479,7 @@ export class EditSheetComponent implements OnInit {
       } else {
         this.draft.set(draftFromTransaction(row))
         this.mode.set('entry')
+        void this.loadMerchantKey(row)
       }
     } catch {
       this.mode.set('failed')
@@ -489,6 +534,29 @@ export class EditSheetComponent implements OnInit {
     }
     this.dialogRef.close()
     void this.router.navigate(['/scan'], { queryParams: { transaction: row.id } })
+  }
+
+  /** The merchant key comes with the row's detail; the link waits for it and stays away on a failure. */
+  private async loadMerchantKey(row: Transaction): Promise<void> {
+    if (row.kind !== 'expense' || row.isMasked || !(row.payee || row.rawDescription)) {
+      return
+    }
+    let key: string | null
+    try {
+      key = await this.store.merchantKeyOf(row.id)
+    } catch {
+      key = null
+    }
+    // A late answer for a row the sheet no longer holds changes nothing.
+    if (this.row()?.id === row.id) {
+      this.merchantKey.set(key)
+    }
+  }
+
+  /** The merchant screen: every purchase there over the last six months. */
+  protected openMerchant(key: string): void {
+    this.dialogRef.close()
+    void this.router.navigate(['/merchants', key])
   }
 
   /** The payslips of the row's account, where the payslip itself can be deleted and recorded again. */

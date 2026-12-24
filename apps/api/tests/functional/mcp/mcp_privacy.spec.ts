@@ -3,7 +3,14 @@ import type User from '#models/user'
 import { freezeClock } from '#tests/helpers/ledger'
 import { createHousehold } from '#tests/helpers/household'
 import { TransactionFactory } from '#database/factories/transaction_factory'
-import { connectMcp, keysDeep, MCP_NOW, principalFor, seedMcpHousehold } from '#tests/helpers/mcp'
+import {
+  connectMcp,
+  keysDeep,
+  MCP_BANK_TEXT,
+  MCP_NOW,
+  principalFor,
+  seedMcpHousehold,
+} from '#tests/helpers/mcp'
 import drive from '@adonisjs/drive/services/main'
 import { uploadCsv } from '#tests/helpers/imports'
 import { connectWriter } from '#tests/helpers/mcp_write'
@@ -42,6 +49,10 @@ function everyCall(ids: { categoryId: number }) {
     ['get_month', { month: '2026-09' }],
     ['get_trend', { month: '2026-10', months: 3 }],
     ['get_category_detail', { categoryId: ids.categoryId, month: '2026-10' }],
+    ['get_item_spend', { query: 'a', month: '2026-10' }],
+    ['get_merchant_breakdown', {}],
+    ['get_merchant_breakdown', { key: 'corner shop' }],
+    ['get_merchant_breakdown', { key: 'sample shop' }],
     ['list_categories', {}],
     ['search_transactions', { from: '2026-09-01', to: '2026-10-31', perPage: 100 }],
     ['list_goals', {}],
@@ -70,7 +81,7 @@ test.group('MCP: privacy and tenancy', (group) => {
         const keys = keysDeep(answer.data)
         for (const key of FORBIDDEN_KEYS) assert.isFalse(keys.has(key), `${name} has ${key}`)
         const body = JSON.stringify(answer.result)
-        for (const secret of ['000-000 00000001', 'V4321', ...emails]) {
+        for (const secret of ['000-000 00000001', 'V4321', 'V0000', MCP_BANK_TEXT, ...emails]) {
           assert.notInclude(body, secret, `${name} leaks ${secret}`)
         }
         assert.deepEqual(JSON.parse(answer.text), answer.data, `${name} text block`)

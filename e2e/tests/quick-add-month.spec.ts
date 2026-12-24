@@ -133,6 +133,8 @@ test.describe('journey 3: quick add feeds the month', () => {
     await expect(month.topRows).toHaveCount(5)
     await expect(month.topRows.first()).toContainText('Hardware Barn')
     await expect(month.top).not.toContainText('Gum Stand')
+    // The top merchants come from their own report, once.
+    await expect(page.getByTestId('month.merchants')).toContainText('Hardware Barn')
     // The month report carries the delta, the top five and the summary flag:
     // no ledger page and no summary lookup that could only answer 404.
     expect(calls.filter((path) => path.startsWith('/api/v1/transactions'))).toEqual([])
@@ -140,6 +142,7 @@ test.describe('journey 3: quick add feeds the month', () => {
     expect(calls.filter((path) => path.startsWith('/api/v1/reports/'))).toEqual([
       '/api/v1/reports/month',
       '/api/v1/reports/trend',
+      '/api/v1/reports/merchants',
     ])
 
     // Tapping the selected month opens the year grid; a month there opens it.

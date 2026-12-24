@@ -21,11 +21,16 @@ import TransactionSplitTransformer from '#transformers/transaction_split_transfo
  * for a masked row. `changedWith` is the last assistant that changed a row
  * none created, and when (`assistantChange`, under the same rules): null
  * when `addedWith` says more.
+ *
+ * `search` is the list's text filter: each split line says whether its
+ * memo matches it (`matched`).
  */
 export default class TransactionTransformer extends BaseTransformer<Transaction> {
   constructor(
     resource: Transaction,
-    protected viewer: LedgerViewer
+    protected viewer: LedgerViewer,
+    /** The list's text filter (`q`), which marks the split lines it matches. */
+    protected search?: string
   ) {
     super(resource)
   }
@@ -51,7 +56,10 @@ export default class TransactionTransformer extends BaseTransformer<Transaction>
       rawDescription: masked ? null : transaction.rawDescription,
       categoryId: masked ? null : transaction.categoryId,
       isSplit: masked ? false : transaction.isSplit,
-      splits: TransactionSplitTransformer.transform(masked ? [] : (transaction.splits ?? [])),
+      splits: TransactionSplitTransformer.transform(
+        masked ? [] : (transaction.splits ?? []),
+        this.search
+      ),
       transferId: transaction.transferId,
       /** Set on the gross and deduction rows of a payslip (their amounts belong to it). */
       payslipId: transaction.payslipId,
