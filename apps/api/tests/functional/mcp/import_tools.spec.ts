@@ -18,6 +18,7 @@ import {
   STALE_STATE_MESSAGE,
 } from '#mcp/tool_errors'
 import { keysDeep } from '#tests/helpers/mcp'
+import { recordQueries } from '#tests/helpers/queries'
 import {
   assistantAnswers,
   assistantCsv,
@@ -52,6 +53,16 @@ async function answers(home: ImportHome, batchId: number) {
 async function ledgerCount(home: ImportHome) {
   const rows = await Transaction.query().where('household_id', home.household.id)
   return rows.length
+}
+
+/** The reads of a batch's open rows (not confirmed, not superseded) among `statements`. */
+function openRowReads(statements: string[]) {
+  return statements.filter(
+    (sql) =>
+      /^select .* from "import_rows"/i.test(sql) &&
+      sql.includes('"confirmed_at" is null') &&
+      sql.includes('not "resolution" =')
+  )
 }
 
 async function statusOf(batchId: number) {
@@ -528,6 +539,41 @@ test.group('MCP import tools', (group) => {
     assert.notEqual(fresh.stateToken, preview.stateToken)
     await mcp.data('confirm_import_batch', { batchId, stateToken: fresh.stateToken })
     await mcp.close()
+    assert.equal(await statusOf(batchId), 'completed')
+  })
+
+  test('test_confirm_reads_the_rows_it_checks_the_state_token_against_under_a_row_lock', async ({
+    client,
+    assert,
+  }) => {
+    // A classify run writes row suggestions without the batch lock: the
+    // token check must lock the rows it reads, so a classify commit either
+    // lands before it (stale token) or waits until the confirm commits.
+    const home = await importHousehold()
+    const batchId = await stagedThroughTheWeb(client, home)
+    const { mcp } = await connectWriter(home, home.owner, ['read', 'import'])
+    await mcp.data('answer_import_questions', { batchId, changes: await answers(home, batchId) })
+
+    let preview: { stateToken: string } = { stateToken: '' }
+    const previewStatements = await recordQueries(async () => {
+      preview = await mcp.data('preview_import_confirmation', { batchId })
+    })
+    const previewReads = previewStatements.filter((sql) => sql.includes('from "import_rows"'))
+    const confirmReads = openRowReads(
+      await recordQueries(() =>
+        mcp.data('confirm_import_batch', { batchId, stateToken: preview.stateToken })
+      )
+    )
+    await mcp.close()
+
+    assert.isNotEmpty(previewReads)
+    assert.isTrue(previewReads.every((sql) => !/ for update/i.test(sql)))
+    // The token check's read and the confirmer's own.
+    assert.isAtLeast(confirmReads.length, 2)
+    assert.isTrue(
+      confirmReads.every((sql) => / for update/i.test(sql)),
+      confirmReads.join('\n')
+    )
     assert.equal(await statusOf(batchId), 'completed')
   })
 

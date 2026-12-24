@@ -2,18 +2,17 @@ import db from '@adonisjs/lucid/services/db'
 import emitter from '@adonisjs/core/services/emitter'
 
 /**
- * Counts the SQL statements `run` sends through the default connection.
+ * The SQL statements `run` sends through the default connection, in order.
  * Functional specs run inside a global transaction, so every query of the
  * request (middleware included) goes through that one client: turning its
- * `debug` flag on makes Lucid emit `db:query` for each of them. Compare two
- * counts to prove a code path does not grow with the number of rows (N+1).
+ * `debug` flag on makes Lucid emit `db:query` for each of them.
  */
-export async function countQueries(run: () => Promise<unknown>): Promise<number> {
+export async function recordQueries(run: () => Promise<unknown>): Promise<string[]> {
   const client = db.connection() as unknown as { debug: boolean }
   const previous = client.debug
-  let count = 0
-  const listener = () => {
-    count++
+  const statements: string[] = []
+  const listener = (query: { sql: string }) => {
+    statements.push(query.sql)
   }
 
   client.debug = true
@@ -24,5 +23,14 @@ export async function countQueries(run: () => Promise<unknown>): Promise<number>
     emitter.off('db:query', listener)
     client.debug = previous
   }
-  return count
+  return statements
+}
+
+/**
+ * Counts the SQL statements `run` sends (`recordQueries`). Compare two
+ * counts to prove a code path does not grow with the number of rows (N+1).
+ */
+export async function countQueries(run: () => Promise<unknown>): Promise<number> {
+  const statements = await recordQueries(run)
+  return statements.length
 }

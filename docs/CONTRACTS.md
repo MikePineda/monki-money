@@ -1489,7 +1489,8 @@ transfer account, candidates and leg, payer, payee and `updated_at`.
 **`confirm_import_batch`** runs `ImportConfirmer` in mode `all` with no
 inline decisions (it never decides a row) and two hooks the web path does
 not pass: right after the batch is locked `FOR UPDATE` the token is
-computed again and a different one refuses with `stale_state` ("Not
+computed again over the open rows locked `FOR UPDATE` (a classify run writes
+rows without the batch lock) and a different one refuses with `stale_state` ("Not
 confirmed: this import changed since the preview … Call
 preview_import_confirmation again, show the person the new preview and ask
 again."), nothing written; then every guard of the web path (closed batch,

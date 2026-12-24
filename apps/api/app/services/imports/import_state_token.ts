@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import ImportRow from '#models/import_row'
 import type ImportBatch from '#models/import_batch'
-import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * A fingerprint of what confirming a batch would do right now: the batch's
@@ -40,19 +40,34 @@ export function importStateToken(
     .digest('hex')
 }
 
-/** The rows confirm would read (`ImportConfirmer`'s open rows), in file order. */
-export function openRowsOf(batch: Pick<ImportBatch, 'id'>, client?: QueryClientContract) {
-  return ImportRow.query(client ? { client } : {})
+/**
+ * The rows confirm would read (`ImportConfirmer`'s open rows), in file
+ * order; `forUpdate` locks them as the confirmer does.
+ */
+export function openRowsOf(
+  batch: Pick<ImportBatch, 'id'>,
+  client?: QueryClientContract,
+  options: { forUpdate?: boolean } = {}
+) {
+  const query = ImportRow.query(client ? { client } : {})
     .where('import_batch_id', batch.id)
     .whereNull('confirmed_at')
     .whereNot('resolution', 'superseded')
     .orderBy('row_index')
+  return options.forUpdate ? query.forUpdate() : query
 }
 
-/** The token of `batch` as `client` sees it now. */
+/**
+ * The token of `batch` inside the confirm transaction, over its open rows
+ * locked `FOR UPDATE`. A classify run writes suggestions row by row without
+ * the batch lock, so an unlocked read could be overtaken by a classify
+ * commit before the confirmer locks the rows itself; locked, that commit
+ * either landed before this read (the token differs) or waits until the
+ * confirm commits.
+ */
 export async function currentImportStateToken(
   batch: Pick<ImportBatch, 'id' | 'status'>,
-  client?: QueryClientContract
+  trx: TransactionClientContract
 ): Promise<string> {
-  return importStateToken(batch, await openRowsOf(batch, client))
+  return importStateToken(batch, await openRowsOf(batch, trx, { forUpdate: true }))
 }
