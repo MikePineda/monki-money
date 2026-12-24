@@ -313,6 +313,37 @@ Endpoints and shapes: [CONTRACTS.md](CONTRACTS.md#bank-imports-and-merchant-rule
   `needs_confirmation`. Another household's batch fails as not found, a
   closed one with `E_IMPORT_BATCH_CLOSED`.
 
+## The assistant path (MCP `import` scope)
+
+An assistant connected over MCP with the `import` scope (a switch of its
+own, separate from `write`; docs/CONTRACTS.md, "MCP import tools") runs the
+same import as the review screen, through the same services, never a
+second pipeline:
+
+| Step    | Tool                          | Service call                                                                                          |
+| ------- | ----------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Upload  | `upload_import`               | `ImportService.stage` (same parser, size limit measured as UTF-8 bytes, archive, open-batch refusals) |
+| Read    | `get_import_batch`            | `ImportService.rows` + `ImportRowTransformer` (masked for the reader), the triage sheet's choices     |
+| Answer  | `answer_import_questions`     | `decideRowsValidator` + `ImportService.decideMany` (all or nothing)                                   |
+| Preview | `preview_import_confirmation` | `effectiveRow` / `reviewRowOf` / `confirmActionFor` over confirm's open rows, plus `stateToken`       |
+| Confirm | `confirm_import_batch`        | `ImportService.confirm(…, {}, 'all', hooks)`                                                          |
+
+The services take optional hooks the web never passes (`StageHooks`,
+`DecideHooks`, `ConfirmHooks` in `app/services/imports/dto.ts`), each run
+inside the service's own transaction: `written(trx, …)` at the end of
+staging and of `decideMany`, and for confirm `guard(batch, trx)` right
+after the batch is locked `FOR UPDATE` (the tool recomputes
+`importStateToken` there and refuses a stale one before anything is
+applied) and `record(trx, result)` at the end. Each import tool uses them
+to write its `assistant_writes` row (`import_uploaded`, `import_answered`,
+`import_confirmed`, with the batch id) and to read the grant again `FOR
+SHARE`, so switching importing off or disconnecting rolls the call back.
+Confirm never decides a row for the person: undecided rows refuse it with
+`E_IMPORT_ROWS_UNDECIDED`, as in the app, and every other guard (a closed
+batch, a transfer that would count twice, a match no longer available)
+stays. The assistant cannot cancel, delete or undo a batch, or edit a
+balance.
+
 ## The bank reference and parked legs
 
 NAB writes both sides of a movement between the customer's own accounts

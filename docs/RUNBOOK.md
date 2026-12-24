@@ -301,13 +301,20 @@ Connections), at most 60 write calls per hour per connection
 try again in N minutes). Every `/mcp` call also shares the tool slots: 3
 running per connection and 16 in the process, the rest waiting in turn
 (more than 10 per connection or 200 in all answer "Too many calls at
-once"). There is no separate switch for writes: `MCP_ENABLED=false` stops
-the whole connector. To take writing away from every connection while
-reading keeps working (each person can switch it on again in Settings):
+once"). Import tools (upload, answer and confirm a bank import) run only
+for connections switched to "It can also import bank files and confirm
+them", a switch of its own, and spend the same 60 calls per hour. There is
+no separate kill switch for writes or imports: `MCP_ENABLED=false` stops
+the whole connector. To take writing (or importing) away from every
+connection while reading and the other switch keep working (each person can
+switch it on again in Settings):
 
 ```sql
-UPDATE oauth_grants SET scopes = '["read"]'::jsonb, updated_at = now()
+UPDATE oauth_grants SET scopes = scopes - 'write', updated_at = now()
 WHERE revoked_at IS NULL AND scopes ? 'write';
+-- Importing: the same with 'import'.
+UPDATE oauth_grants SET scopes = scopes - 'import', updated_at = now()
+WHERE revoked_at IS NULL AND scopes ? 'import';
 ```
 
 It applies on each connection's next call (the scopes are read from the
@@ -317,7 +324,7 @@ was written. The row ids are enough to look a write up; leave the
 transactions' contents out of queries run for anyone else:
 
 ```sql
-SELECT created_at, client_name, tool, action, transaction_id
+SELECT created_at, client_name, tool, action, transaction_id, import_batch_id
 FROM assistant_writes WHERE household_id = <id> ORDER BY id DESC LIMIT 50;
 -- Volume per tool over the last week, all households:
 SELECT tool, action, count(*) FROM assistant_writes
@@ -327,7 +334,10 @@ WHERE created_at > now() - interval '7 days' GROUP BY tool, action ORDER BY 3 DE
 After a release that touches the write tools: switch writing on for a test
 connection in Settings, ask Claude to tag one row (the movement detail
 says "Added with Claude" only on rows it created), switch it off and ask
-again: the refusal names Settings > Connections.
+again: the refusal names Settings > Connections. After a release that
+touches the import tools: with importing on for a test connection, give
+Claude a small bank file, answer its questions, check the preview and say
+yes; `assistant_writes` gets one `import_*` row per call with the batch id.
 
 **Logs.** Access and refresh tokens, codes and request ids never reach the
 logs: the logger masks every `mm_at_`, `mm_rt_`, `mm_ac_`, `mm_rq_` value and
