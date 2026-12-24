@@ -230,7 +230,8 @@ test.group('MCP: update_recurring', (group) => {
     const home = await recurringHome()
     const item = await webItem(client, home.owner, itemBody(home))
     // As detection left it: no field edited by a person yet.
-    await (await RecurringItem.findOrFail(item.id)).merge({ editedFields: [] }).save()
+    const detected = await RecurringItem.findOrFail(item.id)
+    await detected.merge({ editedFields: [] }).save()
     const { mcp } = await connectWriter(home)
 
     const data = await mcp.data('update_recurring', {
