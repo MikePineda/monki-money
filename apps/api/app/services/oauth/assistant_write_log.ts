@@ -1,6 +1,7 @@
 import OauthGrant from '#models/oauth_grant'
 import { ToolError } from '#mcp/tool_errors'
 import AssistantWrite, {
+  type AssistantEditAction,
   type AssistantWriteAction,
   type AssistantWriteTargetType,
 } from '#models/assistant_write'
@@ -19,6 +20,7 @@ interface TraceEntry {
 }
 
 export interface AssistantWriteEntry extends TraceEntry {
+  action: AssistantEditAction
   transactionIds: readonly number[]
 }
 
@@ -26,9 +28,19 @@ export interface AssistantWriteEntry extends TraceEntry {
 export type AssistantWriteEntityType = Exclude<AssistantWriteTargetType, 'transaction'>
 
 export interface AssistantWriteTargetsEntry extends TraceEntry {
+  action: AssistantEditAction
   targetType: AssistantWriteEntityType
   targetIds: readonly number[]
 }
+
+/** What an import-scope tool did to one or more import batches. */
+export interface AssistantImportEntry extends TraceEntry {
+  action: Exclude<AssistantWriteAction, 'created' | 'updated'>
+  batchIds: readonly number[]
+}
+
+/** Which scope a write needs: `write` for edits, `import` for bank imports. */
+type WriteScope = 'write' | 'import'
 
 /**
  * The trace of what an assistant changed (`assistant_writes`): one row
@@ -36,7 +48,8 @@ export interface AssistantWriteTargetsEntry extends TraceEntry {
  * caller's database transaction, so the trace and the change commit or
  * roll back together. Never the contents, only who (the connection's
  * trusted name and grant), which tool and whether it created or updated
- * the record. Every write passes here
+ * the record. An import-scope tool leaves one `import_batch` row per
+ * call per batch (`recordImport`, an `import_*` action). Every write passes here
  * last, so here the permission is read again too: see `writableGrant`.
  */
 export default class AssistantWriteLog {
@@ -58,12 +71,15 @@ export default class AssistantWriteLog {
     trx: TransactionClientContract,
     entry: TraceEntry,
     targetType: AssistantWriteTargetType,
-    targetIds: readonly number[]
+    targetIds: readonly number[],
+    scope: WriteScope = 'write'
   ) {
     const ids = [...new Set(targetIds)]
     if (ids.length === 0) return
 
-    const clientName = this.connectionName(await this.writableGrant(trx, entry.principal.grantId))
+    const clientName = this.connectionName(
+      await this.writableGrant(trx, entry.principal.grantId, scope)
+    )
     await AssistantWrite.createMany(
       ids.map((targetId) => ({
         householdId: entry.principal.household.id,
@@ -80,8 +96,18 @@ export default class AssistantWriteLog {
   }
 
   /**
-   * The grant as it is now, if it may still write; otherwise throws
-   * `write_not_allowed`, which rolls the change back. The call was let
+   * The trace of an import-scope call: one row per batch it touched, in
+   * the call's own transaction, after the grant is read again with the
+   * `import` scope (`import_not_allowed` rolls the call back).
+   */
+  static async recordImport(trx: TransactionClientContract, entry: AssistantImportEntry) {
+    await this.write(trx, entry, 'import_batch', entry.batchIds, 'import')
+  }
+
+  /**
+   * The grant as it is now, if it still holds `scope`; otherwise throws
+   * `write_not_allowed` (or `import_not_allowed`), which rolls the change
+   * back. The call was let
    * through before its transaction began, and the person may have switched
    * writing off or disconnected while it waited for a row. FOR SHARE keeps
    * the grant as read until the commit, so once Settings answers "off" no
@@ -89,14 +115,20 @@ export default class AssistantWriteLog {
    * revokes lock grants and then wait for nothing a write holds, so the two
    * cannot deadlock.
    */
-  protected static async writableGrant(trx: TransactionClientContract, grantId: number) {
+  protected static async writableGrant(
+    trx: TransactionClientContract,
+    grantId: number,
+    scope: WriteScope
+  ) {
     const grant = await OauthGrant.query({ client: trx })
       .where('id', grantId)
       .whereNull('revoked_at')
       .forShare()
       .preload('oauthClient')
       .first()
-    if (!grant?.scopes.includes('write')) throw ToolError.writeNotAllowed()
+    if (!grant?.scopes.includes(scope)) {
+      throw scope === 'import' ? ToolError.importNotAllowed() : ToolError.writeNotAllowed()
+    }
     return grant
   }
 

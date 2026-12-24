@@ -80,7 +80,7 @@ export async function parkRequest(client: ApiClient, params: AuthorizeParams): P
 
 /**
  * Approves a parked request as `user` and answers the redirect URL with the
- * code. `body` is the consent screen's (`{ write }`); none by default.
+ * code. `body` is the consent screen's (`{ write, import }`); none by default.
  */
 export async function approve(
   client: ApiClient,
@@ -121,7 +121,13 @@ export interface Connection {
 export async function connect(
   client: ApiClient,
   user: User,
-  options: { redirectUri?: string; clientName?: string; write?: boolean; scope?: string } = {}
+  options: {
+    redirectUri?: string
+    clientName?: string
+    write?: boolean
+    import?: boolean
+    scope?: string
+  } = {}
 ): Promise<Connection> {
   const redirectUri = options.redirectUri ?? CLAUDE_CALLBACK
   const registered = await registerClient(client, {
@@ -135,11 +141,15 @@ export async function connect(
     challenge,
     scope: options.scope,
   })
+  const switches = {
+    ...(options.write === undefined ? {} : { write: options.write }),
+    ...(options.import === undefined ? {} : { import: options.import }),
+  }
   const redirect = await approve(
     client,
     user,
     requestId,
-    options.write === undefined ? undefined : { write: options.write }
+    Object.keys(switches).length === 0 ? undefined : switches
   )
   const response = await tokenRequest(client, {
     grant_type: 'authorization_code',

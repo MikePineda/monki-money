@@ -7,6 +7,8 @@ import type { BelongsTo } from '@adonisjs/lucid/types/relations'
 import { HouseholdScoped } from '#models/mixins/household_scoped'
 
 export type AssistantWriteAction = AssistantWriteSchema['action']
+/** What a `write` tool did to a record (the `import_*` actions belong to the import scope). */
+export type AssistantEditAction = Extract<AssistantWriteAction, 'created' | 'updated'>
 export type AssistantWriteTargetType = AssistantWriteSchema['targetType']
 
 /**
@@ -35,8 +37,10 @@ export const ASSISTANT_WRITE_TARGET_TYPES = [
 ] as const satisfies readonly AssistantWriteTargetType[]
 
 /**
- * One record an assistant created or changed through an MCP write tool
- * (the trace; never what was written): `targetType` + `targetId`, and
+ * One record an assistant created or changed through an MCP write tool,
+ * or one import batch an import-scope tool uploaded, answered or
+ * confirmed (`targetType` `import_batch`, an `import_*` action, migration
+ * 077): the trace, never what was written. `targetType` + `targetId`, and
  * `transactionId` for a ledger row. `clientName` is the connection's
  * trusted name at write time; `oauthGrantId` becomes null once the grant
  * row is gone.

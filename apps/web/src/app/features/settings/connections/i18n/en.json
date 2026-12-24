@@ -1,6 +1,6 @@
 {
   "title": "Connections",
-  "intro": "Let Claude or another assistant read your monkimoney and answer questions about it. It can only read, unless you let it add and edit.",
+  "intro": "Let Claude or another assistant read your monkimoney and answer questions about it. It can only read, unless you let it add and edit or import bank files.",
   "url": "Server URL",
   "copy": "Copy server URL",
   "copied": "Server URL copied",
@@ -28,13 +28,23 @@
   "disconnected": "{name} disconnected",
   "access": {
     "read": "Can only read",
-    "write": "Can read and edit"
+    "write": "Can read and edit",
+    "import": "Can read and import",
+    "writeImport": "Can read, edit and import"
   },
   "write": "It can also add and edit",
   "writeSheet": {
     "title": "Allow adding and editing?",
     "body": "{name} can add and edit movements, transfers, payslips, goals, accounts, categories, rules, recurring payments and tags, on your movements and the household's shared ones, plus your own profile and notifications. It can never delete anything or change passwords, email, sign-in, connections or people.",
     "confirm": "Let it add and edit",
-    "cancel": "Keep read only"
+    "cancel": "Keep read only",
+    "cancelImporting": "Not now"
+  },
+  "import": "It can also import bank files and confirm them",
+  "importSheet": {
+    "title": "Allow importing bank files?",
+    "body": "{name} can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. To do that it sees each row's bank text, including the card's last digits. It can never delete, discard or undo an import.",
+    "confirm": "Let it import",
+    "cancel": "Not now"
   }
 }

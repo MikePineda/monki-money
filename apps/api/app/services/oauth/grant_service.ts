@@ -3,7 +3,7 @@ import type User from '#models/user'
 import db from '@adonisjs/lucid/services/db'
 import OauthGrant from '#models/oauth_grant'
 import { OAuthConnectionNotFound } from '#exceptions/errors'
-import { grantScopes, MAX_GRANTS_PER_USER } from '#services/oauth/oauth_config'
+import { grantScopes, MAX_GRANTS_PER_USER, type ScopeSwitches } from '#services/oauth/oauth_config'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
@@ -23,22 +23,31 @@ export default class GrantService {
   }
 
   /**
-   * Switches `write` on or off on one of the person's own active grants and
-   * answers it with its client; anyone else's (partner included), a revoked
-   * or a missing one is 404. One conditional UPDATE: a grant revoked
-   * meanwhile is not touched.
+   * Switches `write` and/or `import` on or off on one of the person's own
+   * active grants (a switch left out keeps its value) and answers it with
+   * its client; anyone else's (partner included), a revoked or a missing
+   * one is 404. The row is read FOR UPDATE and written in one transaction:
+   * a grant revoked meanwhile is not touched, and two switches at once
+   * never lose one another's change.
    */
-  async setWrite(user: User, grantId: number, write: boolean) {
-    const rows = await db
-      .from('oauth_grants')
-      .where('id', grantId)
-      .where('user_id', user.id)
-      .whereNull('revoked_at')
-      .update(
-        { scopes: JSON.stringify(grantScopes(write)), updated_at: DateTime.now().toJSDate() },
-        ['id']
-      )
-    if (rows.length !== 1) throw new OAuthConnectionNotFound()
+  async setScopes(user: User, grantId: number, switches: ScopeSwitches) {
+    await db.transaction(async (trx) => {
+      const grant = await OauthGrant.query({ client: trx })
+        .where('id', grantId)
+        .where('user_id', user.id)
+        .whereNull('revoked_at')
+        .forUpdate()
+        .first()
+      if (!grant) throw new OAuthConnectionNotFound()
+      const scopes = grantScopes({
+        write: switches.write ?? grant.scopes.includes('write'),
+        import: switches.import ?? grant.scopes.includes('import'),
+      })
+      await trx
+        .from('oauth_grants')
+        .where('id', grantId)
+        .update({ scopes: JSON.stringify(scopes), updated_at: DateTime.now().toJSDate() })
+    })
     return OauthGrant.query().where('id', grantId).preload('oauthClient').firstOrFail()
   }
 

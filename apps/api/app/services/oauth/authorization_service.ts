@@ -23,6 +23,7 @@ import {
   MAX_PENDING_REQUESTS_PER_CLIENT,
   OAUTH_LIFETIMES,
   oauthUrls,
+  type ScopeSwitches,
 } from '#services/oauth/oauth_config'
 import {
   OAuthInvalidClient,
@@ -199,14 +200,14 @@ export default class AuthorizationService {
   /**
    * The person approves: the request becomes theirs, a grant is created for
    * their current household and the client gets a one-time code. The grant
-   * gets `write` only when the person switched it on (`options.write`);
-   * what the client asked for in `scope` never adds it.
+   * gets `write` and `import` only when the person switched them on
+   * (`options`); what the client asked for in `scope` never adds them.
    */
   async approve(
     requestId: string,
     user: User,
     household: Household,
-    options: { write?: boolean } = {}
+    options: ScopeSwitches = {}
   ): Promise<string> {
     const code = newSecret('code')
     const now = DateTime.now()
@@ -246,7 +247,7 @@ export default class AuthorizationService {
           householdId: household.id,
           oauthClientId: decided.oauth_client_id,
           redirectUri: decided.redirect_uri,
-          scopes: grantScopes(options.write === true),
+          scopes: grantScopes(options),
           sessionVersion: user.sessionVersion,
           lastUsedAt: null,
           revokedAt: null,

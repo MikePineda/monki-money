@@ -4,8 +4,12 @@
   "who": {
     "known": "{name} quiere leer tu monkimoney.",
     "knownWrite": "{name} quiere leer y editar tu monkimoney.",
+    "knownImport": "{name} quiere leer tu monkimoney e importar archivos del banco.",
+    "knownWriteImport": "{name} quiere leer y editar tu monkimoney e importar archivos del banco.",
     "local": "Un programa en este dispositivo quiere leer tu monkimoney.",
     "localWrite": "Un programa en este dispositivo quiere leer y editar tu monkimoney.",
+    "localImport": "Un programa en este dispositivo quiere leer tu monkimoney e importar archivos del banco.",
+    "localWriteImport": "Un programa en este dispositivo quiere leer y editar tu monkimoney e importar archivos del banco.",
     "unknown": "monkimoney no puede confirmar quién lo pide. Continúa solo si tú lo iniciaste."
   },
   "started": "Continúa solo si tú lo iniciaste.",
@@ -14,15 +18,23 @@
   "canSee": {
     "title": "Podrá ver",
     "titleWrite": "Podrá ver, registrar y editar",
+    "titleImport": "Podrá ver e importar",
+    "titleWriteImport": "Podrá ver, registrar, editar e importar",
     "ledger": "Movimientos, saldos y metas de tu hogar",
     "shared": "Tus movimientos privados completos; de los de tu pareja, solo fecha, monto, cuenta y quién pagó, nunca en qué fue",
     "readOnly": "Solo lectura: no puede agregar, cambiar ni borrar nada",
-    "readAndAdd": "Lectura y edición: nunca puede borrar nada"
+    "readAndAdd": "Lectura y edición: nunca puede borrar nada",
+    "readAndImport": "Lectura e importación: nunca puede borrar, descartar ni deshacer una importación",
+    "readAddAndImport": "Lectura, edición e importación: nunca puede borrar nada, ni descartar o deshacer una importación"
   },
   "provider": "Lo que lea llega al proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
   "providerWrite": "Lo que lea o cambie pasa por el proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
+  "providerImport": "Lo que lea o importe pasa por el proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
+  "providerWriteImport": "Lo que lea, cambie o importe pasa por el proveedor de ese asistente, según sus términos. Puedes desconectarlo cuando quieras en Ajustes.",
   "approve": "Permitir lectura",
   "approveWrite": "Permitir lectura y edición",
+  "approveImport": "Permitir lectura e importación",
+  "approveWriteImport": "Permitir lectura, edición e importación",
   "cancel": "Cancelar",
   "leaving": "Regresándote",
   "expired": {
@@ -47,5 +59,9 @@
   "write": {
     "label": "También puede registrar y editar",
     "hint": "Puede registrar y editar movimientos, transferencias, recibos de pago, metas, cuentas, categorías, reglas, pagos recurrentes, etiquetas, tu perfil y tus notificaciones. Nunca puede borrar nada ni cambiar contraseñas, correo, inicio de sesión, conexiones ni personas."
+  },
+  "import": {
+    "label": "También puede importar archivos del banco y confirmarlos",
+    "hint": "Puede subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Para eso ve el texto del banco de cada fila, incluidos los últimos dígitos de la tarjeta. Nunca puede borrar, descartar ni deshacer una importación."
   }
 }

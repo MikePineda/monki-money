@@ -46,9 +46,10 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
  * the authorize endpoint sends the browser. It says who asks (judged by the
  * redirect URI: Claude, a program on this device, or a host the app cannot
  * vouch for, shown plainly), where the answer goes, and what the assistant
- * will be able to read, in plain words. A switch, off by default, also lets
- * it add and edit (the grant gets `write`); the last line and the
- * approve button follow it so both stay true (consent-copy.ts). A request is bound to no browser
+ * will be able to read, in plain words. Two independent switches, off by
+ * default, also let it add and edit (the grant gets `write`) and import
+ * bank files (`import`); the last line and the approve button follow both
+ * so they stay true for every combination (consent-copy.ts). A request is bound to no browser
  * (anyone can send someone its link), so it always says to continue only if
  * the person started it. Approve and Cancel both end with a
  * full navigation to the client's redirect URI; nothing is ever approved
@@ -234,6 +235,19 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
             }}</span>
           </span>
         </app-checkbox>
+        <app-checkbox
+          class="border-t border-line"
+          data-testid="connect.import"
+          [disabled]="busy() !== null || leaving()"
+          [(checked)]="allowImport"
+        >
+          <span class="flex flex-col">
+            <span>{{ 'connect.import.label' | transloco }}</span>
+            <span class="text-caption text-ink-3" data-testid="connect.importHint">{{
+              'connect.import.hint' | transloco
+            }}</span>
+          </span>
+        </app-checkbox>
         <p class="mt-1 text-caption text-ink-2" data-testid="connect.provider">
           {{ access().provider | transloco }}
         </p>
@@ -310,7 +324,9 @@ export default class ConnectPage implements OnInit {
   protected readonly leaving = signal(false)
   /** The "add and edit" switch: off unless the person turns it on. */
   protected readonly write = signal(false)
-  protected readonly access = computed(() => consentAccess(this.write()))
+  /** The "import bank files" switch: off unless the person turns it on. */
+  protected readonly allowImport = signal(false)
+  protected readonly access = computed(() => consentAccess(this.write(), this.allowImport()))
 
   private readonly sessionBlocker = computed<Blocker | null>(() => {
     if (!this.session.isVerified()) {
@@ -332,7 +348,7 @@ export default class ConnectPage implements OnInit {
 
   protected readonly who = computed(() => {
     const request = this.request()
-    return request ? whoIsAsking(request, this.write()) : null
+    return request ? whoIsAsking(request, this.write(), this.allowImport()) : null
   })
 
   protected readonly email = computed(() => this.session.user()?.email ?? '')
@@ -375,7 +391,7 @@ export default class ConnectPage implements OnInit {
     try {
       const redirectUrl =
         decision === 'approve'
-          ? await this.api.approve(requestId, this.write())
+          ? await this.api.approve(requestId, { write: this.write(), import: this.allowImport() })
           : await this.api.deny(requestId)
       clearPendingConnect(this.window)
       this.leaving.set(true)

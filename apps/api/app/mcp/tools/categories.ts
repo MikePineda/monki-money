@@ -30,7 +30,7 @@ import {
   type CategoryGroupProjection,
   type CategoryProjection,
 } from '#mcp/category_projection'
-import type { AssistantWriteAction } from '#models/assistant_write'
+import type { AssistantEditAction } from '#models/assistant_write'
 
 /**
  * The categories screen's writes (`/categories`, `/category-groups`):
@@ -57,7 +57,7 @@ const iconArg = z
 function traced(
   ctx: ToolContext,
   tool: string,
-  action: AssistantWriteAction,
+  action: AssistantEditAction,
   targetType: AssistantWriteEntityType
 ) {
   return {

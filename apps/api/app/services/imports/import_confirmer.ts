@@ -45,7 +45,7 @@ import {
   reviewRowOf,
 } from '#services/imports/effective_row'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import type { ConfirmInput, ConfirmMode, ConfirmResult } from '#services/imports/dto'
+import type { ConfirmHooks, ConfirmInput, ConfirmMode, ConfirmResult } from '#services/imports/dto'
 import {
   type ConfirmAction,
   confirmActionFor,
@@ -126,11 +126,12 @@ export default class ImportConfirmer {
     actor: User,
     batchId: number,
     input: ConfirmInput,
-    mode: ConfirmMode
+    mode: ConfirmMode,
+    hooks: ConfirmHooks = {}
   ): Promise<ConfirmResult> {
     await findInHousehold(ImportBatch, household, batchId)
 
-    const result = await this.confirmInTransaction(household, actor, batchId, input, mode)
+    const result = await this.confirmInTransaction(household, actor, batchId, input, mode, hooks)
     await this.detectRecurring(household)
     return result
   }
@@ -152,11 +153,13 @@ export default class ImportConfirmer {
     actor: User,
     batchId: number,
     input: ConfirmInput,
-    mode: ConfirmMode
+    mode: ConfirmMode,
+    hooks: ConfirmHooks
   ): Promise<ConfirmResult> {
     return db.transaction(async (trx) => {
       const batch = await this.lockBatch(household, batchId, trx)
       if (!batch.isStaged) throw new ImportBatchClosed()
+      await hooks.guard?.(batch, trx)
       const viewer = await privacyViewer(household, actor)
 
       for (const decision of input.decisions ?? []) {
@@ -226,7 +229,7 @@ export default class ImportConfirmer {
       batch.retargetedRuleCount += retargeted
       await this.bookkeeping.refreshCounts(batch, trx)
 
-      return {
+      const result: ConfirmResult = {
         batchId: batch.id,
         status: batch.status,
         ...tally,
@@ -241,6 +244,8 @@ export default class ImportConfirmer {
           retargetedRuleCount: batch.retargetedRuleCount,
         }),
       }
+      await hooks.record?.(trx, result)
+      return result
     })
   }
 

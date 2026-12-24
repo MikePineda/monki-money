@@ -221,7 +221,7 @@ test.describe('consent screen at 390 x 844', () => {
 
   for (const locale of ['es', 'en'] as const) {
     for (const { who, redirectUri } of ASKING) {
-      test(`Allow and Cancel both show without scrolling (${locale}, ${who})`, async ({
+      test(`Allow and Cancel always show, every fact scrolls clear of them (${locale}, ${who})`, async ({
         page,
         context,
         request,
@@ -229,23 +229,41 @@ test.describe('consent screen at 390 x 844', () => {
         await signUpOwner(context, { locale, fullName: 'Alex Example' })
         await page.goto(await parkedRequest(request, redirectUri, 'Assistant'))
         const writeSwitch = page.getByTestId('connect.write').locator('input[type=checkbox]')
-        const everything = [
-          page.getByTestId('connect.who'),
-          page.getByTestId('connect.writeHint'),
-          page.getByTestId('connect.account'),
-          page.getByTestId('connect.approve'),
-          page.getByTestId('connect.cancel'),
-        ]
+        const importSwitch = page.getByTestId('connect.import').locator('input[type=checkbox]')
+        const answers = [page.getByTestId('connect.approve'), page.getByTestId('connect.cancel')]
+        const bar = page.getByTestId('connect.actions')
+        /** Whether a part ends above the bar with the two answers (never hidden under it). */
+        const clearOfBar = async (testId: string) => {
+          const part = await page.getByTestId(testId).boundingBox()
+          const top = await bar.boundingBox()
+          return part!.y + part!.height <= top!.y
+        }
 
-        for (const on of [false, true]) {
-          await writeSwitch.setChecked(on)
-          for (const part of everything) {
-            await expect(part).toBeInViewport({ ratio: 1 })
+        // With two switches and their hints the facts are longer than one
+        // screen: they scroll above the bar, and both answers never move.
+        for (const [write, imports] of [
+          [false, false],
+          [true, false],
+          [false, true],
+          [true, true],
+        ] as const) {
+          await writeSwitch.setChecked(write)
+          await importSwitch.setChecked(imports)
+
+          await page.evaluate(() => window.scrollTo(0, 0))
+          await expect(page.getByTestId('connect.who')).toBeInViewport({ ratio: 1 })
+          for (const answer of answers) {
+            await expect(answer).toBeInViewport({ ratio: 1 })
           }
-          // Nothing sits under the bar with the two answers.
-          const account = await page.getByTestId('connect.account').boundingBox()
-          const bar = await page.getByTestId('connect.actions').boundingBox()
-          expect(account!.y + account!.height).toBeLessThanOrEqual(bar!.y)
+
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+          for (const fact of ['connect.writeHint', 'connect.importHint', 'connect.account']) {
+            await expect(page.getByTestId(fact)).toBeInViewport({ ratio: 1 })
+            await expect.poll(() => clearOfBar(fact)).toBe(true)
+          }
+          for (const answer of answers) {
+            await expect(answer).toBeInViewport({ ratio: 1 })
+          }
         }
 
         // A shorter screen scrolls the facts above the bar; both answers stay.

@@ -488,7 +488,7 @@ test.group('MCP: assistant writes trace', (group) => {
       householdId: fixture.household.id,
     }).create()
     // The call was let through, then the person switched writing off.
-    await new GrantService().setWrite(fixture.owner, grant.id, false)
+    await new GrantService().setScopes(fixture.owner, grant.id, { write: false })
 
     let refusal: unknown
     try {

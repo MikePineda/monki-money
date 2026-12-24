@@ -1,6 +1,6 @@
 {
   "title": "Conexiones",
-  "intro": "Deja que Claude u otro asistente lea tu monkimoney y responda preguntas sobre él. Solo puede leer, salvo que le permitas registrar y editar.",
+  "intro": "Deja que Claude u otro asistente lea tu monkimoney y responda preguntas sobre él. Solo puede leer, salvo que le permitas registrar y editar o importar archivos del banco.",
   "url": "URL del servidor",
   "copy": "Copiar URL del servidor",
   "copied": "URL del servidor copiada",
@@ -28,13 +28,23 @@
   "disconnected": "{name} desconectado",
   "access": {
     "read": "Solo puede leer",
-    "write": "Puede leer y editar"
+    "write": "Puede leer y editar",
+    "import": "Puede leer e importar",
+    "writeImport": "Puede leer, editar e importar"
   },
   "write": "También puede registrar y editar",
   "writeSheet": {
     "title": "¿Permitir registrar y editar?",
     "body": "{name} podrá registrar y editar movimientos, transferencias, recibos de pago, metas, cuentas, categorías, reglas, pagos recurrentes y etiquetas, en tus movimientos y en los compartidos del hogar, además de tu perfil y tus notificaciones. Nunca podrá borrar nada ni cambiar contraseñas, correo, inicio de sesión, conexiones ni personas.",
     "confirm": "Permitir registrar y editar",
-    "cancel": "Dejar solo lectura"
+    "cancel": "Dejar solo lectura",
+    "cancelImporting": "Ahora no"
+  },
+  "import": "También puede importar archivos del banco y confirmarlos",
+  "importSheet": {
+    "title": "¿Permitir importar archivos del banco?",
+    "body": "{name} podrá subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Para eso verá el texto del banco de cada fila, incluidos los últimos dígitos de la tarjeta. Nunca podrá borrar, descartar ni deshacer una importación.",
+    "confirm": "Permitir importar",
+    "cancel": "Ahora no"
   }
 }

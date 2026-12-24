@@ -9,6 +9,14 @@ import { API } from '../api/api'
  */
 export type ClientTrust = OauthConnection['trust']
 
+/** The consent screen's two switches: each adds its scope to the grant only when on. */
+export interface ConsentChoice {
+  /** Add and categorise. */
+  write: boolean
+  /** Upload bank files, answer the import's questions and confirm it. */
+  import: boolean
+}
+
 /** A parked authorization request as the consent screen shows it (`GET /oauth/requests/:id`). */
 export type ConsentRequest = Awaited<ReturnType<OauthApi['request']>>
 
@@ -33,15 +41,15 @@ export class OauthApi {
 
   /**
    * Answers where the browser goes next: the client's redirect URI with the
-   * code. `write` is the consent switch: the grant also gets `write` (add
-   * and categorise) only when it is on.
+   * code. The grant always gets `read`, plus `write` (add and edit)
+   * and `import` (run a bank import) only for the switches that are on.
    */
-  async approve(requestId: string, write: boolean): Promise<string> {
+  async approve(requestId: string, choice: ConsentChoice): Promise<string> {
     const { data } = await (
       await this.api()
     ).request('oauth.requests.approve', {
       params: { requestId },
-      body: { write },
+      body: { write: choice.write, import: choice.import },
     })
     return data.redirectUrl
   }
@@ -67,6 +75,17 @@ export class OauthApi {
     const { data } = await (
       await this.api()
     ).request('oauth.connections.update', { params: { id }, body: { write } })
+    return data
+  }
+
+  /**
+   * Switches `import` on or off on one of the person's connections, leaving
+   * `write` as it was; answers it updated.
+   */
+  async setImport(id: number, on: boolean): Promise<OauthConnection> {
+    const { data } = await (
+      await this.api()
+    ).request('oauth.connections.update', { params: { id }, body: { import: on } })
     return data
   }
 

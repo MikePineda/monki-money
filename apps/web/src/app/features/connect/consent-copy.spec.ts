@@ -25,6 +25,26 @@ describe('whoIsAsking', () => {
   it('test_the_unknown_host_warning_reads_the_same_with_the_switch_on', () => {
     const request = { trust: 'unknown', displayName: 'X', redirectHost: 'a.example.com' } as const
     expect(whoIsAsking(request, true)).toEqual(whoIsAsking(request, false))
+    expect(whoIsAsking(request, false, true)).toEqual(whoIsAsking(request, false))
+    expect(whoIsAsking(request, true, true)).toEqual(whoIsAsking(request, false))
+  })
+
+  it('test_with_only_the_import_switch_on_a_known_or_local_client_asks_to_read_and_import', () => {
+    expect(
+      whoIsAsking({ trust: 'known', displayName: 'Claude', redirectHost: 'claude.ai' }, false, true)
+    ).toEqual({ key: 'connect.who.knownImport', params: { name: 'Claude' }, caution: false })
+    expect(
+      whoIsAsking({ trust: 'local', displayName: 'Inspector', redirectHost: '::1' }, false, true)
+    ).toEqual({ key: 'connect.who.localImport', params: {}, caution: false })
+  })
+
+  it('test_with_both_switches_on_a_known_or_local_client_asks_to_read_add_and_import', () => {
+    expect(
+      whoIsAsking({ trust: 'known', displayName: 'Claude', redirectHost: 'claude.ai' }, true, true)
+    ).toEqual({ key: 'connect.who.knownWriteImport', params: { name: 'Claude' }, caution: false })
+    expect(
+      whoIsAsking({ trust: 'local', displayName: 'Inspector', redirectHost: '::1' }, true, true)
+    ).toEqual({ key: 'connect.who.localWriteImport', params: {}, caution: false })
   })
 
   it('test_an_unknown_host_is_never_named_by_what_it_calls_itself', () => {
@@ -62,5 +82,29 @@ describe('consentAccess', () => {
       provider: 'connect.providerWrite',
       approve: 'connect.approveWrite',
     })
+  })
+
+  it('test_with_only_the_import_switch_the_screen_says_read_and_import_never_add', () => {
+    expect(consentAccess(false, true)).toEqual({
+      heading: 'connect.canSee.titleImport',
+      line: 'connect.canSee.readAndImport',
+      icon: 'file-up',
+      provider: 'connect.providerImport',
+      approve: 'connect.approveImport',
+    })
+  })
+
+  it('test_with_both_switches_the_screen_says_read_add_and_import', () => {
+    expect(consentAccess(true, true)).toEqual({
+      heading: 'connect.canSee.titleWriteImport',
+      line: 'connect.canSee.readAddAndImport',
+      icon: 'pencil',
+      provider: 'connect.providerWriteImport',
+      approve: 'connect.approveWriteImport',
+    })
+  })
+
+  it('test_the_import_switch_alone_never_changes_the_write_only_wording', () => {
+    expect(consentAccess(true, false)).toEqual(consentAccess(true))
   })
 })

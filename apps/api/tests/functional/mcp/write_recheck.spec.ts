@@ -91,7 +91,7 @@ const WRITES: Array<{
 
 const ENDINGS = {
   switched_off: (scene: Scene) =>
-    new GrantService().setWrite(scene.home.owner, scene.grant.id, false),
+    new GrantService().setScopes(scene.home.owner, scene.grant.id, { write: false }),
   disconnected: (scene: Scene) =>
     new GrantService().revokeConnection(scene.home.owner, scene.grant.id),
 }

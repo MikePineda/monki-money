@@ -83,7 +83,7 @@ export class AssistantWriteSchema extends BaseModel {
   static $columns = ['action', 'clientName', 'createdAt', 'householdId', 'id', 'oauthGrantId', 'targetId', 'targetType', 'tool', 'transactionId'] as const
   $columns = AssistantWriteSchema.$columns
   @column()
-  declare action: 'created' | 'updated'
+  declare action: 'created' | 'updated' | 'import_uploaded' | 'import_answered' | 'import_confirmed'
   @column()
   declare clientName: string
   @column.dateTime({ autoCreate: true })

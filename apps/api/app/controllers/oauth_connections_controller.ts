@@ -1,5 +1,6 @@
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
+import { FieldError } from '#exceptions/field_error'
 import GrantService from '#services/oauth/grant_service'
 import { oauthConnectionParamsValidator, updateOauthConnectionValidator } from '#validators/oauth'
 import OauthConnectionTransformer from '#transformers/oauth_connection_transformer'
@@ -16,14 +17,18 @@ export default class OauthConnectionsController {
   }
 
   /**
-   * PATCH /oauth/connections/:id `{ write }`: switches `write` on or off for
-   * one of the person's own active grants and answers the row as `index`
+   * PATCH /oauth/connections/:id `{ write?, import? }` (at least one, 422
+   * otherwise): switches the named scopes on or off for one of the person's
+   * own active grants, keeps the others, and answers the row as `index`
    * lists it; anyone else's (partner included), a revoked or a missing id is
    * 404. The next /mcp call already acts with the new scopes.
    */
   async update(ctx: HttpContext) {
-    const { params, write } = await ctx.request.validateUsing(updateOauthConnectionValidator)
-    const grant = await this.grants.setWrite(ctx.auth.getUserOrFail(), params.id, write)
+    const { params, ...switches } = await ctx.request.validateUsing(updateOauthConnectionValidator)
+    if (switches.write === undefined && switches.import === undefined) {
+      throw new FieldError('write', 'required')
+    }
+    const grant = await this.grants.setScopes(ctx.auth.getUserOrFail(), params.id, switches)
     return ctx.serialize(OauthConnectionTransformer.transform(grant))
   }
 

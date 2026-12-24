@@ -7,15 +7,22 @@ export const oauthConnectionParamsValidator = vine.create({
 })
 
 /**
- * `POST /oauth/requests/:requestId/approve`: the consent screen's switch.
- * A strict boolean (never `"true"` or `1`), off when left out.
+ * `POST /oauth/requests/:requestId/approve`: the consent screen's switches
+ * (`write`: add and edit; `import`: run bank imports). Strict
+ * booleans (never `"true"` or `1`), off when left out.
  */
 export const oauthApproveValidator = vine.create({
   write: vine.boolean({ strict: true }).optional(),
+  import: vine.boolean({ strict: true }).optional(),
 })
 
-/** `PATCH /oauth/connections/:id`: the Settings switch, a strict boolean. */
+/**
+ * `PATCH /oauth/connections/:id`: the Settings switches, strict booleans;
+ * a switch left out keeps its value, and at least one must be there (the
+ * controller answers 422 otherwise).
+ */
 export const updateOauthConnectionValidator = vine.create({
   params: idParams(),
-  write: vine.boolean({ strict: true }),
+  write: vine.boolean({ strict: true }).optional(),
+  import: vine.boolean({ strict: true }).optional(),
 })

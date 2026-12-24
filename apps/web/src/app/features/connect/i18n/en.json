@@ -4,8 +4,12 @@
   "who": {
     "known": "{name} wants to read your monkimoney.",
     "knownWrite": "{name} wants to read and edit your monkimoney.",
+    "knownImport": "{name} wants to read your monkimoney and import bank files.",
+    "knownWriteImport": "{name} wants to read and edit your monkimoney and import bank files.",
     "local": "A program on this device wants to read your monkimoney.",
     "localWrite": "A program on this device wants to read and edit your monkimoney.",
+    "localImport": "A program on this device wants to read your monkimoney and import bank files.",
+    "localWriteImport": "A program on this device wants to read and edit your monkimoney and import bank files.",
     "unknown": "monkimoney cannot confirm who is asking. Only continue if you started this yourself."
   },
   "started": "Only continue if you started this yourself.",
@@ -14,15 +18,23 @@
   "canSee": {
     "title": "It will be able to see",
     "titleWrite": "It will be able to see, add and edit",
+    "titleImport": "It will be able to see and import",
+    "titleWriteImport": "It will be able to see, add, edit and import",
     "ledger": "Household movements, balances and goals",
     "shared": "Your own private movements in full; of your partner's, only the date, amount, account and who paid, never what it was for",
     "readOnly": "Read only: it cannot add, change or delete anything",
-    "readAndAdd": "Read and edit: it can never delete anything"
+    "readAndAdd": "Read and edit: it can never delete anything",
+    "readAndImport": "Read and import: it can never delete, discard or undo an import",
+    "readAddAndImport": "Read, edit and import: it can never delete anything, or discard or undo an import"
   },
   "provider": "What it reads goes to that assistant's provider, under its terms. You can disconnect it any time in Settings.",
   "providerWrite": "What it reads or changes goes through that assistant's provider, under its terms. You can disconnect it any time in Settings.",
+  "providerImport": "What it reads or imports goes through that assistant's provider, under its terms. You can disconnect it any time in Settings.",
+  "providerWriteImport": "What it reads, changes or imports goes through that assistant's provider, under its terms. You can disconnect it any time in Settings.",
   "approve": "Allow read access",
   "approveWrite": "Allow read and edit",
+  "approveImport": "Allow read and import",
+  "approveWriteImport": "Allow read, edit and import",
   "cancel": "Cancel",
   "leaving": "Taking you back",
   "expired": {
@@ -47,5 +59,9 @@
   "write": {
     "label": "It can also add and edit",
     "hint": "It can add and edit movements, transfers, payslips, goals, accounts, categories, rules, recurring payments, tags, your profile and your notifications. It can never delete anything or change passwords, email, sign-in, connections or people."
+  },
+  "import": {
+    "label": "It can also import bank files and confirm them",
+    "hint": "It can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. To do that it sees each row's bank text, including the card's last digits. It can never delete, discard or undo an import."
   }
 }

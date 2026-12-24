@@ -160,7 +160,7 @@ describe('ConnectPage', () => {
     find('approve')?.click()
 
     await vi.waitFor(() => expect(leave).toHaveBeenCalledWith('https://claude.ai/cb?code=mm_ac_x'))
-    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, false)
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, { write: false, import: false })
     expect(sessionStorage.getItem(PENDING_CONNECT_KEY)).toBeNull()
     expect(find('approve')?.hasAttribute('disabled')).toBe(true)
   })
@@ -335,7 +335,7 @@ describe('ConnectPage', () => {
     find('approve')?.click()
 
     await vi.waitFor(() => expect(leave).toHaveBeenCalled())
-    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, false)
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, { write: false, import: false })
   })
 
   it('test_switching_it_on_drops_read_only_and_approve_asks_to_edit_too', async () => {
@@ -360,6 +360,132 @@ describe('ConnectPage', () => {
     find('approve')?.click()
 
     await vi.waitFor(() => expect(leave).toHaveBeenCalled())
-    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, true)
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, { write: true, import: false })
+  })
+
+  const IMPORT_HINT =
+    "It can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. To do that it sees each row's bank text, including the card's last digits. It can never delete, discard or undo an import."
+
+  it('test_the_import_switch_starts_off_with_its_own_hint', async () => {
+    const { find } = await setup()
+    const toggle = find('import')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+
+    expect(toggle).not.toBeNull()
+    expect(toggle?.checked).toBe(false)
+    expect(find('import')?.textContent).toContain('It can also import bank files and confirm them')
+    expect(find('importHint')?.textContent?.trim()).toBe(IMPORT_HINT)
+  })
+
+  it('test_switching_only_import_on_says_read_and_import_and_approve_sends_import_alone', async () => {
+    const { find, harness } = await setup()
+
+    find('import')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
+    await harness.fixture.whenStable()
+
+    const scopes = find('scopes')?.textContent ?? ''
+    expect(scopes).not.toContain('Read only')
+    expect(scopes).not.toContain('Read and edit')
+    expect(scopes).toContain('Read and import: it can never delete, discard or undo an import')
+    expect(find('approve')?.textContent?.trim()).toBe('Allow read and import')
+    expect(find('who')?.textContent?.trim()).toBe(
+      'Claude wants to read your monkimoney and import bank files.'
+    )
+    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see and import')
+    expect(find('access')?.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('file-up')
+    expect(find('provider')?.textContent?.trim()).toBe(
+      "What it reads or imports goes through that assistant's provider, under its terms. You can disconnect it any time in Settings."
+    )
+
+    find('approve')?.click()
+
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled())
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, { write: false, import: true })
+  })
+
+  it('test_both_switches_on_say_read_edit_and_import_and_approve_sends_both', async () => {
+    const { find, harness } = await setup()
+
+    find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
+    find('import')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
+    await harness.fixture.whenStable()
+
+    expect(find('scopes')?.textContent).toContain(
+      'Read, edit and import: it can never delete anything, or discard or undo an import'
+    )
+    expect(find('approve')?.textContent?.trim()).toBe('Allow read, edit and import')
+    expect(find('who')?.textContent?.trim()).toBe(
+      'Claude wants to read and edit your monkimoney and import bank files.'
+    )
+    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see, add, edit and import')
+    expect(find('provider')?.textContent).toContain('What it reads, changes or imports')
+
+    find('approve')?.click()
+
+    await vi.waitFor(() => expect(leave).toHaveBeenCalled())
+    expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, { write: true, import: true })
+  })
+
+  it('test_switching_import_off_again_goes_back_to_the_wording_of_the_write_switch', async () => {
+    const { find, harness } = await setup()
+    const importToggle = find('import')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+
+    importToggle?.click()
+    await harness.fixture.whenStable()
+    importToggle?.click()
+    await harness.fixture.whenStable()
+
+    expect(find('approve')?.textContent?.trim()).toBe('Allow read access')
+    expect(find('scopes')?.textContent).toContain('Read only')
+  })
+
+  it('test_in_spanish_the_import_switch_reads_in_the_apps_voice', async () => {
+    const { find, harness } = await setup({ lang: 'es' })
+
+    expect(find('import')?.textContent).toContain(
+      'También puede importar archivos del banco y confirmarlos'
+    )
+    expect(find('importHint')?.textContent?.trim()).toBe(
+      'Puede subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Para eso ve el texto del banco de cada fila, incluidos los últimos dígitos de la tarjeta. Nunca puede borrar, descartar ni deshacer una importación.'
+    )
+
+    find('import')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
+    await harness.fixture.whenStable()
+
+    expect(find('who')?.textContent?.trim()).toBe(
+      'Claude quiere leer tu monkimoney e importar archivos del banco.'
+    )
+    expect(find('canSee')?.textContent?.trim()).toBe('Podrá ver e importar')
+    expect(find('approve')?.textContent?.trim()).toBe('Permitir lectura e importación')
+    expect(find('scopes')?.textContent).toContain(
+      'Lectura e importación: nunca puede borrar, descartar ni deshacer una importación'
+    )
+  })
+
+  it('test_in_spanish_every_switch_combination_has_its_own_summary_and_allow_button', async () => {
+    const { find, harness } = await setup({ lang: 'es' })
+    const toggle = (name: string) =>
+      find(name)?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
+    const shown = () => ({
+      approve: find('approve')?.textContent?.trim(),
+      scopes: find('scopes')?.textContent ?? '',
+    })
+
+    expect(shown().approve).toBe('Permitir lectura')
+    expect(shown().scopes).toContain('Solo lectura: no puede agregar, cambiar ni borrar nada')
+
+    toggle('write')
+    await harness.fixture.whenStable()
+    expect(shown().approve).toBe('Permitir lectura y edición')
+    expect(shown().scopes).toContain('Lectura y edición: nunca puede borrar nada')
+
+    toggle('import')
+    await harness.fixture.whenStable()
+    expect(shown().approve).toBe('Permitir lectura, edición e importación')
+    expect(shown().scopes).toContain(
+      'Lectura, edición e importación: nunca puede borrar nada, ni descartar o deshacer una importación'
+    )
+    expect(find('who')?.textContent?.trim()).toBe(
+      'Claude quiere leer y editar tu monkimoney e importar archivos del banco.'
+    )
   })
 })
