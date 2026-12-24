@@ -13,6 +13,8 @@ import { listRecurring } from '#mcp/tools/list_recurring'
 import { listCategories } from '#mcp/tools/list_categories'
 import { getMonthSummary } from '#mcp/tools/get_month_summary'
 import { getCategoryDetail } from '#mcp/tools/get_category_detail'
+import { getItemSpend } from '#mcp/tools/get_item_spend'
+import { getMerchantBreakdown } from '#mcp/tools/get_merchant_breakdown'
 import { searchTransactions } from '#mcp/tools/search_transactions'
 import { findReceiptMatches } from '#mcp/tools/find_receipt_matches'
 import { saveReceipt } from '#mcp/tools/save_receipt'
@@ -47,6 +49,8 @@ export function createMcpServer(
   registerTool(server, ctx, logger, getMonth)
   registerTool(server, ctx, logger, getTrend)
   registerTool(server, ctx, logger, getCategoryDetail)
+  registerTool(server, ctx, logger, getItemSpend)
+  registerTool(server, ctx, logger, getMerchantBreakdown)
   registerTool(server, ctx, logger, listCategories)
   registerTool(server, ctx, logger, searchTransactions)
   registerTool(server, ctx, logger, listGoals)
