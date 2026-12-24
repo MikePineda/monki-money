@@ -21,6 +21,20 @@ import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scope
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { CreatePayslipInput, PayslipCandidate, PayslipFilters } from '#services/payslips/dto'
 
+/** What `create` wrote, for `PayslipWriteOptions.written`. */
+export interface PayslipWritten {
+  payslipId: number
+  /** Its rows (the gross first, then each deduction) and the legs of a transfer it created. */
+  createdTransactionIds: number[]
+  /** The legs of the existing transfer it linked (the rows themselves are unchanged). */
+  linkedTransactionIds: number[]
+}
+
+/** What an MCP tool may add to `create` (the controller passes nothing). */
+export interface PayslipWriteOptions {
+  written?: (trx: TransactionClientContract, written: PayslipWritten) => Promise<void>
+}
+
 /** Partial unique index of the payslips migration: one payslip per transfer. */
 const TRANSFER_CONSTRAINT = 'payslips_transfer_id_unique'
 /** Partial unique index of the payslips migration: one payslip per (household, client_id). */
@@ -92,12 +106,15 @@ export default class PayslipService {
   /**
    * Records the payout. With a `clientId` already used in the household,
    * returns that payslip instead (`created: false`), even when the retry
-   * races the first request.
+   * races the first request. `options.written` runs inside the DB
+   * transaction once everything is written, with what it wrote (an MCP
+   * tool records its trace there).
    */
   async create(
     household: Household,
     actor: User,
-    input: CreatePayslipInput
+    input: CreatePayslipInput,
+    options: PayslipWriteOptions = {}
   ): Promise<{ payslip: Payslip; created: boolean }> {
     if (input.clientId) {
       const existing = await this.findByClientId(household, input.clientId)
@@ -171,7 +188,7 @@ export default class PayslipService {
           createdByUserId: actor.id,
           updatedByUserId: actor.id,
         }
-        await Transaction.createMany(
+        const rows = await Transaction.createMany(
           [
             {
               ...line,
@@ -190,6 +207,19 @@ export default class PayslipService {
           ],
           { client: trx }
         )
+        if (options.written) {
+          const legs = await Transaction.query({ client: trx })
+            .where('transfer_id', transfer.id)
+            .orderBy('amount_cents')
+            .orderBy('id')
+            .select('id')
+          const legIds = legs.map((leg) => leg.id)
+          await options.written(trx, {
+            payslipId: payslip.id,
+            createdTransactionIds: [...rows.map((row) => row.id), ...(target ? legIds : [])],
+            linkedTransactionIds: target ? [] : legIds,
+          })
+        }
         return payslip.id
       })
       return { payslip: await this.find(household, payslipId), created: true }

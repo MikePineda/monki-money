@@ -1,6 +1,6 @@
 {
   "title": "Conexiones",
-  "intro": "Deja que Claude u otro asistente lea tu monkimoney y responda preguntas sobre él. Solo puede leer, salvo que le permitas registrar y clasificar.",
+  "intro": "Deja que Claude u otro asistente lea tu monkimoney y responda preguntas sobre él. Solo puede leer, salvo que le permitas registrar y editar.",
   "url": "URL del servidor",
   "copy": "Copiar URL del servidor",
   "copied": "URL del servidor copiada",
@@ -28,13 +28,13 @@
   "disconnected": "{name} desconectado",
   "access": {
     "read": "Solo puede leer",
-    "write": "Puede leer y registrar"
+    "write": "Puede leer y editar"
   },
-  "write": "También puede registrar y clasificar",
+  "write": "También puede registrar y editar",
   "writeSheet": {
-    "title": "¿Permitir registrar y clasificar?",
-    "body": "{name} podrá agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar. Nunca podrá borrar, mover dinero ni cambiar montos.",
-    "confirm": "Permitir registrar y clasificar",
+    "title": "¿Permitir registrar y editar?",
+    "body": "{name} podrá registrar y editar movimientos, transferencias, recibos de pago, metas, cuentas, categorías, reglas, pagos recurrentes y etiquetas, en tus movimientos y en los compartidos del hogar, además de tu perfil y tus notificaciones. Nunca podrá borrar nada ni cambiar contraseñas, correo, inicio de sesión, conexiones ni personas.",
+    "confirm": "Permitir registrar y editar",
     "cancel": "Dejar solo lectura"
   }
 }

@@ -21,6 +21,33 @@ import { saveReceipt } from '#mcp/tools/save_receipt'
 import { addTransaction } from '#mcp/tools/add_transaction'
 import { tagTransactions } from '#mcp/tools/tag_transactions'
 import { categorizeTransactions } from '#mcp/tools/categorize_transactions'
+import {
+  addCategory,
+  addCategoryGroup,
+  reorderCategories,
+  reorderCategoryGroups,
+  updateCategory,
+  updateCategoryGroup,
+} from '#mcp/tools/categories'
+// P1: ledger edit tools.
+import { updateTransaction } from '#mcp/tools/update_transaction'
+import { updateSplits } from '#mcp/tools/update_splits'
+import { addTransfer, updateTransfer } from '#mcp/tools/transfers'
+import { addPayslip, findPayslipCandidates } from '#mcp/tools/payslips'
+import { renameTag } from '#mcp/tools/rename_tag'
+// P4: rules, recurring, insights and personal settings.
+import { generateInsights } from '#mcp/tools/generate_insights'
+import { addRule, applyRule, listRules, updateRule } from '#mcp/tools/rules'
+import { updateNotificationSettings, updateProfile } from '#mcp/tools/personal_settings'
+import { addRecurring, detectRecurring, updateRecurring } from '#mcp/tools/recurring_writes'
+// P2: goals and accounts.
+import { addGoal, addGoalContribution, reorderGoals, updateGoal } from '#mcp/tools/goal_tools'
+import {
+  addAccount,
+  addAccountCard,
+  reorderAccounts,
+  updateAccount,
+} from '#mcp/tools/account_tools'
 
 export interface McpServerOptions {
   /** Where tool calls are logged; the app logger unless a test passes its own. */
@@ -64,5 +91,40 @@ export function createMcpServer(
   registerTool(server, ctx, logger, addTransaction)
   registerTool(server, ctx, logger, categorizeTransactions)
   registerTool(server, ctx, logger, tagTransactions)
+  // Categories and category groups (the categories screen).
+  registerTool(server, ctx, logger, addCategory)
+  registerTool(server, ctx, logger, updateCategory)
+  registerTool(server, ctx, logger, reorderCategories)
+  registerTool(server, ctx, logger, addCategoryGroup)
+  registerTool(server, ctx, logger, updateCategoryGroup)
+  registerTool(server, ctx, logger, reorderCategoryGroups)
+  // P1: ledger edit tools (and the payslip form's read of candidate transfers).
+  registerTool(server, ctx, logger, updateTransaction)
+  registerTool(server, ctx, logger, updateSplits)
+  registerTool(server, ctx, logger, addTransfer)
+  registerTool(server, ctx, logger, updateTransfer)
+  registerTool(server, ctx, logger, findPayslipCandidates)
+  registerTool(server, ctx, logger, addPayslip)
+  registerTool(server, ctx, logger, renameTag)
+  // P4: rules, recurring, insights and personal settings.
+  registerTool(server, ctx, logger, listRules)
+  registerTool(server, ctx, logger, addRule)
+  registerTool(server, ctx, logger, updateRule)
+  registerTool(server, ctx, logger, applyRule)
+  registerTool(server, ctx, logger, addRecurring)
+  registerTool(server, ctx, logger, updateRecurring)
+  registerTool(server, ctx, logger, detectRecurring)
+  registerTool(server, ctx, logger, generateInsights)
+  registerTool(server, ctx, logger, updateProfile)
+  registerTool(server, ctx, logger, updateNotificationSettings)
+  // P2: goals and accounts (write).
+  registerTool(server, ctx, logger, addGoal)
+  registerTool(server, ctx, logger, updateGoal)
+  registerTool(server, ctx, logger, reorderGoals)
+  registerTool(server, ctx, logger, addGoalContribution)
+  registerTool(server, ctx, logger, addAccount)
+  registerTool(server, ctx, logger, updateAccount)
+  registerTool(server, ctx, logger, reorderAccounts)
+  registerTool(server, ctx, logger, addAccountCard)
   return server
 }

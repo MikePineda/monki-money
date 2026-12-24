@@ -32,6 +32,15 @@ import type {
   GoalRateSource,
   UpdateGoalInput,
 } from '#services/goals/dto'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+
+/**
+ * Optional for every write: `trx` runs it inside the caller's transaction
+ * (the MCP tools write their trace in it); without one it commits alone.
+ */
+export interface GoalWriteOptions {
+  trx?: TransactionClientContract
+}
 
 /** Full months averaged when a goal has no explicit monthly contribution. */
 const AVERAGE_WINDOW = 3
@@ -76,27 +85,40 @@ export default class GoalService {
     return findInHousehold(SavingsGoal, household, goalId)
   }
 
-  async create(household: Household, creator: User, input: CreateGoalInput) {
+  async create(
+    household: Household,
+    creator: User,
+    input: CreateGoalInput,
+    { trx }: GoalWriteOptions = {}
+  ) {
     await this.assertReferences(household, input)
 
-    return SavingsGoal.create({
-      householdId: household.id,
-      name: input.name,
-      targetCents: input.targetCents,
-      targetDate: input.targetDate ?? null,
-      startingCents: input.startingCents ?? 0,
-      monthlyContributionCents: input.monthlyContributionCents ?? null,
-      accountId: input.accountId ?? null,
-      userId: input.userId ?? null,
-      status: 'active',
-      reachedAt: null,
-      sortOrder: await nextSortOrder('savings_goals', { household_id: household.id }),
-      createdByUserId: creator.id,
-    })
+    return SavingsGoal.create(
+      {
+        householdId: household.id,
+        name: input.name,
+        targetCents: input.targetCents,
+        targetDate: input.targetDate ?? null,
+        startingCents: input.startingCents ?? 0,
+        monthlyContributionCents: input.monthlyContributionCents ?? null,
+        accountId: input.accountId ?? null,
+        userId: input.userId ?? null,
+        status: 'active',
+        reachedAt: null,
+        sortOrder: await nextSortOrder('savings_goals', { household_id: household.id }, trx),
+        createdByUserId: creator.id,
+      },
+      { client: trx }
+    )
   }
 
-  async update(household: Household, goalId: number, input: UpdateGoalInput) {
-    const goal = await findInHousehold(SavingsGoal, household, goalId)
+  async update(
+    household: Household,
+    goalId: number,
+    input: UpdateGoalInput,
+    { trx }: GoalWriteOptions = {}
+  ) {
+    const goal = await findInHousehold(SavingsGoal, household, goalId, trx)
     await this.assertReferences(household, input)
 
     const { status, ...fields } = input
@@ -116,8 +138,9 @@ export default class GoalService {
     await goal.delete()
   }
 
-  async reorder(household: Household, ids: number[]) {
-    await reorder(SavingsGoal, household, ids)
+  /** `options.written(trx, movedIds)` runs inside the reorder's transaction (the shared `reorder`). */
+  async reorder(household: Household, ids: number[], options: Parameters<typeof reorder>[3] = {}) {
+    await reorder(SavingsGoal, household, ids, options)
   }
 
   /** The goal's contributions, newest first (by day, then as logged). */
@@ -139,22 +162,26 @@ export default class GoalService {
     household: Household,
     member: User,
     goalId: number,
-    input: CreateContributionInput
+    input: CreateContributionInput,
+    { trx }: GoalWriteOptions = {}
   ) {
-    const goal = await findInHousehold(SavingsGoal, household, goalId)
+    const goal = await findInHousehold(SavingsGoal, household, goalId, trx)
     if (goal.accountId !== null) throw new GoalTracksAccount()
     if (input.date > todayIn(this.clock.now(), household.timezone)) {
       throw new FieldError('date', 'future')
     }
 
-    return GoalContribution.create({
-      householdId: household.id,
-      goalId: goal.id,
-      userId: member.id,
-      amountCents: input.amountCents,
-      date: input.date,
-      memo: input.memo || null,
-    })
+    return GoalContribution.create(
+      {
+        householdId: household.id,
+        goalId: goal.id,
+        userId: member.id,
+        amountCents: input.amountCents,
+        date: input.date,
+        memo: input.memo || null,
+      },
+      { client: trx }
+    )
   }
 
   /** Deletes one contribution of the goal (another goal's id = 404). */

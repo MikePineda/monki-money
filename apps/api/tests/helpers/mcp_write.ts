@@ -4,6 +4,7 @@ import type { TestHousehold } from '#tests/helpers/household'
 import { connectMcp, createGrant } from '#tests/helpers/mcp'
 import { resolveGrantPrincipal } from '#services/oauth/grant_access'
 import type { McpServerOptions } from '#mcp/server_factory'
+import type { AssistantWriteTargetType } from '#models/assistant_write'
 
 /** Swallows the tool calls' log lines (a spec that makes a call fail on purpose). */
 export const silentLogger = { info() {}, error() {} }
@@ -30,4 +31,15 @@ export function assistantWrites(fixture: TestHousehold) {
     .where('household_id', fixture.household.id)
     .orderBy('id')
     .select('transaction_id', 'tool', 'action', 'oauth_grant_id')
+}
+
+/** The household's `assistant_writes` rows with their target (of one type if given), oldest first. */
+export function assistantWritesOf(fixture: TestHousehold, targetType?: AssistantWriteTargetType) {
+  const query = db
+    .from('assistant_writes')
+    .where('household_id', fixture.household.id)
+    .orderBy('id')
+    .select('target_type', 'target_id', 'transaction_id', 'tool', 'action', 'oauth_grant_id')
+  if (targetType) query.where('target_type', targetType)
+  return query
 }

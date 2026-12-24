@@ -313,19 +313,22 @@ export default class TransactionService {
   /**
    * Replaces the split lines (they must add up to the amount), or with no
    * lines turns the transaction back into a single one, optionally with a
-   * category. Works on the locked row.
+   * category. Works on the locked row. With `outerTrx` the change runs
+   * inside the caller's transaction (an assistant's change and its trace
+   * commit together) and the row is read back inside it.
    */
   async updateSplits(
     household: Household,
     actor: User,
     transactionId: number,
-    input: UpdateSplitsInput
+    input: UpdateSplitsInput,
+    outerTrx?: TransactionClientContract
   ) {
     if (input.splits.length > 0 && input.categoryId !== undefined && input.categoryId !== null) {
       throw new FieldError('categoryId', 'split')
     }
 
-    await db.transaction(async (trx) => {
+    const edit = async (trx: TransactionClientContract) => {
       const transaction = await this.lockForWrite(household, actor, transactionId, trx)
       await this.references.categories(household, [input.categoryId], 'categoryId')
       await this.writeSplit(household, actor, transaction, input.splits, trx)
@@ -337,8 +340,13 @@ export default class TransactionService {
         })
         await transaction.save()
       }
-    })
+    }
 
+    if (outerTrx) {
+      await edit(outerTrx)
+      return this.find(household, transactionId, outerTrx)
+    }
+    await db.transaction(edit)
     return this.find(household, transactionId)
   }
 
