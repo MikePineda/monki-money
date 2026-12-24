@@ -318,6 +318,56 @@ test.group('Importing / matcher', () => {
     assert.equal(proven.transactionId, 310)
   })
 
+  test('test_an_old_unrelated_leg_never_takes_the_unique_points_from_a_candidate_in_the_window', ({
+    assert,
+  }) => {
+    // Typed by hand the same day with another text; the leg is six days older.
+    const purchase = stagedRow({ date: '2026-10-10', bankDate: '2026-10-10' })
+    const typed = candidate({ id: 500, date: '2026-10-10', payee: 'Zephyr' })
+    const oldLeg = candidate({ id: 501, date: '2026-10-04', payee: null, transferLeg: true })
+
+    const alone = matchRow(purchase, [typed])
+    const beside = matchRow(purchase, [typed, oldLeg])
+
+    assert.equal(alone.resolution, 'needs_confirmation')
+    assert.include(beside, { resolution: 'needs_confirmation', transactionId: 500 })
+    assert.equal(beside.score, alone.score)
+    assert.equal(
+      beside.candidates.find((scored) => scored.transactionId === 501)?.points.unique,
+      0,
+      'the leg outside the window is not the only candidate'
+    )
+  })
+
+  test('test_weekly_equal_transfers_dated_a_day_apart_still_match_alone', ({ assert }) => {
+    const row = transferCredit({
+      details: 'Linked Acc Trns MORROW AJ',
+      suggestedPaidByUserId: null,
+    })
+    const leg = (id: number, date: string) =>
+      parkedLeg({ id, date, parkedInAccountId: undefined, paidByUserId: null })
+    const legs = [leg(400, '2026-09-05'), leg(401, '2026-08-29'), leg(402, '2026-09-12')]
+
+    const result = matchRow(row, legs)
+
+    assert.include(result, { resolution: 'auto_matched', transactionId: 400, score: 85 })
+  })
+
+  test('test_a_late_leg_nothing_else_competes_with_is_still_offered_to_a_person', ({ assert }) => {
+    const row = transferCredit({
+      details: 'Linked Acc Trns MORROW AJ',
+      suggestedPaidByUserId: null,
+    })
+    const late = (id: number, date: string) =>
+      parkedLeg({ id, date, parkedInAccountId: undefined, paidByUserId: null })
+
+    assert.include(matchRow(row, [late(400, '2026-08-31')]), {
+      resolution: 'needs_confirmation',
+      transactionId: 400,
+      score: 55,
+    })
+  })
+
   test('test_matcher_upgrades_pending_import_when_posted_row_arrives', ({ assert }) => {
     // Two exports of the same purchase: pending first, posted (new type, details, date) later.
     const [pending, posted] = stageRows(
@@ -379,5 +429,78 @@ test.group('Importing / match assignment', () => {
       results.map((result) => result.transactionId),
       [100, 101]
     )
+  })
+
+  test('test_a_late_leg_is_offered_only_after_every_row_took_its_own ({label})')
+    .with([
+      { label: 'no references, 9 October typed first', referenced: false, typed: [9, 8] },
+      { label: 'no references, 8 October typed first', referenced: false, typed: [8, 9] },
+      { label: 'references, 9 October typed first', referenced: true, typed: [9, 8] },
+      { label: 'references, 8 October typed first', referenced: true, typed: [8, 9] },
+    ])
+    .run(({ assert }, { referenced, typed }) => {
+      // Typed on 8 and 9 October, dated 9 and 10 by the bank; nobody typed the 5 October one.
+      const day = (number: number) => `2026-10-${String(number).padStart(2, '0')}`
+      const row = (date: number) =>
+        transferCredit({
+          details: `${referenced ? `ONLINE B00000000${String(date).padStart(2, '0')} ` : ''}Bills`,
+          externalHash: `row-${date}`,
+          date: day(date),
+          bankDate: day(date),
+          suggestedPaidByUserId: null,
+        })
+      const legs = typed.map((date, index) =>
+        parkedLeg({
+          id: 400 + index,
+          date: day(date),
+          parkedInAccountId: undefined,
+          paidByUserId: null,
+        })
+      )
+      const idOf = (date: number) => legs.find((leg) => leg.date === day(date))!.id
+
+      const outcome = (results: ReturnType<typeof assignMatches>) =>
+        results.map((result) => [result.resolution, result.transactionId])
+      assert.deepEqual(outcome(assignMatches([row(10), row(9), row(5)], legs)), [
+        // Both legs are two days or less from it: alone or asked, it is the 8 October one.
+        [typed[0] === 9 ? 'auto_matched' : 'needs_confirmation', idOf(8)],
+        ['auto_matched', idOf(9)],
+        ['new', null],
+      ])
+      // Left over, the late leg is still offered to a person.
+      assert.deepEqual(outcome(assignMatches([row(9), row(5)], legs)), [
+        ['auto_matched', idOf(9)],
+        ['needs_confirmation', idOf(8)],
+      ])
+    })
+
+  test('test_a_late_leg_of_this_account_is_proven_by_the_reference_or_offered_to_a_person', ({
+    assert,
+  }) => {
+    // The everyday import filed the leg here five days before the bank's credit.
+    const ownLeg = candidate({
+      id: 400,
+      accountId: 5,
+      amountCents: 9331,
+      date: '2026-09-01',
+      source: 'manual',
+      transferLeg: true,
+      provenReference: 'B1234567890',
+    })
+    const row = transferCredit()
+
+    assert.equal(matchRow(row, [ownLeg]).resolution, 'auto_matched', 'the same reference')
+
+    const unknown = matchRow(transferCredit({ details: 'Linked Acc Trns MORROW AJ' }), [ownLeg])
+    assert.equal(unknown.transactionId, 400, 'no reference on the row: offered')
+    assert.isBelow(unknown.candidates[0].score, AUTO_MATCH_SCORE)
+    assert.notEqual(unknown.resolution, 'auto_matched')
+
+    const other = { ...ownLeg, provenReference: 'B0000000001' }
+    assert.isFalse(isMatchCandidate(row, other), 'another reference, outside the window')
+    const tooLate = { ...ownLeg, date: '2026-08-20', provenReference: null }
+    assert.isFalse(isMatchCandidate(row, tooLate), 'beyond the week of slack')
+    // A hand-typed row (not a transfer leg) keeps the plain window.
+    assert.isFalse(isMatchCandidate(row, { ...ownLeg, transferLeg: false, provenReference: null }))
   })
 })

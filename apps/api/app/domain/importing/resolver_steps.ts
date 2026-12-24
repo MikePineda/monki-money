@@ -4,7 +4,12 @@ import {
   type CategorySuggester,
   suggestionInputFor,
 } from '#domain/importing/suggesters/category_suggester'
-import { detectTransfer } from '#domain/importing/transfer_detector'
+import { daysBetween } from '#domain/importing/iso_days'
+import {
+  TRANSFER_LEG_WINDOW_DAYS,
+  detectTransfer,
+  isLateLeg,
+} from '#domain/importing/transfer_detector'
 import {
   holderCounterparts,
   knownLinkedHolderKeys,
@@ -104,29 +109,48 @@ export class ZeroAmountStep implements ResolverStep {
  * possible one) is flagged for review and never auto-confirmed. Whether a
  * row that creates a transfer may do so without a person is decided once,
  * after every step: `TransferProofStep`.
- * Each opposite leg is claimed by one row only.
+ * Each opposite leg is claimed by one row only: the one whose reference the
+ * leg's bank row carries, when the file has it. Late legs (`isLateLeg`) are
+ * offered last, to transfers still without a leg, so a row never loses the
+ * leg of its own days to one that could only take it as late.
  */
 export class TransferStep implements ResolverStep {
   run(rows: readonly ResolvedRow[], context: ResolverContext): ResolvedRow[] {
     const claimed = new Set<TransferLeg>()
+    const references = new Set(
+      rows.flatMap(({ settled, row }) => (settled ? [] : (row.transferReference ?? [])))
+    )
     const linkedHolders = context.linkedHolders ?? []
     const holderKeys = knownLinkedHolderKeys(
       context.rules,
       linkedHolders,
       rows.map((resolved) => resolved.row)
     )
-    return rows.map((resolved) => {
-      if (resolved.settled) return resolved
-      const legs = context.transferLegs.filter((leg) => !claimed.has(leg))
-      const transfer = detectTransfer(resolved.row, {
+    const detect = ({ row }: ResolvedRow, late: boolean) => {
+      const own = row.transferReference ?? null
+      // A leg the reference proves belongs to another row of the file is kept for it.
+      const legs = context.transferLegs.filter((leg) => {
+        const reference = leg.bankRow?.reference ?? null
+        const anothers = reference !== null && reference !== own && references.has(reference)
+        return !claimed.has(leg) && !anothers && (late || !isLateLeg(row, leg))
+      })
+      const transfer = detectTransfer(row, {
         rules: context.rules,
         legs,
         accounts: context.accounts,
         linkedHolders,
         holderKeys,
       })
+      if (transfer?.oppositeLeg) claimed.add(transfer.oppositeLeg)
+      return transfer
+    }
+    const near = rows.map((resolved) => (resolved.settled ? null : detect(resolved, false)))
+    const transfers = near.map((transfer, index) =>
+      transfer && !transfer.oppositeLeg ? detect(rows[index], true) : transfer
+    )
+    return rows.map((resolved, index) => {
+      const transfer = transfers[index]
       if (!transfer) return resolved
-      if (transfer.oppositeLeg) claimed.add(transfer.oppositeLeg)
 
       const known = transfer.counterpartAccountId !== null
       const reason = !known
@@ -241,7 +265,8 @@ export class SuggestCategoryStep implements ResolverStep {
  * two ways a `transfer_leg` row moves money between accounts on confirm:
  *
  * 1. It PAIRS with a row already in the ledger (`oppositeLeg` with a
- *    `transactionId`): confirming turns that row into the other leg. That
+ *    `transactionId`), or with another account's row of the same upload:
+ *    confirming turns that row into the other leg. That
  *    is a claim, filed without a person only when the reference proves it
  *    (both bank rows carry the same one), or when the ledger row is the
  *    bank's own internal transfer of the account the rule or the linked
@@ -250,7 +275,9 @@ export class SuggestCategoryStep implements ResolverStep {
  *    another account, an income) asks: the ledger row stays as it is
  *    unless a person picks its account.
  * 2. It CREATES a transfer (no existing leg claimed: no opposite leg, no
- *    match). It files without a person only when
+ *    match). When another row of the file left a fitting leg over
+ *    (`spareLegs`), it asks with that leg proposed, whatever the rule.
+ *    Else it files without a person only when
  *    - (a) the row's account is an everyday one (`transaction`) already
  *      imported (a confirmed import batch), where the bank's defaults and
  *      learned rules were written, or
@@ -265,8 +292,10 @@ export class SuggestCategoryStep implements ResolverStep {
  *    chose its account (`retargetedFromAccountId`);
  *    - (c) or a rule a person typed (`origin = 'user'`) decides it.
  *
- * A pairing with another row of the same upload (`externalHash`) is two
- * bank rows of one file, each shown in its own batch: unchanged.
+ * A pairing with another row of the same upload (`externalHash`) needs the
+ * same proof from that bank row (its reference and the bank's signal);
+ * the import service then asks on both rows unless each ended as the
+ * other's `transfer_leg` (`unpairedStagedLegs`).
  *
  * Any other such row is `needs_confirmation` with `transfer_rule_unproven`,
  * whatever detected it (learned or system rule, linked holder, the bank's
@@ -282,6 +311,7 @@ export class TransferProofStep implements ResolverStep {
       context.linkedHolders ?? [],
       rows.map((resolved) => resolved.row)
     )
+    const spare = spareLegs(rows)
     return rows.map((resolved) => {
       if (!isTransferProposal(resolved)) return resolved
       const transfer = resolved.transfer!
@@ -290,26 +320,64 @@ export class TransferProofStep implements ResolverStep {
           ? (context.rules.find((candidate) => candidate.id === transfer.ruleId) ?? null)
           : null
       const leg = transfer.oppositeLeg
-      if (leg !== null && leg.transactionId === null) return resolved
       if (leg !== null) {
         return pairingProven(resolved.row, leg, rule, context, holderKeys)
           ? resolved
           : asked(resolved, transfer)
       }
+      const spareLeg = takeSpareLeg(spare, resolved.row, transfer)
+      const proposed = { ...transfer, oppositeLeg: spareLeg }
       const movedFrom = rule?.retargetedFromAccountId ?? null
       if (movedFrom !== null && rule?.createdBy !== 'user') {
         return asked(resolved, {
-          ...transfer,
+          ...proposed,
           candidateAccountIds: [...new Set([transfer.counterpartAccountId!, movedFrom])]
             .filter((id) => id !== resolved.row.accountId)
             .sort((a, b) => a - b),
         })
       }
-      return filesAlone(resolved.row, transfer, rule, context)
+      return spareLeg === null && filesAlone(resolved.row, transfer, rule, context)
         ? resolved
-        : asked(resolved, transfer)
+        : asked(resolved, proposed)
     })
   }
+}
+
+/**
+ * Ledger rows of other accounts left with no row of this file: the row that
+ * held each as its opposite leg ended matched to something else already in
+ * the ledger. Matched to a typed transfer, the other account has that
+ * transfer's leg too, so this one is the other side of some other transfer,
+ * whatever the references say. Matched to a typed expense, it may be so or
+ * not (nothing tells whether that money reached the other account): a
+ * person decides both. A staged row is its own batch's to decide.
+ */
+function spareLegs(rows: readonly ResolvedRow[]): Set<TransferLeg> {
+  return new Set(
+    rows.flatMap(({ transfer, matchTransactionId }) => {
+      const leg = transfer?.oppositeLeg ?? null
+      return leg !== null && leg.transactionId !== null && matchTransactionId !== null ? [leg] : []
+    })
+  )
+}
+
+/** The closest spare leg within two days that fits a transfer about to be created; taken once. */
+function takeSpareLeg(
+  spare: Set<TransferLeg>,
+  row: StagedRow,
+  transfer: TransferDetection
+): TransferLeg | null {
+  const distance = (leg: TransferLeg) => Math.abs(daysBetween(row.date, leg.date))
+  const [leg = null] = [...spare]
+    .filter(
+      (candidate) =>
+        candidate.accountId === transfer.counterpartAccountId &&
+        candidate.amountCents === -row.amountCents &&
+        distance(candidate) <= TRANSFER_LEG_WINDOW_DAYS
+    )
+    .sort((a, b) => distance(a) - distance(b))
+  if (leg !== null) spare.delete(leg)
+  return leg
 }
 
 /** `transfer_leg` that claims no match: confirming creates a transfer or pairs with its leg. */
@@ -324,8 +392,11 @@ function isTransferProposal(resolved: ResolvedRow): boolean {
 /**
  * Case 1 of `TransferProofStep`: the ledger row `leg` is this row's other
  * side. The same reference on both bank rows proves it, a different one
- * disproves it; without both references, only the bank's own internal
- * transfer row in the account the rule or the linked holder names counts.
+ * disproves it, and so does a reference on one side only (the bank writes
+ * it on both sides of its own transfers: the other row is something else).
+ * With no reference on either side, only the bank's own internal transfer
+ * row in the account the rule or the linked holder names counts, and only
+ * within two days (a later one is offered to a person).
  */
 function pairingProven(
   row: StagedRow,
@@ -336,7 +407,9 @@ function pairingProven(
 ): boolean {
   const own = row.transferReference ?? null
   const theirs = leg.bankRow?.reference ?? null
-  if (own !== null && theirs !== null) return own === theirs
+  if (own !== null || theirs !== null) return own === theirs
+  // Further than two days apart, only the reference proves it.
+  if (Math.abs(daysBetween(row.date, leg.date)) > TRANSFER_LEG_WINDOW_DAYS) return false
   if (!leg.bankRow?.internalTransfer) return false
   return namedAccounts(row, rule, context, holderKeys).includes(leg.accountId)
 }
@@ -371,7 +444,8 @@ function filesAlone(
   return own?.kind === 'transaction' && context.importedAccountIds.has(row.accountId)
 }
 
-function asked(resolved: ResolvedRow, transfer: TransferDetection): ResolvedRow {
+/** The row waits for a person, its proposed transfer kept (`transfer_rule_unproven`). */
+export function asked(resolved: ResolvedRow, transfer: TransferDetection): ResolvedRow {
   return {
     ...resolved,
     transfer,
@@ -381,6 +455,57 @@ function asked(resolved: ResolvedRow, transfer: TransferDetection): ResolvedRow 
       ? resolved.reasons
       : [...resolved.reasons, 'transfer_rule_unproven'],
   }
+}
+
+/**
+ * Rows of one upload that pair with another account's row of the same
+ * upload (`oppositeLeg.externalHash`) file only as two halves of one
+ * transfer: each a `transfer_leg` pointing at the other. Any other row
+ * pointing at a staged row, or pointed at by one it does not point back
+ * to, asks, until nothing changes. `plans` holds each account's rows;
+ * the answer has the same shape.
+ */
+export function unpairedStagedLegs(plans: readonly (readonly ResolvedRow[])[]): ResolvedRow[][] {
+  const next = plans.map((rows) => [...rows])
+  const byHash = () =>
+    new Map(next.flat().map((resolved) => [resolved.row.externalHash, resolved] as const))
+  const filing = (resolved: ResolvedRow) => resolved.resolution === 'transfer_leg'
+  const stagedHash = (resolved: ResolvedRow) => resolved.transfer?.oppositeLeg?.externalHash ?? null
+  let changed = true
+  while (changed) {
+    changed = false
+    const rows = byHash()
+    const pointedAt = new Map<string, ResolvedRow[]>()
+    for (const resolved of next.flat()) {
+      const hash = stagedHash(resolved)
+      if (hash !== null) pointedAt.set(hash, [...(pointedAt.get(hash) ?? []), resolved])
+    }
+    const halves = (resolved: ResolvedRow): boolean => {
+      const hash = stagedHash(resolved)
+      const other = hash === null ? undefined : rows.get(hash)
+      return (
+        other !== undefined &&
+        filing(other) &&
+        stagedHash(other) === resolved.row.externalHash &&
+        other.transfer?.counterpartAccountId === resolved.row.accountId &&
+        resolved.transfer?.counterpartAccountId === other.row.accountId
+      )
+    }
+    for (const rowsOfPlan of next) {
+      rowsOfPlan.forEach((resolved, index) => {
+        if (!filing(resolved) || resolved.matchTransactionId !== null) return
+        const pairs = stagedHash(resolved) !== null
+        const unanswered = (pointedAt.get(resolved.row.externalHash) ?? []).some(
+          (other) => stagedHash(resolved) !== other.row.externalHash
+        )
+        if ((pairs && !halves(resolved)) || unanswered) {
+          rowsOfPlan[index] = asked(resolved, resolved.transfer!)
+          changed = true
+        }
+      })
+    }
+  }
+  return next
 }
 
 /** The standard chain; the suggester decides which suggestion links run (LLM only when classifying). */

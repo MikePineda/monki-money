@@ -250,6 +250,8 @@
     "classified": "Ya están las sugerencias de la IA.",
     "undecided": "Algunos movimientos todavía necesitan una decisión.",
     "matchUnavailable": "La fila {row} ({date}) está ligada a un movimiento que ya tomó otra importación o un cambio. Vuelve a ligarla o déjala como nueva.",
+    "transferClaimed": "La fila {row} ({date}) contaría dos veces: su otro lado en {account} es el movimiento del {otherDate}. Si ese dinero ya está en las dos cuentas, ignórala. Si solo está en {account}, déjala como nueva. Si no son el mismo, ignórala y agrégala a mano.",
+    "transferClaimedPrivate": "La fila {row} ({date}) contaría dos veces: su otro lado en {account} es un movimiento privado. Si son el mismo, déjala como nueva, o ignórala si ya lo hiciste. Si no, ignórala y agrégala a mano.",
     "cancelled": "Importación cancelada.",
     "closed": "Esta importación ya estaba cerrada.",
     "quota": "Ya se acabó el uso de IA de tu plan este mes.",

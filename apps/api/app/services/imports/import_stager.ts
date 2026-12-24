@@ -25,7 +25,11 @@ import { stagingSuggester } from '#services/imports/suggester_chains'
 import SystemRulesSeeder from '#services/rules/system_rules_seeder'
 import ImportContextLoader from '#services/imports/import_context_loader'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { defaultResolverSteps, resolveRows } from '#domain/importing/resolver_steps'
+import {
+  defaultResolverSteps,
+  resolveRows,
+  unpairedStagedLegs,
+} from '#domain/importing/resolver_steps'
 import type { ImportSource, ParsedRow, ResolvedRow, StagedRow } from '#domain/importing/types'
 import { ImportBatchOpen, ImportLimitReached, ImportUnknownAccounts } from '#exceptions/errors'
 
@@ -251,6 +255,10 @@ export default class ImportStager {
       )
       plan.resolved = await resolveRows(plan.staged, context, defaultResolverSteps(suggester))
     }
+    // Two rows of this upload file as one transfer only when each is the other's leg.
+    unpairedStagedLegs(plans.map((plan) => plan.resolved)).forEach((resolved, index) => {
+      plans[index].resolved = resolved
+    })
     return plans
   }
 

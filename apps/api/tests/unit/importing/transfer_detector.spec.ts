@@ -659,4 +659,91 @@ test.group('Importing / transfer detector', () => {
       })
     )
   })
+
+  test('test_opposite_leg_prefers_the_same_reference_and_never_takes_another', ({ assert }) => {
+    const row = { ...linkedTransfer, transferReference: 'A1000000001' }
+    const sameDayOther = transferLeg({
+      accountId: SAVINGS,
+      amountCents: 75000,
+      date: '2026-07-31',
+      transactionId: 7,
+      bankRow: { reference: 'A1000000999', internalTransfer: true },
+    })
+    const dayAfterSame = transferLeg({
+      accountId: SAVINGS,
+      amountCents: 75000,
+      date: '2026-08-01',
+      transactionId: 8,
+      bankRow: { reference: 'A1000000001', internalTransfer: true },
+    })
+    const context = (legs: TransferContext['legs']): TransferContext => ({
+      rules: [],
+      legs,
+      accounts: ACCOUNTS,
+    })
+
+    assert.equal(
+      detectTransfer(row, context([sameDayOther, dayAfterSame]))?.oppositeLeg,
+      dayAfterSame
+    )
+    assert.isNull(detectTransfer(row, context([sameDayOther]))?.oppositeLeg ?? null)
+    // A leg without a reference is still found (the proof step decides whether it may file).
+    const unknown = { ...sameDayOther, bankRow: { reference: null, internalTransfer: true } }
+    assert.equal(detectTransfer(row, context([unknown]))?.oppositeLeg, unknown)
+  })
+
+  test('test_an_unproven_leg_in_the_rules_account_never_hides_a_stronger_one_elsewhere', ({
+    assert,
+  }) => {
+    const row = { ...linkedTransfer, transferReference: 'A1000000001' }
+    const rule = merchantRule({
+      id: 7,
+      matchType: 'contains',
+      pattern: 'Linked Acc Trns',
+      categoryId: null,
+      transferAccountId: SAVINGS,
+    })
+    const lateIncome = transferLeg({
+      accountId: SAVINGS,
+      date: '2026-08-05',
+      transactionId: 20,
+      bankRow: { reference: null, internalTransfer: false },
+    })
+    const elsewhere = (date: string, reference: string | null) =>
+      transferLeg({
+        accountId: SECOND_SAVINGS,
+        date,
+        transactionId: 21,
+        bankRow: { reference, internalTransfer: true },
+      })
+    const detect = (legs: TransferContext['legs'], rules = [rule]) =>
+      detectTransfer(row, { rules, legs, accounts: TWO_SAVINGS })
+
+    for (const better of [
+      elsewhere('2026-07-31', 'A1000000001'),
+      elsewhere('2026-08-05', 'A1000000001'),
+      elsewhere('2026-07-31', null),
+    ]) {
+      const found = detect([lateIncome, better])
+      assert.equal(found?.oppositeLeg, better, `${better.date} ${better.bankRow?.reference}`)
+      assert.equal(found?.counterpartAccountId, SECOND_SAVINGS)
+    }
+
+    // An equal amount the same day in the rule's account proves nothing either.
+    const sameDayIncome = { ...lateIncome, date: '2026-07-31' }
+    const proven = elsewhere('2026-08-01', 'A1000000001')
+    assert.equal(detect([sameDayIncome, proven])?.oppositeLeg, proven)
+    assert.equal(
+      detect([sameDayIncome, elsewhere('2026-07-31', null)])?.oppositeLeg,
+      sameDayIncome,
+      'no proof on either: the rule decides'
+    )
+
+    // Just as late and unproven elsewhere, or a typed rule: the rule's account stays.
+    const asLate = elsewhere('2026-08-04', null)
+    assert.equal(detect([lateIncome, asLate])?.oppositeLeg, lateIncome)
+    const typed = { ...rule, createdBy: 'user' as const }
+    const byPerson = detect([lateIncome, elsewhere('2026-07-31', 'A1000000001')], [typed])
+    assert.equal(byPerson?.counterpartAccountId, SAVINGS)
+  })
 })

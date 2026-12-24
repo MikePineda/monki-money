@@ -42,6 +42,7 @@
   "E_IMPORT_BATCH_OPEN": "This account has an import waiting for review. Finish or cancel it first",
   "E_IMPORT_ROWS_UNDECIDED": "Some movements still need your decision",
   "E_IMPORT_MATCH_UNAVAILABLE": "The movement of {date} (row {row}) is linked to a transfer another import or an edit already took. Link it again or keep it as new.",
+  "E_IMPORT_TRANSFER_CLAIMED": "The movement of {date} (row {row}) would count twice: its other side in {otherAccount} is {isPrivate, select, true {a private movement. If they are the same, keep this one as new, or ignore it if you already did. If not, ignore it and add it by hand.} other {the movement of {otherDate} (row {otherRow}). If that money is already in both accounts, ignore this one. If it is only in {otherAccount}, keep this one as new. If they are not the same, ignore this one and add it by hand.}}",
   "E_IMPORT_BATCH_CLOSED": "This import is already finished",
   "E_IMPORT_LIMIT_REACHED": "Your plan does not allow more imports this month",
   "E_IMPORT_CLASSIFY_RUNNING": "The AI is already reviewing this import. Wait a moment",

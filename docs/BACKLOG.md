@@ -48,15 +48,14 @@ Strategy and phases live in the plan; this is the inbox.
 - 2026-12-06 Regenerate the published Claude Design system and the Stitch design system (and the mocks that show a listed moment) from the amended `DESIGN.md` with the Eme section.
 - 2026-12-06 Ledger: `PATCH /transactions/:id` with a `categoryId` on a stale pending hold still clears `needs_review`; splitting it keeps the flag since the receipt work. Decide whether categorising a hold should keep it too.
 - 2026-12-06 Receipt onto a transaction: the journey ran on mobile-chromium only in the cloud sessions; run it once on WebKit locally (camera input and the match offer).
-- 2026-12-06 Import: two accounts staged in one upload pair their rows by amount and day only (`stagedLeg`); make the pairing read the bank reference, and ask when the other row is not a transfer leg (today it can leave a phantom leg; `main` behaved the same before the transfer-proof work).
-- 2026-12-06 Import: a savings credit dated two or more days after its everyday debit, in an export uploaded past the everyday account's last imported day, ends as a duplicate leg that reconciliation only shows on the next import; claim by reference across a wider window, or refuse a savings export that runs past the everyday account's last day.
-- 2026-12-06 Import: a row without a reference still pairs with the bank's internal-transfer row in the account its rule names and turns a person's "new" expense into a leg; ask when only one side carries a reference.
-- 2026-12-06 Import: when a person files a moved rule's row under a third account the learner points the rule there and it keeps asking; settle the rule on that pick or leave it untouched.
 - 2026-12-06 Import: a credit from a same-bank savings account asks on every everyday import unless the savings export came first; let rules remember the account they were learned on so a confirmed pair can file alone again.
-- 2026-12-06 `import:nab`: a batch it staged can only be confirmed from the review screen (a second run is refused while a batch is staged); add `--confirm-staged <batch>` for backfills.
 - 2026-12-20 Receipts: stop offering a pending hold that is missing from a newer export covering its date (the bank dropped or changed it).
 - 2026-12-20 Receipts: `bankThrough` is the latest date over all accounts, so a purchase on an account imported less recently reads as covered; report the reach per account.
 - 2026-12-20 Receipts: Cancel on the surcharge warning discards the whole scan; go back to the offer instead.
 - 2026-12-20 Voice: the auth bodies still speak in the first person ("We sent a link", "te enviaremos", "Cerramos tu sesión"); the voice pass covered only the auth headings.
+- 2026-12-20 Import: a leg the same bank reference proves still loses to a rule a person typed, or when its account's institution names another bank (`transfer_detector.ts`, `detectTransfer`); the row should ask instead.
+- 2026-12-20 Import: the confirm refusal `E_IMPORT_TRANSFER_CLAIMED` names one blocked row at a time; list them all to save retries.
+- 2026-12-20 Import: in one upload or on the next export, a row whose real partner already matched another typed transfer can file one transfer too many.
+- 2026-12-20 Import: with two equal debits and one credit of one upload, filing the debit the credit is not tied to as a transfer, after the credit, makes a second transfer instead of taking the leg that waits there.
 - 2026-12-20 Recurring: an item detected before its payments were made private still shows the merchant to the partner, in the app and through the MCP `list_recurring`; hide the payee (or the item) when every payment behind it is the partner's private row.
 - 2026-12-20 Import: ask whether they are the same purchase when a manual or receipt row is within 3% of a bank row (a card surcharge).

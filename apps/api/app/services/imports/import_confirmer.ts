@@ -29,7 +29,14 @@ import ParkedLegs from '#services/imports/parked_legs'
 import type { LinkedHolderAccount } from '#domain/importing/types'
 import ImportDecisions from '#services/imports/import_decisions'
 import ImportBookkeeping from '#services/imports/import_bookkeeping'
-import { ImportBatchClosed, ImportMatchUnavailable, ImportRowsUndecided } from '#exceptions/errors'
+import {
+  ImportBatchClosed,
+  ImportMatchUnavailable,
+  ImportRowsUndecided,
+  ImportTransferClaimed,
+} from '#exceptions/errors'
+import { addDays } from '#domain/importing/iso_days'
+import { DAYS_AFTER_POSTING, DAYS_BEFORE_PURCHASE } from '#domain/importing/matcher'
 import { internalTransferReference } from '#importers/nab/transfer_reference'
 import {
   type EffectiveRow,
@@ -59,11 +66,26 @@ interface Tally {
   transfers: number
 }
 
+/**
+ * What already stands for a transfer's other side in the same upload: the
+ * other account's open bank row (`staged`), or a transfer in the ledger
+ * whose leg in this account still waits for its bank row (`waiting`).
+ */
+type OtherSide = { staged: ImportRow } | { waiting: Transaction }
+
 /** A learned rule a proven claim may move: `pattern` from account `from` to `to`. */
 interface Retarget {
   pattern: string
   from: number
   to: number
+}
+
+/** A person filed a row rule `ruleId` proposed under `accountId`. */
+interface RuleAnswer {
+  ruleId: number
+  accountId: number
+  /** The full merchant key the pick taught a rule for (null: learning off). */
+  learnedPattern: string | null
 }
 
 /**
@@ -179,6 +201,9 @@ export default class ImportConfirmer {
           await this.apply(household, actor, account, entry, tally, viewer, retargets, trx)
         })
       }
+      for (const { row, action } of selected) {
+        if (action === 'create') await this.assertNotCounted(household, row, viewer, trx)
+      }
       const retargeted = await this.retarget(household, retargets, trx)
 
       await this.learn(household, actor, selected, trx)
@@ -267,7 +292,9 @@ export default class ImportConfirmer {
       case 'transfer': {
         const leg = await this.transfer(household, actor, account, entry, viewer, trx)
         await this.link(entry.row, leg.id)
-        tally.transfers++
+        // It may turn out to be the bank row of a transfer already in the ledger.
+        if (entry.row.resolution === 'auto_matched') tally.matched++
+        else tally.transfers++
         return
       }
       case 'ignore':
@@ -542,7 +569,10 @@ export default class ImportConfirmer {
   /**
    * Both legs of a transfer: this account's from the row, the other one
    * reused (a standalone movement there, or the other account's row of the
-   * same upload) or created. Returns this account's leg. Legs to an
+   * same upload) or created. When the other account's bank row already
+   * stands for a transfer whose leg here waits for its own, this row is
+   * that leg's copy: linked to it, no second transfer. Returns this
+   * account's leg. Legs to an
    * account the importer guessed and nobody checked stay in review.
    */
   protected async transfer(
@@ -555,6 +585,26 @@ export default class ImportConfirmer {
   ) {
     const other = await this.decisions.transferAccount(household, row, effective.transferAccountId!)
     const unsure = isGuessedTransfer(row, effective)
+    // Another member's private row is never turned into a leg (it would be rewritten).
+    const found = await this.existingLeg(row, other.id, trx)
+    const existing = found && !isHiddenFrom(found, viewer) ? found : null
+    // Nor does a leg go beside it when staging proved it is this transfer's other side.
+    if (found && !existing && row.proposedResolution === 'transfer_leg') {
+      throw transferClaimed(row, other, null)
+    }
+    const turnedDown = existing ? null : await this.turnedDownLeg(row, other, viewer, trx)
+    const side = turnedDown
+      ? { waiting: turnedDown }
+      : existing
+        ? null
+        : await this.otherSide(row, other, viewer, trx)
+    if (side && 'waiting' in side) {
+      if (isHiddenFrom(side.waiting, viewer)) throw transferClaimed(row, other, null)
+      row.merge({ resolution: 'auto_matched', matchTransactionId: side.waiting.id })
+      const matched = { ...effective, matchTransactionId: side.waiting.id }
+      return this.match(household, account, { row, effective: matched, action: 'match' }, [], trx)
+    }
+
     const outgoing = row.amountCents < 0
     const transfer = await Transfer.create(
       {
@@ -569,10 +619,6 @@ export default class ImportConfirmer {
       },
       { client: trx }
     )
-
-    // Another member's private row is never turned into a leg (it would be rewritten).
-    const found = await this.existingLeg(row, other.id, trx)
-    const existing = found && !isHiddenFrom(found, viewer) ? found : null
 
     const leg = await Transaction.create(
       {
@@ -604,7 +650,7 @@ export default class ImportConfirmer {
       return leg
     }
 
-    const staged = await this.stagedLeg(row, other.id, trx)
+    const staged = side?.staged ?? null
     const otherLeg = await Transaction.create(
       {
         ...(staged
@@ -621,6 +667,46 @@ export default class ImportConfirmer {
     )
     if (staged) await this.link(staged, otherLeg.id, trx)
     return leg
+  }
+
+  /**
+   * Refuses (422 `E_IMPORT_TRANSFER_CLAIMED`) `row`, filed as an expense or
+   * an income, when the bank row of another account tied to it was filed as
+   * a transfer with this one: that transfer already put a leg here, and
+   * while no bank row holds it the same money may be counted twice. Checked
+   * once the whole batch is applied, since another of its rows may be the
+   * one that takes the leg.
+   */
+  protected async assertNotCounted(
+    household: Household,
+    row: ImportRow,
+    viewer: PrivacyViewer,
+    trx: TransactionClientContract
+  ) {
+    const partners = await ImportRow.query({ client: trx })
+      .where('household_id', household.id)
+      .whereNot('account_id', row.accountId)
+      .where((pair) => {
+        pair.where('transfer_leg_hash', row.externalHash)
+        if (row.transferLegHash !== null) pair.orWhere('external_hash', row.transferLegHash)
+      })
+      .whereNotNull('transaction_id')
+      .whereNotIn('resolution', ['duplicate', 'superseded'])
+      .orderBy('id')
+    for (const partner of partners) {
+      if (!isTied(partner, row)) continue
+      const here = await this.legHereOf(partner, row, trx)
+      if (here === null || here === 'third_account') continue
+      if ((await this.holderOf(here, row, trx)) !== null) continue
+      const other = await Account.query({ client: trx })
+        .where('household_id', household.id)
+        .where('id', partner.accountId)
+        .firstOrFail()
+      const blocking = isHiddenFrom(here, viewer)
+        ? null
+        : await this.unlessHidden(partner, viewer, trx)
+      throw transferClaimed(row, other, blocking)
+    }
   }
 
   /** The standalone movement in the other account the staging step paired with the row. */
@@ -643,21 +729,270 @@ export default class ImportConfirmer {
     return leg
   }
 
-  /** The other account's row of the same upload, still open and waiting as a transfer leg. */
-  protected async stagedLeg(
+  /**
+   * A typed transfer with the same account and amount that staging proposed
+   * to another row of this batch and a person turned down there. `row`,
+   * which was offered no match, lost that leg to the other row at staging
+   * (a leg is proposed once): it is this row's copy when its date fits the
+   * match window, or the typed transfer would stay beside the bank's as one
+   * too many. It is still a transfer with the account the row names. A row
+   * offered a match of its own has had its answer and is never redirected.
+   */
+  protected async turnedDownLeg(
+    row: ImportRow,
+    other: Account,
+    viewer: PrivacyViewer,
+    trx: TransactionClientContract
+  ): Promise<Transaction | null> {
+    if (row.matchTransactionId !== null) return null
+    const decided = await ImportRow.query({ client: trx })
+      .where('import_batch_id', row.importBatchId)
+      .whereNot('id', row.id)
+      .whereNotNull('decided_at')
+      .whereNotNull('match_transaction_id')
+      .where('amount_cents', row.amountCents)
+    const ids = decided
+      .filter(
+        (entry) =>
+          entry.resolution !== 'auto_matched' ||
+          effectiveRow(entry).matchTransactionId !== entry.matchTransactionId
+      )
+      .map((entry) => entry.matchTransactionId!)
+    if (ids.length === 0) return null
+    const legs = await Transaction.query({ client: trx })
+      .where('household_id', row.householdId)
+      .whereIn('id', ids)
+      .where('account_id', row.accountId)
+      .where('amount_cents', row.amountCents)
+      .whereBetween('date', [
+        addDays(row.date, -DAYS_BEFORE_PURCHASE),
+        addDays(row.bankDate, DAYS_AFTER_POSTING),
+      ])
+      .whereIn(
+        'transfer_id',
+        Transaction.query({ client: trx })
+          .where('household_id', row.householdId)
+          .where('account_id', other.id)
+          .whereNotNull('transfer_id')
+          .select('transfer_id')
+      )
+      .orderBy('date')
+      .orderBy('id')
+      .forUpdate()
+    for (const leg of legs) {
+      if (!isHiddenFrom(leg, viewer) && (await this.holderOf(leg, row, trx)) === null) return leg
+    }
+    return null
+  }
+
+  /**
+   * What already stands for this transfer's other side in the other
+   * account: the bank row staging paired with this one, or one staging
+   * paired with this one from the other side. A person may have changed or
+   * confirmed either row since staging, so it is checked again:
+   *
+   * - one is open (`isOpenLegOf`): it becomes the other leg (never a second
+   *   transfer when its own batch is confirmed later, whichever is confirmed
+   *   first). Of several, the one the bank reference proves, else one a
+   *   person decided, else the one this row names;
+   * - one stands for a transfer already in the ledger: `followMatches` says
+   *   what that leaves for this row;
+   * - one that points back at this row (or the reference proves the pair) is
+   *   something else, so this movement is already counted: 422
+   *   `E_IMPORT_TRANSFER_CLAIMED`, naming it;
+   * - else: no bank row of the upload is this leg (null), or one may be but
+   *   only its own batch can say so (`stillAsks`).
+   */
+  protected async otherSide(
+    row: ImportRow,
+    other: Account,
+    viewer: PrivacyViewer,
+    trx: TransactionClientContract
+  ): Promise<OtherSide | null> {
+    const paired = await this.pairedRows(row, other.id, trx)
+    const open = paired.find((candidate) => isOpenLegOf(candidate, row))
+    if (open) return this.takeStaged(open, trx)
+    for (const candidate of paired) {
+      const found = await this.followMatches(candidate, row, other, viewer, trx)
+      if (found !== null) return found
+    }
+    return null
+  }
+
+  /**
+   * `partner`, the other account's bank row of `row`, is not open. Where it
+   * is matched to a transfer with this account already in the ledger, that
+   * transfer's leg here tells what is left for `row`:
+   *
+   * - no bank row holds it: `row` is its copy;
+   * - another bank row of this account holds it: the two pairs are crossed
+   *   (equal amounts, a typed transfer matched by one side of each). Both
+   *   bank rows of that transfer are counted once, and what is left over is
+   *   `row` and the holder's own partner: the same question again for that
+   *   one. A holder with no partner in sight leaves nothing over, and `row`
+   *   files with a leg of its own.
+   *
+   * So the ledger never holds more transfers than the bank's rows support.
+   * A partner that is anything else (an expense, an income, a transfer with
+   * a third account) refuses the transfer, when it is tied to its row. Only
+   * the dates tie rows with no equal reference: a transfer with a third
+   * account then says where that money came from, so it is another movement
+   * and leaves nothing for `row`. One that still asks (`stillAsks`) leaves
+   * nothing either: it keeps its question, and answered as this transfer
+   * it takes the leg `row` files in its account.
+   */
+  protected async followMatches(
+    partner: ImportRow,
+    row: ImportRow,
+    other: Account,
+    viewer: PrivacyViewer,
+    trx: TransactionClientContract
+  ): Promise<OtherSide | null> {
+    const seen = new Set<number>()
+    let own = row
+    let theirs: ImportRow | undefined = partner
+    while (theirs !== undefined && !seen.has(theirs.id)) {
+      seen.add(theirs.id)
+      if (stillAsks(theirs, row) && !sameBankReference(theirs, own)) return null
+      const here = await this.legHereOf(theirs, row, trx)
+      if (here === 'third_account' && !sameBankReference(theirs, own)) return null
+      if (here === null || here === 'third_account') {
+        if (!isTied(theirs, own)) return null
+        throw transferClaimed(row, other, await this.unlessHidden(theirs, viewer, trx))
+      }
+      const holder = await this.holderOf(here, row, trx)
+      if (holder === null) return { waiting: here }
+      own = holder
+      const next: ImportRow[] = await this.pairedRows(holder, other.id, trx)
+      const open = next.find((candidate) => isOpenLegOf(candidate, holder))
+      if (open) return this.takeStaged(open, trx)
+      theirs = next.find((candidate) => isTied(candidate, holder))
+    }
+    return null
+  }
+
+  /**
+   * The bank rows of account `otherAccountId` tied to `row`, best first
+   * (`pairingRank`): paired with it at staging, from either side (staging
+   * pairs the two rows of an upload that carry one reference).
+   */
+  protected async pairedRows(
     row: ImportRow,
     otherAccountId: number,
     trx: TransactionClientContract
-  ) {
-    if (row.transferLegHash === null) return null
-    return ImportRow.query({ client: trx })
+  ): Promise<ImportRow[]> {
+    const rows = await ImportRow.query({ client: trx })
       .where('household_id', row.householdId)
       .where('account_id', otherAccountId)
-      .where('external_hash', row.transferLegHash)
-      .where('resolution', 'transfer_leg')
-      .whereNull('confirmed_at')
+      .whereNotIn('resolution', ['duplicate', 'superseded'])
+      // Confirmed without a ledger row (ignored): it counts nowhere.
+      .where((live) => live.whereNull('confirmed_at').orWhereNotNull('transaction_id'))
+      .where((pair) => {
+        pair.where('transfer_leg_hash', row.externalHash)
+        if (row.transferLegHash !== null) pair.orWhere('external_hash', row.transferLegHash)
+      })
+      .orderBy('id')
+      .forUpdate()
+    return rows.sort((a, b) => pairingRank(a, row) - pairingRank(b, row))
+  }
+
+  /** An open bank row of the other account, settled as this transfer's other leg. */
+  protected async takeStaged(leg: ImportRow, trx: TransactionClientContract): Promise<OtherSide> {
+    if (leg.resolution !== 'transfer_leg') await this.settleAsLeg(leg, trx)
+    return { staged: leg }
+  }
+
+  /**
+   * The leg in `row`'s account of the transfer `theirs` stands for: the one
+   * it was confirmed as, or the one its open match points at.
+   * `third_account` when that transfer (or the one a person chose for it) is
+   * with another account. Null when it stands for anything else.
+   */
+  protected async legHereOf(
+    theirs: ImportRow,
+    row: ImportRow,
+    trx: TransactionClientContract
+  ): Promise<Transaction | 'third_account' | null> {
+    const effective = effectiveRow(theirs)
+    if (theirs.transactionId === null && theirs.resolution === 'transfer_leg') {
+      const chosen = effective.transferAccountId
+      return chosen !== null && chosen !== row.accountId ? 'third_account' : null
+    }
+    const matched = theirs.resolution === 'auto_matched' ? effective.matchTransactionId : null
+    const standsFor = theirs.transactionId ?? matched
+    if (standsFor === null) return null
+    const filed = await Transaction.query({ client: trx })
+      .where('household_id', row.householdId)
+      .where('id', standsFor)
+      .first()
+    if (!filed || filed.transferId === null) return null
+    const here = await Transaction.query({ client: trx })
+      .where('household_id', row.householdId)
+      .where('transfer_id', filed.transferId)
+      .where('account_id', row.accountId)
+      .where('amount_cents', row.amountCents)
       .forUpdate()
       .first()
+    return here ?? 'third_account'
+  }
+
+  /** The other bank row of `row`'s account that `leg` belongs to: confirmed, or matched in this batch. */
+  protected async holderOf(
+    leg: Transaction,
+    row: ImportRow,
+    trx: TransactionClientContract
+  ): Promise<ImportRow | null> {
+    const rows = await ImportRow.query({ client: trx })
+      .where('household_id', row.householdId)
+      .where('account_id', row.accountId)
+      .whereNot('id', row.id)
+      .where((holds) => {
+        holds
+          .where((confirmed) =>
+            confirmed.where('transaction_id', leg.id).whereNot('resolution', 'superseded')
+          )
+          .orWhere((open) =>
+            open
+              .where('import_batch_id', row.importBatchId)
+              .whereNull('confirmed_at')
+              .where('resolution', 'auto_matched')
+          )
+      })
+      .orderBy('id')
+    return (
+      rows.find(
+        (entry) =>
+          entry.transactionId === leg.id ||
+          (entry.confirmedAt === null && effectiveRow(entry).matchTransactionId === leg.id)
+      ) ?? null
+    )
+  }
+
+  /** `row`, or null when the ledger row it is linked to is another member's private one. */
+  protected async unlessHidden(
+    row: ImportRow,
+    viewer: PrivacyViewer,
+    trx: TransactionClientContract
+  ) {
+    const linkedId = row.transactionId ?? effectiveRow(row).matchTransactionId
+    if (linkedId === null) return row
+    const linked = await Transaction.query({ client: trx })
+      .where('household_id', row.householdId)
+      .where('id', linkedId)
+      .first()
+    return linked && isHiddenFrom(linked, viewer) ? null : row
+  }
+
+  /** An undecided bank row of the upload taken as a confirmed transfer's other leg. */
+  protected async settleAsLeg(row: ImportRow, trx: TransactionClientContract) {
+    row.useTransaction(trx)
+    row.merge({ resolution: 'transfer_leg' })
+    await row.save()
+    const batch = await ImportBatch.query({ client: trx })
+      .where('household_id', row.householdId)
+      .where('id', row.importBatchId)
+      .firstOrFail()
+    await this.bookkeeping.refreshCounts(batch, trx)
   }
 
   /** What the bank says about a movement, for the ledger row it becomes. */
@@ -702,7 +1037,7 @@ export default class ImportConfirmer {
     const decisions: Array<LearningDecision & { explicit: boolean }> = []
     const holders: LinkedHolderAccount[] = []
     const hits: number[] = []
-    const answers: Array<{ ruleId: number; accountId: number }> = []
+    const answers: RuleAnswer[] = []
     const detailsOf = (row: ImportRow) => ({
       details: decodeHtmlEntities(row.descriptionRaw),
       nabCategory: row.nabCategory,
@@ -718,7 +1053,11 @@ export default class ImportConfirmer {
       if (ruleId !== null) hits.push(ruleId)
       // A person filed a row the rule proposed under an account: the answer to a claim's move.
       if (row.transferRuleId !== null && effective.decided && action === 'transfer') {
-        answers.push({ ruleId: row.transferRuleId, accountId: effective.transferAccountId! })
+        answers.push({
+          ruleId: row.transferRuleId,
+          accountId: effective.transferAccountId!,
+          learnedPattern: effective.learnRule ? row.merchantFullKey : null,
+        })
       }
       if (action !== 'create' && action !== 'transfer') continue
       if (!effective.decided && row.suggestionNeedsReview && action === 'create') continue
@@ -779,24 +1118,31 @@ export default class ImportConfirmer {
 
   /**
    * A rule a claim moved stops asking only when a person files one of its
-   * rows under one of the two accounts it offered: the new one keeps the
-   * move, the old one undoes it. Ignoring the row, filing it as spending,
-   * a third account, a bulk accept (it never sets an account on these rows)
-   * or a duplicate answer nothing, and the rule keeps asking. The last
-   * answer of the batch wins.
+   * rows as a transfer: under one of the two accounts it offered (the new
+   * one keeps the move, the old one undoes it), or under a third account
+   * when that taught this very rule (learning on, and the row's full
+   * merchant key is the rule's pattern: the rule now names that account, as
+   * `learn` wrote it). A third account picked with `learnRule: false` is a
+   * one-off, and one picked for a longer memo the rule only reached by its
+   * base key (`Emergency (car)`) taught that memo its own rule: both leave
+   * this one untouched. Ignoring the row, filing it as spending, a bulk
+   * accept (it never sets an account on these rows) or a duplicate answer
+   * nothing, and the rule keeps asking. The last answer of the batch wins.
    */
   protected async settleMovedRules(
     moved: readonly MerchantRule[],
-    answers: ReadonlyArray<{ ruleId: number; accountId: number }>,
+    answers: readonly RuleAnswer[],
     trx: TransactionClientContract
   ) {
     for (const rule of moved) {
       const answer = [...answers]
         .reverse()
         .find(
-          ({ ruleId, accountId }) =>
+          ({ ruleId, accountId, learnedPattern }) =>
             ruleId === rule.id &&
-            (accountId === rule.transferAccountId || accountId === rule.retargetedFromAccountId)
+            (learnedPattern === rule.pattern ||
+              accountId === rule.transferAccountId ||
+              accountId === rule.retargetedFromAccountId)
         )
       if (!answer) continue
       await MerchantRule.query({ client: trx })
@@ -889,6 +1235,76 @@ export default class ImportConfirmer {
       rows
     )
   }
+}
+
+/** The bank wrote one reference on both rows: it proves they are one transfer. */
+function sameBankReference(a: ImportRow, b: ImportRow): boolean {
+  const [first, second] = [a, b].map((row) =>
+    internalTransferReference(decodeHtmlEntities(row.descriptionRaw))
+  )
+  return first !== null && first === second
+}
+
+/** `paired` is `row`'s other side: it points back at it, or the bank reference proves it. */
+function isTied(paired: ImportRow, row: ImportRow): boolean {
+  return sameBankReference(paired, row) || paired.transferLegHash === row.externalHash
+}
+
+/**
+ * `paired` (tied to `row` at staging) is still open and is a transfer with
+ * `row`'s account: filed as such, or undecided with that transfer proposed
+ * and the bank reference proving it is `row`'s other side. Without that
+ * proof an undecided one waits for its own answer (`stillAsks`).
+ */
+function isOpenLegOf(paired: ImportRow, row: ImportRow): boolean {
+  if (paired.confirmedAt !== null) return false
+  const effective = effectiveRow(paired)
+  if (paired.resolution === 'transfer_leg') return effective.transferAccountId === row.accountId
+  return (
+    paired.resolution === 'needs_confirmation' &&
+    !effective.decided &&
+    paired.suggestedTransferAccountId === row.accountId &&
+    sameBankReference(paired, row)
+  )
+}
+
+/**
+ * `paired` still asks its own question: undecided, with `row`'s transfer
+ * proposed and no match of its own. Confirming `row` never answers it.
+ */
+function stillAsks(paired: ImportRow, row: ImportRow): boolean {
+  const effective = effectiveRow(paired)
+  return (
+    paired.confirmedAt === null &&
+    paired.resolution === 'needs_confirmation' &&
+    !effective.decided &&
+    effective.matchTransactionId === null &&
+    paired.suggestedTransferAccountId === row.accountId
+  )
+}
+
+/** Which open leg goes first (lowest): proven, then decided by a person, then the one `row` names. */
+function pairingRank(paired: ImportRow, row: ImportRow): number {
+  return (
+    (sameBankReference(paired, row) ? 0 : 4) +
+    (paired.decidedAt !== null ? 0 : 2) +
+    (paired.externalHash === row.transferLegHash ? 0 : 1)
+  )
+}
+
+/** `row` refused because of `blocking` in `other` (null: private to the partner). */
+function transferClaimed(row: ImportRow, other: Account, blocking: ImportRow | null) {
+  return new ImportTransferClaimed({
+    rowId: row.id,
+    row: row.rowIndex + 1,
+    date: row.date,
+    amountCents: row.amountCents,
+    otherAccountId: other.id,
+    otherAccount: other.name,
+    otherRow: blocking === null ? null : blocking.rowIndex + 1,
+    otherDate: blocking === null ? null : blocking.date,
+    isPrivate: blocking === null,
+  })
 }
 
 /** Two rows linked to one transaction would count the bank twice (422 `claimed`). */

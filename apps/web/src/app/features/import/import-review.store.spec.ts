@@ -530,6 +530,44 @@ describe('ImportReviewStore', () => {
     expect(toast?.params).toEqual({ row: 7, date: 'Sun 6 Sept 2026' })
   })
 
+  it('test_a_confirm_refused_for_a_transfer_already_filed_names_both_sides', async () => {
+    const store = await setup()
+    const body = {
+      message: 'x',
+      code: 'E_IMPORT_TRANSFER_CLAIMED',
+      rowId: 2,
+      row: 7,
+      date: '2026-09-06',
+      amountCents: 9331,
+      otherAccountId: 4,
+      otherAccount: 'Savings',
+      otherRow: 3,
+      otherDate: '2026-09-07',
+      isPrivate: false,
+    }
+    const toast = () => TestBed.inject(ToastStore).current()
+    api.confirm.mockRejectedValueOnce(httpError(422, body))
+
+    await expect(store.confirm()).resolves.toBeNull()
+
+    expect(api.show).toHaveBeenCalledTimes(2)
+    expect(toast()?.messageKey).toBe('import.toast.transferClaimed')
+    expect(toast()?.params).toEqual({
+      row: 7,
+      date: 'Sun 6 Sept 2026',
+      account: 'Savings',
+      otherDate: 'Mon 7 Sept 2026',
+    })
+
+    // The partner's private movement: nothing of it but the account.
+    api.confirm.mockRejectedValueOnce(
+      httpError(422, { ...body, otherRow: null, otherDate: null, isPrivate: true })
+    )
+    await expect(store.confirm()).resolves.toBeNull()
+    expect(toast()?.messageKey).toBe('import.toast.transferClaimedPrivate')
+    expect(toast()?.params).toMatchObject({ account: 'Savings', otherDate: '' })
+  })
+
   it('test_classify_with_the_run_already_finished_reloads_the_rows_once', async () => {
     vi.useFakeTimers()
     const store = await setup([anImportRow({ id: 1 }), anImportRow({ id: 2 })])
