@@ -2,6 +2,7 @@ import * as z from 'zod'
 import app from '@adonisjs/core/services/app'
 import { RECURRING_CADENCES, RECURRING_STATUSES } from '@monkimoney/shared'
 import { defineTool } from '#mcp/tool'
+import { NothingChanged } from '#mcp/ledger_edit'
 import RecurringItem from '#models/recurring_item'
 import { findInHousehold } from '#repositories/scoped'
 import { dateArg, idArg, validated } from '#mcp/schemas'
@@ -126,26 +127,31 @@ export const updateRecurring = defineTool({
     ])
     const before = project(await findInHousehold(RecurringItem, household, params.id))
 
-    const item = await service.update(household, params.id, payload, {
-      async written(trx, saved) {
-        if (same(before, project(saved))) return
-        await AssistantWriteLog.recordTargets(trx, {
-          principal: ctx.principal,
-          tool: UPDATE_RECURRING,
-          action: 'updated',
-          targetType: 'recurring',
-          targetIds: [saved.id],
-        })
-      },
-    })
-    const after = project(item)
-    if (same(before, after)) {
+    let item: RecurringItem
+    try {
+      item = await service.update(household, params.id, payload, {
+        async written(trx, saved) {
+          // Same values: roll back, or the save would still mark them as a
+          // person's edit (detection then stops refreshing them).
+          if (same(before, project(saved))) throw new NothingChanged()
+          await AssistantWriteLog.recordTargets(trx, {
+            principal: ctx.principal,
+            tool: UPDATE_RECURRING,
+            action: 'updated',
+            targetType: 'recurring',
+            targetIds: [saved.id],
+          })
+        },
+      })
+    } catch (error) {
+      if (!(error instanceof NothingChanged)) throw error
       return {
         changed: [],
-        skipped: [{ id: item.id, reason: 'unchanged' }],
+        skipped: [{ id: params.id, reason: 'unchanged' }],
         message: 'It already had these values: nothing changed.',
       }
     }
+    const after = project(item)
     return {
       changed: [changedEntity(before, after)],
       skipped: [],

@@ -223,6 +223,30 @@ test.group('MCP: update_recurring', (group) => {
     await mcp.close()
   })
 
+  test('test_update_recurring_with_the_same_values_leaves_the_item_unedited', async ({
+    client,
+    assert,
+  }) => {
+    const home = await recurringHome()
+    const item = await webItem(client, home.owner, itemBody(home))
+    // As detection left it: no field edited by a person yet.
+    await (await RecurringItem.findOrFail(item.id)).merge({ editedFields: [] }).save()
+    const { mcp } = await connectWriter(home)
+
+    const data = await mcp.data('update_recurring', {
+      recurringId: item.id,
+      amountCents: 6_500,
+      status: 'active',
+    })
+
+    assert.deepEqual(data.skipped, [{ id: item.id, reason: 'unchanged' }])
+    // Nothing was saved: detection still owns every field of the item.
+    const stored = await RecurringItem.findOrFail(item.id)
+    assert.deepEqual(stored.editedFields, [])
+    assert.lengthOf(await assistantWritesOf(home), 0)
+    await mcp.close()
+  })
+
   test('test_update_recurring_of_another_household_answers_not_found', async ({
     client,
     assert,
