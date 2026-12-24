@@ -184,12 +184,18 @@ export default {
         scopes: json('string[]'),
       },
     },
-    // varchar + CHECK (migrations 075 and 076).
+    // varchar + CHECK (migrations 075, 076 and 077).
     assistant_writes: {
       columns: {
         action: {
           tsType:
             "'created' | 'updated' | 'import_uploaded' | 'import_answered' | 'import_confirmed'",
+          imports: [],
+          decorators: [{ name: '@column' }],
+        },
+        target_type: {
+          tsType:
+            "'transaction' | 'transfer' | 'payslip' | 'goal' | 'goal_contribution' | 'category' | 'category_group' | 'account' | 'account_card' | 'merchant_rule' | 'recurring' | 'insight' | 'user' | 'notification_settings' | 'import_batch' | 'import_row'",
           imports: [],
           decorators: [{ name: '@column' }],
         },

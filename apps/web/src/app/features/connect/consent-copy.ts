@@ -11,7 +11,7 @@ export interface CopyLine {
  * Who is asking, in words the consent screen can show. Trust comes from
  * the redirect URI (never the name a client gives itself):
  * - known: the assistant by name ("Claude wants to read…", "…to read
- *   and add to…", "…and import bank files", following the two switches);
+ *   and edit…", "…and import bank files", following the two switches);
  * - local: a program on this device, worded the same way;
  * - unknown: the app cannot confirm who it is, and says where the answer
  *   goes instead of repeating a name anyone could pick (`caution`). It
@@ -53,7 +53,7 @@ function scopeSuffix(write: boolean, imports: boolean): string {
 
 /** The consent screen's wording that follows the two switches. */
 export interface ConsentAccess {
-  /** The heading over what it will be able to do: see, plus add and/or import. */
+  /** The heading over what it will be able to do: see, plus add and edit and/or import. */
   heading: string
   /** The last "it will be able to" line: read only, or what else and what never. */
   line: string
@@ -75,10 +75,10 @@ const ACCESS_LINES: Record<string, string> = {
 
 /**
  * The lines that change with the switches, so each one stays true for every
- * combination: both off, the assistant can only read; "add and categorise"
- * on, it can also add but never delete or move money; "import bank files"
- * on, it can also run an import but never delete or undo one; both on, all
- * of it.
+ * combination: both off, the assistant can only read; "add and edit" on, it
+ * can also add and edit but never delete anything; "import bank files" on,
+ * it can also run an import but never delete, discard or undo one; both on,
+ * all of it.
  * Scoped keys, declared for transloco-keys-manager:
  * t(connect.canSee.title, connect.canSee.titleWrite)
  * t(connect.canSee.titleImport, connect.canSee.titleWriteImport)

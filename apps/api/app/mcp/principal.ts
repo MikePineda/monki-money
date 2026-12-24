@@ -23,7 +23,7 @@ export interface McpPrincipal {
 }
 
 /**
- * Scopes a grant can hold. `write` (add and categorise) and `import` (run a
+ * Scopes a grant can hold. `write` (add and edit) and `import` (run a
  * bank import) are switched on by the person, each on its own, never asked
  * for by a client.
  */

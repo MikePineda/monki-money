@@ -60,7 +60,7 @@ for (const theme of THEMES) {
 
       await page.getByTestId('connect.write').locator('input[type=checkbox]').click()
       await expect(page.getByTestId('connect.approve')).toHaveText(
-        'Permitir lectura, registro e importación'
+        'Permitir lectura, edición e importación'
       )
       await shot(page, 'connect-write-import-on')
 

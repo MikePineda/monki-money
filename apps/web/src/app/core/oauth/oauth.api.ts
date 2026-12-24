@@ -41,7 +41,7 @@ export class OauthApi {
 
   /**
    * Answers where the browser goes next: the client's redirect URI with the
-   * code. The grant always gets `read`, plus `write` (add and categorise)
+   * code. The grant always gets `read`, plus `write` (add and edit)
    * and `import` (run a bank import) only for the switches that are on.
    */
   async approve(requestId: string, choice: ConsentChoice): Promise<string> {

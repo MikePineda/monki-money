@@ -296,21 +296,19 @@ describe('ConnectionsSectionComponent', () => {
     expect(find('settings.connections')?.querySelector('h2')?.textContent).toContain('Conexiones')
     expect(find('connections.item.7')?.textContent).toContain('Conectado el 1 dic 2026')
     expect(access(root, 7)).toBe('Solo puede leer')
-    expect(access(root, 8)).toBe('Puede leer y registrar')
-    expect(find('connections.item.7')?.textContent).toContain(
-      'También puede registrar y clasificar'
-    )
+    expect(access(root, 8)).toBe('Puede leer y editar')
+    expect(find('connections.item.7')?.textContent).toContain('También puede registrar y editar')
   })
 
-  it('test_each_connection_says_whether_it_can_only_read_or_also_add', async () => {
+  it('test_each_connection_says_whether_it_can_only_read_or_also_edit', async () => {
     const { root } = await render()
 
     expect(access(root, 7)).toBe('Can only read')
     expect(toggle(root, 7)?.checked).toBe(false)
-    expect(access(root, 8)).toBe('Can read and add')
+    expect(access(root, 8)).toBe('Can read and edit')
     expect(toggle(root, 8)?.checked).toBe(true)
     expect(root.querySelector('[data-testid="connections.item.7"]')?.textContent).toContain(
-      'It can also add and categorise'
+      'It can also add and edit'
     )
   })
 
@@ -320,19 +318,19 @@ describe('ConnectionsSectionComponent', () => {
     toggle(root, 7)?.click()
     await vi.waitFor(() =>
       expect(document.querySelector('.mm-sheet-panel h2')?.textContent?.trim()).toBe(
-        'Allow adding and categorising?'
+        'Allow adding and editing?'
       )
     )
     const body = document.querySelector('[data-testid="confirm.body"]')?.textContent
     expect(body?.trim()).toBe(
-      "Claude can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts."
+      "Claude can add and edit movements, transfers, payslips, goals, accounts, categories, rules, recurring payments and tags, on your movements and the household's shared ones, plus your own profile and notifications. It can never delete anything or change passwords, email, sign-in, connections or people."
     )
     expect(api.setWrite).not.toHaveBeenCalled()
     confirmButton('yes')?.click()
 
     await vi.waitFor(() => expect(api.setWrite).toHaveBeenCalledWith(7, true))
     await fixture.whenStable()
-    await vi.waitFor(() => expect(access(root, 7)).toBe('Can read and add'))
+    await vi.waitFor(() => expect(access(root, 7)).toBe('Can read and edit'))
     expect(toggle(root, 7)?.checked).toBe(true)
   })
 
@@ -357,12 +355,19 @@ describe('ConnectionsSectionComponent', () => {
     toggle(root, 7)?.click()
     await vi.waitFor(() =>
       expect(document.querySelector('.mm-sheet-panel h2')?.textContent?.trim()).toBe(
-        '¿Permitir registrar y clasificar?'
+        '¿Permitir registrar y editar?'
       )
     )
     expect(document.querySelector('[data-testid="confirm.body"]')?.textContent?.trim()).toBe(
-      'Claude podrá agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar. Nunca podrá borrar, mover dinero ni cambiar montos.'
+      'Claude podrá registrar y editar movimientos, transferencias, recibos de pago, metas, cuentas, categorías, reglas, pagos recurrentes y etiquetas, en tus movimientos y en los compartidos del hogar, además de tu perfil y tus notificaciones. Nunca podrá borrar nada ni cambiar contraseñas, correo, inicio de sesión, conexiones ni personas.'
     )
+  })
+
+  it('test_on_a_read_only_connection_the_write_sheet_offers_to_keep_it_read_only', async () => {
+    const { root } = await render()
+
+    toggle(root, 7)?.click()
+    await vi.waitFor(() => expect(confirmButton('no')?.textContent?.trim()).toBe('Keep read only'))
   })
 
   it('test_declining_the_confirmation_keeps_it_read_only', async () => {
@@ -405,7 +410,7 @@ describe('ConnectionsSectionComponent', () => {
     )
     await fixture.whenStable()
     await vi.waitFor(() => expect(toggle(root, 8)?.checked).toBe(true))
-    expect(access(root, 8)).toBe('Can read and add')
+    expect(access(root, 8)).toBe('Can read and edit')
   })
 
   it('test_a_connection_gone_meanwhile_leaves_the_list_when_switched', async () => {
@@ -424,7 +429,7 @@ describe('ConnectionsSectionComponent', () => {
   })
 
   const IMPORT_BODY =
-    "Importer can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. It can never delete an import or undo one."
+    "Importer can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. It can never delete, discard or undo an import."
 
   it('test_each_connection_says_whether_it_can_also_import_bank_files', async () => {
     const { root } = await render()
@@ -458,7 +463,7 @@ describe('ConnectionsSectionComponent', () => {
     await vi.waitFor(() => expect(api.setImport).toHaveBeenCalledWith(8, true))
     expect(api.setWrite).not.toHaveBeenCalled()
     await fixture.whenStable()
-    await vi.waitFor(() => expect(access(root, 8)).toBe('Can read, add and import'))
+    await vi.waitFor(() => expect(access(root, 8)).toBe('Can read, edit and import'))
     expect(toggle(root, 8, 'import')?.checked).toBe(true)
     expect(toggle(root, 8, 'write')?.checked).toBe(true)
   })
@@ -503,7 +508,7 @@ describe('ConnectionsSectionComponent', () => {
     await vi.waitFor(() => expect(api.setWrite).toHaveBeenCalledWith(9, true))
     expect(api.setImport).not.toHaveBeenCalled()
     await fixture.whenStable()
-    await vi.waitFor(() => expect(access(root, 9)).toBe('Can read, add and import'))
+    await vi.waitFor(() => expect(access(root, 9)).toBe('Can read, edit and import'))
     expect(toggle(root, 9, 'import')?.checked).toBe(true)
   })
 
@@ -539,7 +544,7 @@ describe('ConnectionsSectionComponent', () => {
       )
     )
     expect(document.querySelector('[data-testid="confirm.body"]')?.textContent?.trim()).toBe(
-      'Claude podrá subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Nunca podrá borrar una importación ni deshacerla.'
+      'Claude podrá subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Nunca podrá borrar, descartar ni deshacer una importación.'
     )
   })
 })

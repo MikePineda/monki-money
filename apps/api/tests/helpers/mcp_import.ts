@@ -68,11 +68,11 @@ export async function assistantAnswers(
   ]
 }
 
-/** The household's `assistant_writes` rows, oldest first, with the import columns. */
+/** The household's `assistant_writes` rows, oldest first, with their targets. */
 export function traceOf(home: { household: { id: number } }) {
   return db
     .from('assistant_writes')
     .where('household_id', home.household.id)
     .orderBy('id')
-    .select('transaction_id', 'import_batch_id', 'tool', 'action', 'oauth_grant_id')
+    .select('transaction_id', 'target_type', 'target_id', 'tool', 'action', 'oauth_grant_id')
 }

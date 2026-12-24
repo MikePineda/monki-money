@@ -19,7 +19,7 @@ export const NOT_FOUND_MESSAGE = 'Not found: nothing with that id or name in thi
 
 /** A write tool called through a connection the person left read-only. */
 export const WRITE_NOT_ALLOWED_MESSAGE =
-  'This connection can only read. To let it add and categorise, switch on "It can also add and categorise" in monkimoney, Settings > Connections.'
+  'This connection can only read. To let it add and edit, switch on "It can also add and edit" in monkimoney, Settings > Connections.'
 
 /** An import tool called through a connection the person did not let import. */
 export const IMPORT_NOT_ALLOWED_MESSAGE =

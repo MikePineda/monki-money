@@ -295,8 +295,12 @@ means Cloudflare is challenging the endpoint (see "Certificate and
 Cloudflare").
 
 **Write tools.** They run only for connections the person switched to
-"It can also add and categorise" (consent screen or Settings >
-Connections), at most 60 write calls per hour per connection
+"It can also add and edit" (consent screen or Settings > Connections):
+adding and editing movements, transfers, payslips, goals, accounts,
+categories, rules, recurring payments, tags, and the person's own profile
+and notification settings, never deleting anything, passwords, email,
+sign-in, connections or people (the full list is `docs/CONTRACTS.md`, "MCP
+write tools"). At most 60 write calls per hour per connection
 (`mcp_write_<grantId>` in `rate_limits`; past it the assistant is told to
 try again in N minutes). Every `/mcp` call also shares the tool slots: 3
 running per connection and 16 in the process, the rest waiting in turn
@@ -319,12 +323,14 @@ WHERE revoked_at IS NULL AND scopes ? 'import';
 
 It applies on each connection's next call (the scopes are read from the
 grant on every call). What an assistant created or changed is in
-`assistant_writes`: which row, tool, action and connection name, never what
-was written. The row ids are enough to look a write up; leave the
-transactions' contents out of queries run for anyone else:
+`assistant_writes`: which record (`target_type` + `target_id`; ledger rows
+also keep `transaction_id`), tool, action and connection name, never what
+was written. The ids are enough to look a write up; leave the records'
+contents out of queries run for anyone else:
 
 ```sql
-SELECT created_at, client_name, tool, action, transaction_id, import_batch_id
+SELECT created_at, client_name, tool, action, target_type,
+       COALESCE(target_id, transaction_id) AS target_id
 FROM assistant_writes WHERE household_id = <id> ORDER BY id DESC LIMIT 50;
 -- Volume per tool over the last week, all households:
 SELECT tool, action, count(*) FROM assistant_writes

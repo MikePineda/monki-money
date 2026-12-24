@@ -31,13 +31,19 @@ const SHEET_KEYS = {
   cancel: 'connections.sheet.cancel',
 }
 
-/** The "add and categorise" confirmation's scoped keys (declared below). */
+/** The "add and edit" confirmation's scoped keys (declared below). */
 const WRITE_SHEET_KEYS = {
   title: 'connections.writeSheet.title',
   body: 'connections.writeSheet.body',
   confirm: 'connections.writeSheet.confirm',
   cancel: 'connections.writeSheet.cancel',
 }
+
+/**
+ * The write sheet's cancel on a connection that also imports: "Keep read
+ * only" would not be true there.
+ */
+const WRITE_SHEET_CANCEL_IMPORTING = 'connections.writeSheet.cancelImporting'
 
 /** The "import bank files" confirmation's scoped keys (declared below). */
 const IMPORT_SHEET_KEYS = {
@@ -47,7 +53,7 @@ const IMPORT_SHEET_KEYS = {
   cancel: 'connections.importSheet.cancel',
 }
 
-/** A switch on a connection: add and categorise, or import bank files. */
+/** A switch on a connection: add and edit, or import bank files. */
 type Scope = 'write' | 'import'
 
 const SCOPE_SHEETS: Record<Scope, typeof WRITE_SHEET_KEYS> = {
@@ -61,7 +67,7 @@ function hasScope(connection: OauthConnection, scope: Scope): boolean {
 }
 
 /**
- * What a connection may do, in one line: read only, or read plus add
+ * What a connection may do, in one line: read only, or read plus edit
  * and/or import.
  * Scoped keys, declared for transloco-keys-manager:
  * t(connections.access.read, connections.access.write)
@@ -82,12 +88,12 @@ function accessKey(write: boolean, imports: boolean): string {
  * (or another assistant) to read their monkimoney. The server URL
  * (`<origin>/mcp`) with a copy button, three short steps for Claude, and
  * the person's own connections (name, host unless it is Claude, since
- * when, last used, whether it can only read or also add and/or import)
+ * when, last used, whether it can only read or also edit and/or import)
  * with Disconnect behind a confirmation. Two independent switches per
- * connection let it also add and categorise (`write`) and import bank
- * files (`import`); each one changes only its own scope. Turning one on
- * asks first (what it can and cannot do) and the box stays unticked until
- * the scope is saved; turning it off applies at once; a refusal puts the
+ * connection let it also add and edit (`write`) and import bank files
+ * (`import`); each one changes only its own scope. Turning one on asks
+ * first (what it can and cannot do) and the box stays unticked until the
+ * scope is saved; turning it off applies at once; a refusal puts the
  * switch back. Only the person's own: a connection is
  * a personal security setting, the partner never sees it. Hidden while the
  * API's kill switch is off (`mcpEnabled` in `GET /config`).
@@ -98,6 +104,7 @@ function accessKey(write: boolean, imports: boolean): string {
  * t(connections.sheet.confirm, connections.sheet.cancel)
  * t(connections.writeSheet.title, connections.writeSheet.body)
  * t(connections.writeSheet.confirm, connections.writeSheet.cancel)
+ * t(connections.writeSheet.cancelImporting)
  * t(connections.importSheet.title, connections.importSheet.body)
  * t(connections.importSheet.confirm, connections.importSheet.cancel)
  */
@@ -389,7 +396,7 @@ export class ConnectionsSectionComponent implements OnInit {
       this.redraw()
       return
     }
-    if (on && !(await this.confirmScope(scope, connection.displayName))) {
+    if (on && !(await this.confirmScope(scope, connection))) {
       this.redraw()
       return
     }
@@ -416,14 +423,19 @@ export class ConnectionsSectionComponent implements OnInit {
     }
   }
 
-  private confirmScope(scope: Scope, name: string): Promise<boolean> {
+  private confirmScope(scope: Scope, connection: OauthConnection): Promise<boolean> {
     const keys = SCOPE_SHEETS[scope]
+    const name = connection.displayName
+    const cancel =
+      scope === 'write' && hasScope(connection, 'import')
+        ? WRITE_SHEET_CANCEL_IMPORTING
+        : keys.cancel
     return firstValueFrom(
       openConfirmSheet(this.sheets, {
         title: this.transloco.translate(keys.title),
         body: this.transloco.translate(keys.body, { name }),
         confirmLabel: this.transloco.translate(keys.confirm),
-        cancelLabel: this.transloco.translate(keys.cancel),
+        cancelLabel: this.transloco.translate(cancel),
       })
     )
   }

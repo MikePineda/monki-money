@@ -8,7 +8,7 @@ export const oauthConnectionParamsValidator = vine.create({
 
 /**
  * `POST /oauth/requests/:requestId/approve`: the consent screen's switches
- * (`write`: add and categorise; `import`: run bank imports). Strict
+ * (`write`: add and edit; `import`: run bank imports). Strict
  * booleans (never `"true"` or `1`), off when left out.
  */
 export const oauthApproveValidator = vine.create({

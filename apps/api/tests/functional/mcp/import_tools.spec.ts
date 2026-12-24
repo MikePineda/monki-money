@@ -201,7 +201,8 @@ test.group('MCP import tools', (group) => {
     assert.deepEqual(await traceOf(home), [
       {
         transaction_id: null,
-        import_batch_id: batch.id,
+        target_type: 'import_batch',
+        target_id: batch.id,
         tool: 'upload_import',
         action: 'import_uploaded',
         oauth_grant_id: grant.id,
@@ -290,7 +291,7 @@ test.group('MCP import tools', (group) => {
     assert.isUndefined(answered.questions.find((entry: any) => entry.rowId === deli.rowId))
     await row.refresh()
     assert.include(row.decision, { payee: 'Riverside Deli' })
-    assert.deepEqual(await traced(home, (entry) => [entry.action, entry.import_batch_id]), [
+    assert.deepEqual(await traced(home, (entry) => [entry.action, entry.target_id]), [
       ['import_answered', batchId],
     ])
   })
@@ -322,13 +323,10 @@ test.group('MCP import tools', (group) => {
       ignored: preview.wouldIgnore,
       remaining: 0,
     })
-    assert.deepEqual(
-      await traced(home, (entry) => [entry.tool, entry.action, entry.import_batch_id]),
-      [
-        ['answer_import_questions', 'import_answered', batchId],
-        ['confirm_import_batch', 'import_confirmed', batchId],
-      ]
-    )
+    assert.deepEqual(await traced(home, (entry) => [entry.tool, entry.action, entry.target_id]), [
+      ['answer_import_questions', 'import_answered', batchId],
+      ['confirm_import_batch', 'import_confirmed', batchId],
+    ])
     // An imported movement is the bank's, never "Added with" the assistant.
     const imported = await Transaction.query()
       .where('household_id', home.household.id)
@@ -346,7 +344,7 @@ test.group('MCP import tools', (group) => {
     )
   })
 
-  test('test_a_trace_row_names_a_transaction_or_a_batch_and_a_known_action', async ({
+  test('test_an_import_action_needs_an_import_batch_target_and_a_known_action', async ({
     client,
     assert,
   }) => {
@@ -358,27 +356,41 @@ test.group('MCP import tools', (group) => {
       tool: 'upload_import',
       created_at: new Date(),
     }
+    const insert = (values: Record<string, unknown>) =>
+      db.transaction((trx) => trx.table('assistant_writes').insert({ ...base, ...values }))
 
-    await db.table('assistant_writes').insert({
-      ...base,
-      import_batch_id: batchId,
-      action: 'import_uploaded',
-    })
-    await assert.rejects(() =>
-      db.transaction((trx) =>
-        trx.table('assistant_writes').insert({ ...base, action: 'import_uploaded' })
-      )
+    await insert({ target_type: 'import_batch', target_id: batchId, action: 'import_uploaded' })
+    await assert.rejects(
+      // Defaults to a transaction target without a transaction: both CHECKs refuse it.
+      () => insert({ action: 'import_uploaded' }),
+      /assistant_writes_(transaction|import)_target/
     )
-    await assert.rejects(() =>
-      db.transaction((trx) =>
-        trx
-          .table('assistant_writes')
-          .insert({ ...base, import_batch_id: batchId, action: 'deleted' })
-      )
+    await assert.rejects(
+      () => insert({ target_type: 'goal', target_id: batchId, action: 'import_confirmed' }),
+      /assistant_writes_import_target/
     )
-    // Deleting the batch removes its trace.
+    await assert.rejects(
+      () => insert({ target_type: 'import_batch', target_id: batchId, action: 'deleted' }),
+      /assistant_writes_action_known/
+    )
+    assert.lengthOf(await traceOf(home), 1)
+  })
+
+  test('test_the_trace_of_a_discarded_batch_stays_until_the_household_goes', async ({
+    client,
+    assert,
+  }) => {
+    const home = await importHousehold()
+    const batchId = await stagedThroughTheWeb(client, home)
+    const { mcp } = await connectWriter(home, home.owner, ['read', 'import'])
+    await mcp.data('answer_import_questions', { batchId, changes: await answers(home, batchId) })
+    await mcp.close()
+
+    // Like every other trace target, the batch id has no FK (migration 077).
     await ImportBatch.query().where('id', batchId).delete()
-    assert.lengthOf(await traceOf(home), 0)
+    assert.deepEqual(await traced(home, (entry) => [entry.target_type, entry.target_id]), [
+      ['import_batch', batchId],
+    ])
   })
 
   test('test_confirm_refuses_undecided_rows_and_writes_nothing', async ({ client, assert }) => {

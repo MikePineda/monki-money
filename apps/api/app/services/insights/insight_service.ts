@@ -122,6 +122,7 @@ export default class InsightService {
       answer: result.data,
       model: result.usage.model,
       now,
+      written: options.written,
     })
     return { insight, fresh: true }
   }
@@ -225,37 +226,46 @@ export default class InsightService {
     user: User | null,
     input: InsightInput,
     locale: Locale,
-    generated: { answer: Answer; model: string; now: DateTime }
+    generated: {
+      answer: Answer
+      model: string
+      now: DateTime
+      written?: GenerateInsightOptions['written']
+    }
   ) {
     const stamp = generated.now.toJSDate()
-    await db
-      .knexQuery()
-      .table(MonthlyInsight.table)
-      .insert({
-        household_id: household.id,
-        month: input.month,
-        locale,
-        headline: generated.answer.headline,
-        body_markdown: generated.answer.body,
-        highlights: JSON.stringify(generated.answer.highlights),
-        input_json: JSON.stringify(input),
-        model: generated.model.slice(0, 120),
-        generated_by_user_id: user?.id ?? null,
-        generated_at: stamp,
-        created_at: stamp,
-        updated_at: stamp,
-      })
-      .onConflict(['household_id', 'month', 'locale'])
-      .merge([
-        'headline',
-        'body_markdown',
-        'highlights',
-        'input_json',
-        'model',
-        'generated_by_user_id',
-        'generated_at',
-        'updated_at',
-      ])
+    await db.transaction(async (trx) => {
+      const [row] = await trx
+        .knexQuery()
+        .table(MonthlyInsight.table)
+        .insert({
+          household_id: household.id,
+          month: input.month,
+          locale,
+          headline: generated.answer.headline,
+          body_markdown: generated.answer.body,
+          highlights: JSON.stringify(generated.answer.highlights),
+          input_json: JSON.stringify(input),
+          model: generated.model.slice(0, 120),
+          generated_by_user_id: user?.id ?? null,
+          generated_at: stamp,
+          created_at: stamp,
+          updated_at: stamp,
+        })
+        .onConflict(['household_id', 'month', 'locale'])
+        .merge([
+          'headline',
+          'body_markdown',
+          'highlights',
+          'input_json',
+          'model',
+          'generated_by_user_id',
+          'generated_at',
+          'updated_at',
+        ])
+        .returning('id')
+      await generated.written?.(trx, row.id)
+    })
 
     return this.find(household, input.month, locale)
   }

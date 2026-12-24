@@ -336,12 +336,12 @@ after the batch is locked `FOR UPDATE` (the tool recomputes
 `importStateToken` there and refuses a stale one before anything is
 applied) and `record(trx, result)` at the end. Each import tool uses them
 to write its `assistant_writes` row (`import_uploaded`, `import_answered`,
-`import_confirmed`, with the batch id) and to read the grant again `FOR
+`import_confirmed`, on an `import_batch` target with the batch id) and to read the grant again `FOR
 SHARE`, so switching importing off or disconnecting rolls the call back.
 Confirm never decides a row for the person: undecided rows refuse it with
 `E_IMPORT_ROWS_UNDECIDED`, as in the app, and every other guard (a closed
 batch, a transfer that would count twice, a match no longer available)
-stays. The assistant cannot cancel, delete or undo a batch, or edit a
+stays. The assistant cannot discard, delete or undo a batch, or edit a
 balance.
 
 ## The bank reference and parked legs

@@ -47,9 +47,9 @@ const SCOPE_LINES: readonly { icon: IconName; key: string }[] = [
  * redirect URI: Claude, a program on this device, or a host the app cannot
  * vouch for, shown plainly), where the answer goes, and what the assistant
  * will be able to read, in plain words. Two independent switches, off by
- * default, also let it add and categorise (the grant gets `write`) and
- * import bank files (`import`); the last line and the approve button follow
- * both so they stay true for every combination (consent-copy.ts). A request is bound to no browser
+ * default, also let it add and edit (the grant gets `write`) and import
+ * bank files (`import`); the last line and the approve button follow both
+ * so they stay true for every combination (consent-copy.ts). A request is bound to no browser
  * (anyone can send someone its link), so it always says to continue only if
  * the person started it. Approve and Cancel both end with a
  * full navigation to the client's redirect URI; nothing is ever approved
@@ -322,7 +322,7 @@ export default class ConnectPage implements OnInit {
   protected readonly busy = signal<'approve' | 'deny' | null>(null)
   /** Approved or cancelled: the browser is on its way to the client. */
   protected readonly leaving = signal(false)
-  /** The "add and categorise" switch: off unless the person turns it on. */
+  /** The "add and edit" switch: off unless the person turns it on. */
   protected readonly write = signal(false)
   /** The "import bank files" switch: off unless the person turns it on. */
   protected readonly allowImport = signal(false)

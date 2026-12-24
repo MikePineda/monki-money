@@ -5,6 +5,13 @@ import limiter from '@adonisjs/limiter/services/main'
 import { toolContext } from '#mcp/tool_context'
 import { changedRow, writeOutput } from '#mcp/write_output'
 import { createGrant } from '#tests/helpers/mcp'
+import * as z from 'zod'
+import { ToolError, WRITE_NOT_ALLOWED_MESSAGE } from '#mcp/tool_errors'
+import GrantService from '#services/oauth/grant_service'
+import { changedEntity, entityWriteOutput } from '#mcp/entity_write'
+import { assistantWrites, assistantWritesOf } from '#tests/helpers/mcp_write'
+import { ASSISTANT_WRITE_TARGET_TYPES } from '#models/assistant_write'
+import { CategoryFactory, CategoryGroupFactory } from '#database/factories/category_factory'
 import { createHousehold, type TestHousehold } from '#tests/helpers/household'
 import AssistantWriteLog from '#services/oauth/assistant_write_log'
 import { resolveGrantPrincipal } from '#services/oauth/grant_access'
@@ -422,5 +429,238 @@ test.group('MCP: assistant writes trace', (group) => {
     assert.equal(output.changed[0].after.payee, 'Bakery')
     assert.equal(output.changed[0].after.accountName, 'Everyday')
     assert.include(masked, { isMasked: true, payee: null, description: null, categoryId: null })
+  })
+  test('test_record_targets_writes_one_row_per_target_without_a_transaction', async ({
+    assert,
+  }) => {
+    const { fixture } = await household()
+    const grant = await createGrant(fixture, fixture.owner, { scopes: ['read', 'write'] })
+    const principal = await resolveGrantPrincipal(grant)
+
+    await db.transaction(async (trx) => {
+      await AssistantWriteLog.recordTargets(trx, {
+        principal,
+        tool: 'update_goal',
+        action: 'updated',
+        targetType: 'goal',
+        targetIds: [7, 3, 7],
+      })
+      // An empty list writes nothing (and does not need the grant).
+      await AssistantWriteLog.recordTargets(trx, {
+        principal,
+        tool: 'update_goal',
+        action: 'updated',
+        targetType: 'goal',
+        targetIds: [],
+      })
+    })
+
+    assert.deepEqual(await assistantWritesOf(fixture), [
+      {
+        target_type: 'goal',
+        target_id: 7,
+        transaction_id: null,
+        tool: 'update_goal',
+        action: 'updated',
+        oauth_grant_id: grant.id,
+      },
+      {
+        target_type: 'goal',
+        target_id: 3,
+        transaction_id: null,
+        tool: 'update_goal',
+        action: 'updated',
+        oauth_grant_id: grant.id,
+      },
+    ])
+    const rows = await db.from('assistant_writes').where('household_id', fixture.household.id)
+    for (const row of rows) assert.equal(row.client_name, 'Claude')
+    assert.lengthOf(await assistantWritesOf(fixture, 'category'), 0)
+  })
+
+  test('test_record_targets_refuses_and_rolls_back_once_writing_is_switched_off', async ({
+    assert,
+  }) => {
+    const { fixture } = await household()
+    const grant = await createGrant(fixture, fixture.owner, { scopes: ['read', 'write'] })
+    const principal = await resolveGrantPrincipal(grant)
+    const categoryGroup = await CategoryGroupFactory.merge({
+      householdId: fixture.household.id,
+    }).create()
+    // The call was let through, then the person switched writing off.
+    await new GrantService().setScopes(fixture.owner, grant.id, { write: false })
+
+    let refusal: unknown
+    try {
+      await db.transaction(async (trx) => {
+        const category = await CategoryFactory.merge({
+          householdId: fixture.household.id,
+          categoryGroupId: categoryGroup.id,
+          name: 'Assistant made',
+        })
+          .client(trx)
+          .create()
+        await AssistantWriteLog.recordTargets(trx, {
+          principal,
+          tool: 'create_category',
+          action: 'created',
+          targetType: 'category',
+          targetIds: [category.id],
+        })
+      })
+    } catch (error) {
+      refusal = error
+    }
+
+    assert.instanceOf(refusal, ToolError)
+    assert.equal((refusal as ToolError).message, WRITE_NOT_ALLOWED_MESSAGE)
+    assert.lengthOf(await db.from('categories').where('name', 'Assistant made'), 0)
+    assert.lengthOf(await assistantWritesOf(fixture), 0)
+  })
+
+  test('test_record_still_writes_transaction_rows_with_their_target', async ({ assert }) => {
+    const { fixture, base } = await household()
+    const row = await TransactionFactory.merge(base).create()
+
+    const { grant } = await recordWrite(fixture, [row.id, row.id])
+
+    assert.deepEqual(await assistantWritesOf(fixture, 'transaction'), [
+      {
+        target_type: 'transaction',
+        target_id: row.id,
+        transaction_id: row.id,
+        tool: 'add_transaction',
+        action: 'created',
+        oauth_grant_id: grant.id,
+      },
+    ])
+    // The older helper reads the same row.
+    assert.deepEqual(await assistantWrites(fixture), [
+      {
+        transaction_id: row.id,
+        tool: 'add_transaction',
+        action: 'created',
+        oauth_grant_id: grant.id,
+      },
+    ])
+  })
+
+  test('test_an_insert_without_target_columns_is_a_transaction_trace', async ({ assert }) => {
+    const { fixture, base } = await household()
+    const row = await TransactionFactory.merge(base).create()
+
+    // What the older app version, running side by side during a deploy, inserts.
+    await db.table('assistant_writes').insert({
+      household_id: fixture.household.id,
+      transaction_id: row.id,
+      oauth_grant_id: null,
+      client_name: 'Claude',
+      tool: 'add_transaction',
+      action: 'created',
+      created_at: new Date(),
+    })
+
+    const [trace] = await assistantWritesOf(fixture)
+    assert.include(trace, { target_type: 'transaction', transaction_id: row.id })
+  })
+
+  test('test_a_transaction_target_without_transaction_id_is_refused_by_the_database', async ({
+    assert,
+  }) => {
+    const { fixture } = await household()
+    const insert = (values: Record<string, unknown>) =>
+      db.transaction((trx) =>
+        trx.table('assistant_writes').insert({
+          household_id: fixture.household.id,
+          client_name: 'Claude',
+          tool: 'add_transaction',
+          action: 'created',
+          created_at: new Date(),
+          ...values,
+        })
+      )
+
+    await assert.rejects(
+      () => insert({ target_type: 'transaction', target_id: 1 }),
+      /assistant_writes_transaction_target/
+    )
+    await assert.rejects(
+      () => insert({ target_type: 'budget', target_id: 1 }),
+      /assistant_writes_target_type_known/
+    )
+    assert.lengthOf(await assistantWritesOf(fixture), 0)
+  })
+
+  test('test_every_target_type_the_model_lists_is_accepted_by_the_database', async ({ assert }) => {
+    const { fixture } = await household()
+    const grant = await createGrant(fixture, fixture.owner, { scopes: ['read', 'write'] })
+    const principal = await resolveGrantPrincipal(grant)
+
+    await db.transaction(async (trx) => {
+      for (const targetType of ASSISTANT_WRITE_TARGET_TYPES) {
+        if (targetType === 'transaction') continue
+        await AssistantWriteLog.recordTargets(trx, {
+          principal,
+          tool: 'some_tool',
+          action: 'updated',
+          targetType,
+          targetIds: [1],
+        })
+      }
+    })
+
+    assert.lengthOf(await assistantWritesOf(fixture), ASSISTANT_WRITE_TARGET_TYPES.length - 1)
+  })
+
+  test('test_non_transaction_traces_never_reach_the_transaction_detail', async ({
+    client,
+    assert,
+  }) => {
+    const { fixture, base } = await household()
+    const row = await TransactionFactory.merge(base).create()
+    const grant = await createGrant(fixture, fixture.owner, { scopes: ['read', 'write'] })
+    const principal = await resolveGrantPrincipal(grant)
+    // A goal trace whose id happens to equal the transaction's.
+    await db.transaction((trx) =>
+      AssistantWriteLog.recordTargets(trx, {
+        principal,
+        tool: 'create_goal',
+        action: 'created',
+        targetType: 'goal',
+        targetIds: [row.id],
+      })
+    )
+
+    const response = await client.get(`/api/v1/transactions/${row.id}`).actingAs(fixture.owner)
+
+    response.assertStatus(200)
+    assert.include(response.body().data, { addedWith: null, changedWith: null })
+  })
+
+  test('test_entity_write_output_keeps_only_the_projection_fields', ({ assert }) => {
+    const goal = z.object({ id: z.number(), name: z.string() })
+    const output = entityWriteOutput(goal, { goalCount: z.number() })
+    const before = { id: 4, name: 'Trip', ownerEmail: 'someone@example.test' }
+    const after = { id: 4, name: 'Big trip', ownerEmail: 'someone@example.test' }
+
+    const parsed = output.parse({
+      changed: [changedEntity(before, after), changedEntity(null, { id: 5, name: 'Car' })],
+      skipped: [{ id: 6, reason: 'unchanged', extra: 'dropped' }],
+      message: 'Updated 1 goal, created 1.',
+      goalCount: 2,
+      secret: 'dropped',
+    })
+
+    assert.deepEqual(parsed, {
+      changed: [
+        { id: 4, before: { id: 4, name: 'Trip' }, after: { id: 4, name: 'Big trip' } },
+        { id: 5, before: null, after: { id: 5, name: 'Car' } },
+      ],
+      skipped: [{ id: 6, reason: 'unchanged' }],
+      message: 'Updated 1 goal, created 1.',
+      goalCount: 2,
+    })
+    // Without extra fields the shape is the three shared keys.
+    assert.deepEqual(Object.keys(entityWriteOutput(goal).shape), ['changed', 'skipped', 'message'])
   })
 })

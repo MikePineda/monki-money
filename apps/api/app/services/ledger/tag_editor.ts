@@ -24,13 +24,16 @@ export default class TagEditor {
    * (both legs of a transfer, split rows: their lines follow the parent).
    * When `to` is already in use the two tags merge, never twice on a row;
    * the same name again changes nothing. 404 when the reader can see no
-   * row with `from`, like `GET /tags/:tag`.
+   * row with `from`, like `GET /tags/:tag`. `options.locked` and
+   * `options.written` get the ids of the rows it renames on, before and
+   * after the change, inside its DB transaction (the MCP tool's trace).
    */
   async rename(
     household: HouseholdRef,
     actor: User,
     from: string,
-    to: string
+    to: string,
+    options: Pick<BulkEditOptions, 'locked' | 'written'> = {}
   ): Promise<{ tag: string; updated: number }> {
     const viewer = await privacyViewer(household, actor)
 
@@ -44,10 +47,13 @@ export default class TagEditor {
       if (from === to) return { tag: to, updated: 0 }
 
       const writable = this.writable(rows, rows, viewer)
+      const ids = writable.map((row) => row.id)
+      if (ids.length > 0) await options.locked?.(trx, ids)
       for (const row of writable) {
         row.merge({ tags: renameTag(row.tags, from, to), updatedByUserId: actor.id })
         await row.save()
       }
+      if (ids.length > 0) await options.written?.(trx, ids)
       return { tag: to, updated: writable.length }
     })
   }

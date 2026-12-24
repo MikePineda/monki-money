@@ -294,34 +294,32 @@ describe('ConnectPage', () => {
       'Tus movimientos privados completos; de los de tu pareja, solo fecha, monto, cuenta y quién pagó, nunca en qué fue'
     )
     expect(find('approve')?.textContent).toContain('Permitir lectura')
-    expect(find('write')?.textContent).toContain('También puede registrar y clasificar')
+    expect(find('write')?.textContent).toContain('También puede registrar y editar')
     expect(find('writeHint')?.textContent?.trim()).toBe(
-      'Puede agregar gastos e ingresos, guardar el desglose de un ticket, reemplazar la categoría anterior y poner o quitar etiquetas, en tus movimientos y en los compartidos del hogar. Nunca puede borrar, mover dinero ni cambiar montos.'
+      'Puede registrar y editar movimientos, transferencias, recibos de pago, metas, cuentas, categorías, reglas, pagos recurrentes, etiquetas, tu perfil y tus notificaciones. Nunca puede borrar nada ni cambiar contraseñas, correo, inicio de sesión, conexiones ni personas.'
     )
   })
 
-  it('test_in_spanish_the_switch_on_says_it_will_read_and_add', async () => {
+  it('test_in_spanish_the_switch_on_says_it_will_read_and_edit', async () => {
     const { find, harness } = await setup({ lang: 'es' })
 
     find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
     await harness.fixture.whenStable()
 
-    expect(find('who')?.textContent?.trim()).toBe(
-      'Claude quiere leer y registrar en tu monkimoney.'
-    )
-    expect(find('canSee')?.textContent?.trim()).toBe('Podrá ver y registrar')
-    expect(find('provider')?.textContent).toContain('Lo que lea o registre')
+    expect(find('who')?.textContent?.trim()).toBe('Claude quiere leer y editar tu monkimoney.')
+    expect(find('canSee')?.textContent?.trim()).toBe('Podrá ver, registrar y editar')
+    expect(find('provider')?.textContent).toContain('Lo que lea o cambie')
   })
 
-  it('test_the_switch_to_add_and_categorise_starts_off_and_approve_asks_for_read_only', async () => {
+  it('test_the_switch_to_add_and_edit_starts_off_and_approve_asks_for_read_only', async () => {
     const { find } = await setup()
     const toggle = find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
 
     expect(toggle).not.toBeNull()
     expect(toggle?.checked).toBe(false)
-    expect(find('write')?.textContent).toContain('It can also add and categorise')
+    expect(find('write')?.textContent).toContain('It can also add and edit')
     expect(find('writeHint')?.textContent?.trim()).toBe(
-      "It can add expenses and income, save a receipt's breakdown, replace the category a movement had and add or remove tags, on your movements and the household's shared ones. It can never delete, move money or change amounts."
+      'It can add and edit movements, transfers, payslips, goals, accounts, categories, rules, recurring payments, tags, your profile and your notifications. It can never delete anything or change passwords, email, sign-in, connections or people.'
     )
     expect(find('scopes')?.textContent).toContain(
       'Read only: it cannot add, change or delete anything'
@@ -340,7 +338,7 @@ describe('ConnectPage', () => {
     expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, { write: false, import: false })
   })
 
-  it('test_switching_it_on_drops_read_only_and_approve_asks_to_add_too', async () => {
+  it('test_switching_it_on_drops_read_only_and_approve_asks_to_edit_too', async () => {
     const { find, harness } = await setup()
     const toggle = find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
 
@@ -350,15 +348,13 @@ describe('ConnectPage', () => {
     expect(toggle?.checked).toBe(true)
     const scopes = find('scopes')?.textContent ?? ''
     expect(scopes).not.toContain('Read only')
-    expect(scopes).toContain('Read and add: it can never delete movements or move money')
-    expect(find('approve')?.textContent?.trim()).toBe('Allow read and add')
-    expect(find('who')?.textContent?.trim()).toBe(
-      'Claude wants to read and add to your monkimoney.'
-    )
-    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see and add')
+    expect(scopes).toContain('Read and edit: it can never delete anything')
+    expect(find('approve')?.textContent?.trim()).toBe('Allow read and edit')
+    expect(find('who')?.textContent?.trim()).toBe('Claude wants to read and edit your monkimoney.')
+    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see, add and edit')
     expect(find('access')?.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('pencil')
     expect(find('provider')?.textContent?.trim()).toBe(
-      "What it reads or adds goes through that assistant's provider, under its terms. You can disconnect it any time in Settings."
+      "What it reads or changes goes through that assistant's provider, under its terms. You can disconnect it any time in Settings."
     )
 
     find('approve')?.click()
@@ -368,7 +364,7 @@ describe('ConnectPage', () => {
   })
 
   const IMPORT_HINT =
-    "It can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. It can never delete an import or undo one."
+    "It can upload a bank file, answer the import's questions and confirm the import once you say yes in the chat. It can never delete, discard or undo an import."
 
   it('test_the_import_switch_starts_off_with_its_own_hint', async () => {
     const { find } = await setup()
@@ -388,8 +384,8 @@ describe('ConnectPage', () => {
 
     const scopes = find('scopes')?.textContent ?? ''
     expect(scopes).not.toContain('Read only')
-    expect(scopes).not.toContain('Read and add')
-    expect(scopes).toContain('Read and import: it can never delete an import or undo one')
+    expect(scopes).not.toContain('Read and edit')
+    expect(scopes).toContain('Read and import: it can never delete, discard or undo an import')
     expect(find('approve')?.textContent?.trim()).toBe('Allow read and import')
     expect(find('who')?.textContent?.trim()).toBe(
       'Claude wants to read your monkimoney and import bank files.'
@@ -406,7 +402,7 @@ describe('ConnectPage', () => {
     expect(api.approve).toHaveBeenCalledWith(REQUEST_ID, { write: false, import: true })
   })
 
-  it('test_both_switches_on_say_read_add_and_import_and_approve_sends_both', async () => {
+  it('test_both_switches_on_say_read_edit_and_import_and_approve_sends_both', async () => {
     const { find, harness } = await setup()
 
     find('write')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
@@ -414,14 +410,14 @@ describe('ConnectPage', () => {
     await harness.fixture.whenStable()
 
     expect(find('scopes')?.textContent).toContain(
-      'Read, add and import: it can never delete movements, undo an import or move money'
+      'Read, edit and import: it can never delete anything, or discard or undo an import'
     )
-    expect(find('approve')?.textContent?.trim()).toBe('Allow read, add and import')
+    expect(find('approve')?.textContent?.trim()).toBe('Allow read, edit and import')
     expect(find('who')?.textContent?.trim()).toBe(
-      'Claude wants to read, add to and import bank files into your monkimoney.'
+      'Claude wants to read and edit your monkimoney and import bank files.'
     )
-    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see, add and import')
-    expect(find('provider')?.textContent).toContain('What it reads, adds or imports')
+    expect(find('canSee')?.textContent?.trim()).toBe('It will be able to see, add, edit and import')
+    expect(find('provider')?.textContent).toContain('What it reads, changes or imports')
 
     find('approve')?.click()
 
@@ -449,7 +445,7 @@ describe('ConnectPage', () => {
       'También puede importar archivos del banco y confirmarlos'
     )
     expect(find('importHint')?.textContent?.trim()).toBe(
-      'Puede subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Nunca puede borrar una importación ni deshacerla.'
+      'Puede subir un archivo del banco, responder las preguntas de la importación y confirmarla cuando digas que sí en el chat. Nunca puede borrar, descartar ni deshacer una importación.'
     )
 
     find('import')?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
@@ -460,5 +456,36 @@ describe('ConnectPage', () => {
     )
     expect(find('canSee')?.textContent?.trim()).toBe('Podrá ver e importar')
     expect(find('approve')?.textContent?.trim()).toBe('Permitir lectura e importación')
+    expect(find('scopes')?.textContent).toContain(
+      'Lectura e importación: nunca puede borrar, descartar ni deshacer una importación'
+    )
+  })
+
+  it('test_in_spanish_every_switch_combination_has_its_own_summary_and_allow_button', async () => {
+    const { find, harness } = await setup({ lang: 'es' })
+    const toggle = (name: string) =>
+      find(name)?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
+    const shown = () => ({
+      approve: find('approve')?.textContent?.trim(),
+      scopes: find('scopes')?.textContent ?? '',
+    })
+
+    expect(shown().approve).toBe('Permitir lectura')
+    expect(shown().scopes).toContain('Solo lectura: no puede agregar, cambiar ni borrar nada')
+
+    toggle('write')
+    await harness.fixture.whenStable()
+    expect(shown().approve).toBe('Permitir lectura y edición')
+    expect(shown().scopes).toContain('Lectura y edición: nunca puede borrar nada')
+
+    toggle('import')
+    await harness.fixture.whenStable()
+    expect(shown().approve).toBe('Permitir lectura, edición e importación')
+    expect(shown().scopes).toContain(
+      'Lectura, edición e importación: nunca puede borrar nada, ni descartar o deshacer una importación'
+    )
+    expect(find('who')?.textContent?.trim()).toBe(
+      'Claude quiere leer y editar tu monkimoney e importar archivos del banco.'
+    )
   })
 })

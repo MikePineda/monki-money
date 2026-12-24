@@ -16,7 +16,11 @@ import { isUniqueViolationOn } from '#services/ledger/unique_violation'
 import LedgerReferences from '#services/ledger/ledger_references'
 import { householdIdOf, type HouseholdRef } from '#models/mixins/household_scoped'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import type { CreateTransferInput, UpdateTransferInput } from '#services/ledger/dto'
+import type {
+  BulkEditOptions,
+  CreateTransferInput,
+  UpdateTransferInput,
+} from '#services/ledger/dto'
 
 /** Partial unique index of migration 10: one transfer per (household, client_id). */
 const CLIENT_ID_CONSTRAINT = 'transfers_household_client_id_unique'
@@ -37,10 +41,17 @@ export default class TransferService {
     return transfer
   }
 
+  /**
+   * Creates the transfer and both legs. With a `clientId` already used in
+   * the household, returns that transfer instead (`created: false`).
+   * `options.written` runs inside the insert's DB transaction with the two
+   * legs' ids (an MCP tool records its trace there).
+   */
   async create(
     household: Household,
     actor: User,
-    input: CreateTransferInput
+    input: CreateTransferInput,
+    options: Pick<BulkEditOptions, 'written'> = {}
   ): Promise<{ transfer: Transfer; created: boolean }> {
     if (input.clientId) {
       const existing = await this.findByClientId(household, input.clientId)
@@ -52,6 +63,7 @@ export default class TransferService {
     try {
       const transferId = await db.transaction(async (trx) => {
         const transfer = await this.insert(household, actor, { ...input, from, to }, trx)
+        if (options.written) await options.written(trx, await this.legIds(transfer.id, trx))
         return transfer.id
       })
       return { transfer: await this.find(household, transferId), created: true }
@@ -110,10 +122,20 @@ export default class TransferService {
    * account of a transfer a payslip links belong to the payslip (it is
    * its net): changing them answers 409 `E_PAYSLIP_LINE`. A leg that is the
    * partner's private row makes the whole transfer theirs to change (403).
+   * `options.locked` runs once the transfer is locked and `options.written`
+   * after both legs are rewritten, each with the legs' ids, inside the
+   * same DB transaction (an MCP tool reads the legs and records its trace).
    */
-  async update(household: Household, actor: User, transferId: number, input: UpdateTransferInput) {
+  async update(
+    household: Household,
+    actor: User,
+    transferId: number,
+    input: UpdateTransferInput,
+    options: Pick<BulkEditOptions, 'locked' | 'written'> = {}
+  ) {
     await db.transaction(async (trx) => {
       const transfer = await this.lockForWrite(household, actor, transferId, trx)
+      if (options.locked) await options.locked(trx, await this.legIds(transfer.id, trx))
       const movesTheNet =
         (input.amountCents !== undefined && input.amountCents !== transfer.amountCents) ||
         (input.fromAccountId !== undefined && input.fromAccountId !== transfer.fromAccountId)
@@ -139,6 +161,7 @@ export default class TransferService {
       })
       await transfer.save()
       await this.rewriteLegs(transfer, from, to, actor, trx, input.tags)
+      if (options.written) await options.written(trx, await this.legIds(transfer.id, trx))
     })
 
     return this.find(household, transferId)
@@ -175,6 +198,16 @@ export default class TransferService {
     const viewer = await privacyViewer(household, actor)
     if (legs.some((leg) => isHiddenFrom(leg, viewer))) throw new PrivateTransaction()
     return transfer
+  }
+
+  /** The ids of the transfer's legs as `trx` sees them, outgoing first. */
+  protected async legIds(transferId: number, trx: TransactionClientContract) {
+    const legs = await Transaction.query({ client: trx })
+      .where('transfer_id', transferId)
+      .orderBy('amount_cents')
+      .orderBy('id')
+      .select('id')
+    return legs.map((leg) => leg.id)
   }
 
   protected async findByClientId(household: HouseholdRef, clientId: string) {
