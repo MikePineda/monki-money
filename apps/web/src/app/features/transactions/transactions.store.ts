@@ -15,6 +15,7 @@ import { AccountsApi } from '../../core/household/accounts.api'
 import { CategoriesStore } from '../../core/household/categories.store'
 import { MembersStore } from '../../core/household/members.store'
 import { MonthStore } from '../../core/month/month.store'
+import { ReportsApi, type ItemSpend } from '../../core/ledger/reports.api'
 import { HOUSEHOLD_TIME_ZONE } from '../../core/platform/time-zone.token'
 import { ToastStore } from '../../core/ui/toast.store'
 import { monthOf, todayIn, type YearMonth } from '../../domain/month'
@@ -87,6 +88,7 @@ export class TransactionsStore {
   private readonly api = inject(TransactionsApi)
   private readonly transfersApi = inject(TransfersApi)
   private readonly accountsApi = inject(AccountsApi)
+  private readonly reports = inject(ReportsApi)
   private readonly months = inject(MonthStore)
   private readonly toasts = inject(ToastStore)
   private readonly timeZone = inject(HOUSEHOLD_TIME_ZONE)
@@ -177,6 +179,29 @@ export class TransactionsStore {
     loader: ({ params, abortSignal }) => this.loadPages(params, abortSignal),
   })
 
+  /**
+   * What the receipt lines (and notes) matching the text search add up to
+   * in the month on screen (`reports.items`), for the card above the list.
+   * Only with a month: a tag over every month has no window to sum.
+   */
+  private readonly items = resource<
+    ItemSpend,
+    { q: string; month: YearMonth; revision: number } | undefined
+  >({
+    params: () => {
+      const { q, month } = this.filters()
+      const text = q.trim()
+      return text && month !== null ? { q: text, month, revision: this.revision() } : undefined
+    },
+    loader: ({ params, abortSignal }) => this.reports.items(params.q, params.month, abortSignal),
+  })
+
+  /** The item total of the search, or null when no receipt line matches (or it did not load). */
+  readonly itemSpend = computed(() => {
+    const items = this.items.hasValue() ? this.items.value() : undefined
+    return items && items.lineCount > 0 ? items : null
+  })
+
   /** The last list that loaded: kept on screen (dimmed) while the next one loads. */
   private readonly shown = linkedSignal<ListState | undefined, ListState | undefined>({
     source: () => (this.list.hasValue() ? this.list.value() : undefined),
@@ -227,6 +252,11 @@ export class TransactionsStore {
   /** A row from the list, or from the API when it is not loaded (deep link). */
   async find(id: number): Promise<Transaction> {
     return this.rows().find((row) => row.id === id) ?? (await this.api.show(id))
+  }
+
+  /** The merchant key of a row (`transactions.show`), for the merchant screen; null when none. */
+  async merchantKeyOf(id: number): Promise<string | null> {
+    return this.api.merchantKey(id)
   }
 
   /**

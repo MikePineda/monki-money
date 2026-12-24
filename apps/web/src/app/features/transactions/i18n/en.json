@@ -3,7 +3,7 @@
   "search": {
     "open": "Search transactions",
     "close": "Close search",
-    "label": "Search payee, note or bank text"
+    "label": "Search payee, note, bank text or receipt line"
   },
   "filters": {
     "label": "Filters",
@@ -39,10 +39,15 @@
     "transfer": "Transfer",
     "noPayee": "No payee",
     "transferFrom": "Transfer from {account}",
-    "transferTo": "Transfer to {account}"
+    "transferTo": "Transfer to {account}",
+    "matched": "Matching lines"
   },
   "list": {
     "loadMore": "Load more"
+  },
+  "items": {
+    "eyebrow": "Receipt lines",
+    "summary": "{query} in {month}: {amount} across {lines, plural, one {# line} other {# lines}} in {purchases, plural, one {# purchase} other {# purchases}}."
   },
   "empty": {
     "title": "No activity in {month} yet.",
@@ -107,7 +112,8 @@
       "body": "Part of a payslip. Its amount, date and account belong to the payslip; the category, payee, note, tags and privacy are yours to change.",
       "link": "See payslips",
       "locked": "The payslip owns this amount, date and account. Delete the payslip and record it again to change them."
-    }
+    },
+    "merchant": "See everything at {merchant}"
   },
   "split": {
     "title": "Split {amount}",

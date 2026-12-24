@@ -6,6 +6,8 @@ import { SessionStore } from '../../core/auth/session.store'
 import { AccountsApi } from '../../core/household/accounts.api'
 import { CategoriesApi } from '../../core/household/categories.api'
 import { MonthStore } from '../../core/month/month.store'
+import { ReportsApi } from '../../core/ledger/reports.api'
+import { anItemSpend } from '../../../testing/merchant-fixtures'
 import { HOUSEHOLD_TIME_ZONE } from '../../core/platform/time-zone.token'
 import { ToastStore } from '../../core/ui/toast.store'
 import type { YearMonth } from '../../domain/month'
@@ -37,6 +39,7 @@ describe('TransactionsStore', () => {
     ReturnType<typeof vi.fn>
   >
   let transfers: Record<'show' | 'create' | 'update' | 'remove', ReturnType<typeof vi.fn>>
+  let reports: { items: ReturnType<typeof vi.fn> }
 
   function setup(pages: TransactionPage[] = [page([aTransaction({ id: 1 })])]) {
     api = {
@@ -67,9 +70,11 @@ describe('TransactionsStore', () => {
       update: vi.fn(),
       remove: vi.fn(async () => undefined),
     }
+    reports = { items: vi.fn(async () => anItemSpend()) }
     TestBed.configureTestingModule({
       providers: [
         TransactionsStore,
+        { provide: ReportsApi, useValue: reports },
         { provide: TransactionsApi, useValue: api },
         { provide: TransfersApi, useValue: transfers },
         { provide: AccountsApi, useValue: { list: vi.fn(async () => [anAccount({ id: 1 })]) } },
@@ -107,6 +112,52 @@ describe('TransactionsStore', () => {
 
     expect(store.failed()).toBe(true)
     expect(store.failure()).toBe('server')
+  })
+
+  it('test_a_search_asks_what_the_matching_receipt_lines_add_up_to_in_the_month', async () => {
+    const store = setup()
+    await settle()
+    expect(reports.items).not.toHaveBeenCalled()
+    expect(store.itemSpend()).toBeNull()
+
+    store.setSearch('  chips ')
+    await settle()
+
+    expect(reports.items).toHaveBeenCalledWith('chips', '2026-10', expect.anything())
+    expect(store.itemSpend()?.totalCents).toBe(4_000)
+  })
+
+  it('test_a_search_that_matches_no_receipt_line_has_no_item_total', async () => {
+    const store = setup()
+    reports.items.mockResolvedValueOnce(
+      anItemSpend({ totalCents: 0, lineCount: 0, transactionCount: 0 })
+    )
+    store.setSearch('grocer')
+    await settle()
+
+    expect(store.itemSpend()).toBeNull()
+  })
+
+  it('test_a_tag_over_every_month_has_no_item_total', async () => {
+    const store = setup()
+    store.setTag('trip')
+    store.setSearch('chips')
+    await settle()
+
+    expect(reports.items).not.toHaveBeenCalled()
+    expect(store.itemSpend()).toBeNull()
+  })
+
+  it('test_clearing_the_search_drops_the_item_total', async () => {
+    const store = setup()
+    store.setSearch('chips')
+    await settle()
+    expect(store.itemSpend()).not.toBeNull()
+
+    store.setSearch('')
+    await settle()
+
+    expect(store.itemSpend()).toBeNull()
   })
 
   it('test_filters_become_the_list_query', async () => {

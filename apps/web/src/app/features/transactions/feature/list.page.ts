@@ -51,6 +51,7 @@ import {
   type FilterId,
 } from '../ui/filters-bar.component'
 import { TransactionRowComponent, type RowSelection } from '../ui/transaction-row.component'
+import { ItemSpendCardComponent } from '../ui/item-spend-card.component'
 import { BulkTagsSheetComponent, type BulkTagChanges, type BulkTagsData } from './bulk-tags.sheet'
 import { rowView, type RowContext, type TransactionRowView } from '../ui/transaction-row.view'
 import { loadFailureIcon, loadFailureMascot } from '../../../core/api/load-failure'
@@ -70,7 +71,7 @@ type RowAction = 'edit' | 'duplicate' | 'delete' | 'select'
  * t(transactions.people.joint, transactions.filters.allAccounts, transactions.filters.everyone)
  * t(transactions.filters.category, transactions.filters.uncategorized)
  * t(transactions.filters.allCategories, transactions.filters.tag, transactions.filters.allTags)
- * t(transactions.filters.allMonths)
+ * t(transactions.filters.allMonths, transactions.row.matched)
  * Full keys translated on demand:
  * t(transactions.row.transferFrom, transactions.row.transferTo, transactions.day.today)
  * t(transactions.day.yesterday, transactions.filters.monthTitle, transactions.filters.accountTitle)
@@ -96,6 +97,7 @@ const WORD_KEYS = [
   'filters.tag',
   'filters.allTags',
   'filters.allMonths',
+  'row.matched',
 ]
 const KEYS = {
   transferFrom: 'transactions.row.transferFrom',
@@ -146,6 +148,8 @@ function capitalize(text: string): string {
  * shows the bulk bar: a category or tags for every picked row at once
  * (the partner's private rows cannot be picked). "Select all" in the bar
  * picks every match, loaded or not (the first 500 when more match).
+ * A search that matches receipt lines shows their memos under each row and
+ * a card above the list with what those lines add up to in the month.
  */
 @Component({
   selector: 'app-transactions-page',
@@ -156,6 +160,7 @@ function capitalize(text: string): string {
     EmptyStateComponent,
     FiltersBarComponent,
     IconButtonComponent,
+    ItemSpendCardComponent,
     RouterLink,
     RouterOutlet,
     SkeletonComponent,
@@ -278,6 +283,14 @@ function capitalize(text: string): string {
         [class.opacity-60]="store.refreshing()"
         [attr.aria-busy]="store.refreshing() || null"
       >
+        @if (store.itemSpend(); as items) {
+          <app-item-spend-card
+            class="px-4 pt-4 pb-2"
+            [items]="items"
+            [query]="itemQuery()"
+            [monthName]="monthName()"
+          />
+        }
         @for (day of days(); track day.date) {
           <section [attr.aria-label]="day.label" data-testid="transactions.day">
             <app-day-header
@@ -403,8 +416,8 @@ export default class TransactionsPage {
   )
 
   private readonly rowContext = computed<RowContext>(() => {
-    const [privateLabel = '', uncategorized = '', split = '', transfer = '', noPayee = ''] =
-      this.words()
+    const words = this.words()
+    const [privateLabel = '', uncategorized = '', split = '', transfer = '', noPayee = ''] = words
     const accounts = new Map(this.accounts().map((account) => [account.id, account.name]))
     const categories = this.store.categories.byId()
     return {
@@ -414,6 +427,7 @@ export default class TransactionsPage {
         split,
         transfer,
         noPayee,
+        matched: words[15] ?? '',
         transferFrom: (account) => this.t(KEYS.transferFrom, { account }),
         transferTo: (account) => this.t(KEYS.transferTo, { account }),
       },
@@ -448,6 +462,9 @@ export default class TransactionsPage {
     const month = this.store.filters().month
     return month === null ? '' : this.monthText(month, false)
   })
+
+  /** The search as typed, as the item card names it ("Chips in December: …"). */
+  protected readonly itemQuery = computed(() => capitalize(this.store.filters().q.trim()))
 
   protected readonly chips = computed<FilterChipView[]>(() => {
     const words = this.words()

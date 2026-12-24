@@ -21,6 +21,7 @@ const context: RowContext = {
     split: 'Split',
     transfer: 'Transfer',
     noPayee: 'No payee',
+    matched: 'Matching lines',
     transferFrom: (account) => `Transfer from ${account}`,
     transferTo: (account) => `Transfer to ${account}`,
   },
@@ -128,6 +129,59 @@ describe('TransactionRowComponent', () => {
     expect(await rows[0]?.getMeta()).toBe('Split · NAB Everyday')
     expect(await rows[0]?.getIcon()).toBe('split')
     expect(await rows[1]?.getMeta()).toBe('Uncategorised · NAB Everyday')
+  })
+
+  it('test_a_search_that_matched_receipt_lines_shows_their_memos_under_the_row', async () => {
+    const { fixture } = await render([
+      aTransaction({
+        isSplit: true,
+        categoryId: null,
+        payee: 'Corner Grocer',
+        splits: [
+          {
+            id: 1,
+            categoryId: 24,
+            amountCents: -650,
+            memo: 'Corn chips',
+            sortOrder: 0,
+            matched: true,
+          },
+          {
+            id: 2,
+            categoryId: 20,
+            amountCents: -400,
+            memo: 'Bananas',
+            sortOrder: 1,
+            matched: false,
+          },
+          {
+            id: 3,
+            categoryId: 24,
+            amountCents: -500,
+            memo: 'Chips & dip',
+            sortOrder: 2,
+            matched: true,
+          },
+        ],
+      }),
+    ])
+    const element = fixture.nativeElement as HTMLElement
+    const matched = element.querySelector('[data-testid="transactions.row.matched"]')
+
+    expect(matched?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Matching lines: Corn chips · Chips & dip'
+    )
+    expect(matched?.querySelector('.sr-only')?.textContent).toContain('Matching lines')
+  })
+
+  it('test_a_row_without_matched_lines_has_no_memo_line', async () => {
+    const { fixture } = await render([aTransaction({ payee: 'Corner Grocer', categoryId: 20 })])
+
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="transactions.row.matched"]'
+      )
+    ).toBeNull()
   })
 
   it('test_tapping_a_row_opens_it', async () => {
